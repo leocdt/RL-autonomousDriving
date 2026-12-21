@@ -1,0 +1,232 @@
+extends CanvasLayer
+## Interface : bandeau titre, compteur de vitesse et panneau de limitation, prochain événement
+## (feu avec pastille de couleur, stop, passage piéton) et sa distance, raison de fin, frise de
+## progression, aide. Variante stationnement : rapport D/R, distance et écart d'angle à la place.
+
+const BG := Color(0.04, 0.05, 0.07, 0.66)
+const DIM := Color(0.72, 0.76, 0.82)
+
+var title: Label
+var sub: Label
+var speed_lbl: Label
+var unit_lbl: Label
+var limit_ctrl: Control
+var limit_val := 50
+var limit_kind := "limit"            # "limit" (rond rouge) ou "parking" (carré bleu P)
+var gear_lbl: Label
+var ev_dot: Control
+var ev_color := Color(0, 0, 0, 0)
+var ev_lbl: Label
+var ev2_lbl: Label
+var banner: Label
+var banner_panel: PanelContainer
+var help: Label
+var progress: ColorRect
+var progress_bg: ColorRect
+var bottom_panel: PanelContainer
+
+
+func _panel(pos_anchor: Vector2, offset := Vector2.ZERO) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = BG
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	sb.shadow_color = Color(0, 0, 0, 0.25)
+	sb.shadow_size = 4
+	p.add_theme_stylebox_override("panel", sb)
+	p.anchor_left = pos_anchor.x
+	p.anchor_right = pos_anchor.x
+	p.anchor_top = pos_anchor.y
+	p.anchor_bottom = pos_anchor.y
+	p.offset_left = offset.x
+	p.offset_right = offset.x
+	p.offset_top = offset.y
+	p.offset_bottom = offset.y
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN if pos_anchor.x > 0.99 else (Control.GROW_DIRECTION_BOTH if pos_anchor.x > 0.01 else Control.GROW_DIRECTION_END)
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN if pos_anchor.y > 0.99 else Control.GROW_DIRECTION_END
+	add_child(p)
+	return p
+
+
+func _label(size: int, col := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _ready() -> void:
+	layer = 10
+	# --- titre (haut gauche)
+	var tp := _panel(Vector2(0, 0), Vector2(14, 12))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tp.add_child(tv)
+	title = _label(17)
+	sub = _label(14, DIM)
+	tv.add_child(title)
+	tv.add_child(sub)
+
+	# --- compteur (bas gauche)
+	bottom_panel = _panel(Vector2(0, 1), Vector2(14, -14))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	bottom_panel.add_child(hb)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", -8)
+	speed_lbl = _label(46)
+	speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	speed_lbl.custom_minimum_size = Vector2(84, 0)
+	unit_lbl = _label(13, DIM)
+	unit_lbl.text = "km/h"
+	unit_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sv.add_child(speed_lbl)
+	sv.add_child(unit_lbl)
+	hb.add_child(sv)
+	limit_ctrl = Control.new()
+	limit_ctrl.custom_minimum_size = Vector2(58, 58)
+	limit_ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	limit_ctrl.draw.connect(_draw_limit)
+	hb.add_child(limit_ctrl)
+	gear_lbl = _label(30, Color(0.6, 0.9, 1.0))
+	gear_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gear_lbl.visible = false
+	hb.add_child(gear_lbl)
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.15)
+	sep.custom_minimum_size = Vector2(1, 50)
+	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(sep)
+	var ev := VBoxContainer.new()
+	ev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ev.add_theme_constant_override("separation", 2)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	ev_dot = Control.new()
+	ev_dot.custom_minimum_size = Vector2(20, 20)
+	ev_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ev_dot.draw.connect(_draw_dot)
+	row.add_child(ev_dot)
+	ev_lbl = _label(19)
+	row.add_child(ev_lbl)
+	ev.add_child(row)
+	ev2_lbl = _label(14, DIM)
+	ev.add_child(ev2_lbl)
+	hb.add_child(ev)
+
+	# --- bandeau de fin (haut centre)
+	banner_panel = _panel(Vector2(0.5, 0.0), Vector2(0, 70))
+	banner = _label(28)
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_panel.add_child(banner)
+	banner_panel.visible = false
+
+	# --- frise de progression (tout en bas)
+	progress_bg = ColorRect.new()
+	progress_bg.color = Color(0, 0, 0, 0.35)
+	progress_bg.anchor_left = 0
+	progress_bg.anchor_right = 1
+	progress_bg.anchor_top = 1
+	progress_bg.anchor_bottom = 1
+	progress_bg.offset_top = -4
+	add_child(progress_bg)
+	progress = ColorRect.new()
+	progress.color = Color(0.35, 0.7, 1.0, 0.9)
+	progress.anchor_top = 1
+	progress.anchor_bottom = 1
+	progress.offset_top = -4
+	add_child(progress)
+
+	# --- aide (bas centre)
+	help = _label(13, Color(0.9, 0.92, 0.95))
+	help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	help.add_theme_constant_override("outline_size", 5)
+	help.anchor_left = 0.5
+	help.anchor_right = 0.5
+	help.anchor_top = 1
+	help.anchor_bottom = 1
+	help.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help.offset_top = -10
+	help.offset_bottom = -10
+	help.text = "Espace pause · ← → ±5 s · + − vitesse · 1 poursuite · 2 dessus · 3 orbite · 4 cinéma · 5 conducteur · M carte · I itinéraire · L lidar · R début · H aide"
+	add_child(help)
+
+
+func _draw_limit() -> void:
+	var c := limit_ctrl.size / 2.0
+	var r := minf(c.x, c.y)
+	var font := ThemeDB.fallback_font
+	if limit_kind == "parking":
+		var rect := Rect2(c - Vector2(r, r) * 0.92, Vector2(r, r) * 1.84)
+		limit_ctrl.draw_rect(rect, Color(0.95, 0.95, 0.95))
+		limit_ctrl.draw_rect(rect.grow(-3), Color(0.1, 0.35, 0.75))
+		limit_ctrl.draw_string(font, Vector2(0, c.y + 13), "P", HORIZONTAL_ALIGNMENT_CENTER, limit_ctrl.size.x, 38, Color.WHITE)
+		return
+	limit_ctrl.draw_circle(c, r, Color(0.86, 0.08, 0.08))
+	limit_ctrl.draw_circle(c, r * 0.76, Color(0.97, 0.97, 0.97))
+	var txt := str(limit_val)
+	var fs := 24 if txt.length() < 3 else 19
+	limit_ctrl.draw_string(font, Vector2(0, c.y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_CENTER, limit_ctrl.size.x, fs, Color(0.05, 0.05, 0.05))
+
+
+func _draw_dot() -> void:
+	if ev_color.a <= 0.0:
+		return
+	var c := ev_dot.size / 2.0
+	ev_dot.draw_circle(c, 9.5, Color(0, 0, 0, 0.8))
+	ev_dot.draw_circle(c, 7.5, ev_color)
+	ev_dot.draw_circle(c + Vector2(-2.2, -2.2), 2.4, Color(1, 1, 1, 0.45))
+
+
+func set_title(t: String, s: String) -> void:
+	title.text = t
+	sub.text = s
+
+
+func set_speed(v_kmh: float, limit_kmh: int, over := false) -> void:
+	speed_lbl.text = "%d" % roundi(absf(v_kmh))
+	speed_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if over else Color.WHITE)
+	if limit_kmh != limit_val or limit_kind != "limit":
+		limit_val = limit_kmh
+		limit_kind = "limit"
+		limit_ctrl.queue_redraw()
+
+
+func set_parking_mode(on: bool) -> void:
+	limit_kind = "parking" if on else "limit"
+	gear_lbl.visible = on
+	limit_ctrl.queue_redraw()
+
+
+func set_gear(reverse: bool, stopped: bool) -> void:
+	gear_lbl.text = "R" if reverse else ("N" if stopped else "D")
+	gear_lbl.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3) if reverse else Color(0.6, 0.9, 1.0))
+
+
+func set_event(text: String, color: Color, text2 := "") -> void:
+	ev_lbl.text = text
+	ev2_lbl.text = text2
+	ev2_lbl.visible = text2 != ""
+	if color != ev_color:
+		ev_color = color
+		ev_dot.queue_redraw()
+	ev_dot.visible = color.a > 0.0
+
+
+func set_banner(text: String, good: bool) -> void:
+	banner_panel.visible = text != ""
+	banner.text = text
+	banner.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55) if good else Color(1.0, 0.45, 0.4))
+	banner_panel.reset_size()
+
+
+func set_progress(f: float) -> void:
+	var w := get_viewport().get_visible_rect().size.x
+	progress.size = Vector2(w * clampf(f, 0.0, 1.0), 4)
+	progress.position = Vector2(0, get_viewport().get_visible_rect().size.y - 4)

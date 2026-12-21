@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autodrive"
+version = "0.1.0"
+description = "Monde routier procédural + voiture autonome entraînée par apprentissage par renforcement"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "matplotlib>=3.9",
+    "pillow>=10",
+    "torch>=2.4",   # version CPU : pip install torch --index-url https://download.pytorch.org/whl/cpu
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

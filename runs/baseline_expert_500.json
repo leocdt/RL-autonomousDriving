@@ -1,0 +1,61 @@
+{
+  "policy": "expert",
+  "results": {
+    "routes_vides": {
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9947681849002838,
+      "mean_return": 53.22590817266364,
+      "mean_speed_kmh": 37.79447261695862,
+      "stop_lines_per_episode": 0.0
+    },
+    "feux_stops": {
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9947495920658112,
+      "mean_return": 54.35689263162837,
+      "mean_speed_kmh": 28.705595993041992,
+      "stop_lines_per_episode": 1.988
+    },
+    "pietons": {
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9947506577968598,
+      "mean_return": 53.67383224309859,
+      "mean_speed_kmh": 35.080556245422365,
+      "stop_lines_per_episode": 0.0
+    },
+    "trafic": {
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.994748407959938,
+      "mean_return": 54.28135102337696,
+      "mean_speed_kmh": 36.58105947532654,
+      "stop_lines_per_episode": 0.0
+    },
+    "tout": {
+      "episodes": 500,
+      "success_rate": 0.998,
+      "reasons": {
+        "goal": 0.998,
+        "offroad": 0.002
+      },
+      "mean_progress": 0.9942897293567657,
+      "mean_return": 55.18357930639991,
+      "mean_speed_kmh": 25.350543331718445,
+      "stop_lines_per_episode": 1.988
+    }
+  }
+}

@@ -1,0 +1,666 @@
+"""Environnement de conduite vectorisé : N voitures indépendantes, chacune sur sa carte et son itinéraire.
+
+L'agent doit suivre l'itinéraire dans sa voie, respecter les limitations, s'arrêter aux feux rouges
+et aux stops, céder le passage aux piétons et suivre le trafic sans le percuter.
+
+API proche de Gymnasium (vectorisé, reset automatique) :
+    obs = env.reset()
+    obs, reward, terminated, truncated, info = env.step(actions)   # actions : (N, 2) dans [-1, 1]
+Quand un env se termine, il est réinitialisé dans le même appel ; l'observation finale est dans
+info["final_obs"] (lignes info["done_idx"]), pour le bootstrap des épisodes tronqués.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_S, E_APPR, E_KIND, E_S, MapPool
+from ..world.routes import ROUTE_STEP, RH, RS, RVADV, RVLIM, RX, RY
+from ..world.rules import LIGHT, STOP_SIGN, light_state
+from .lidar import MapView, lidar_circles, lidar_static
+from .pedestrians import CW_HALF, PED_RADIUS, Pedestrians
+from .traffic import CAR_LEN, LeadTraffic
+from .vehicle import VehicleParams, step_vehicle
+
+f32 = np.float32
+
+# raisons de fin d'épisode
+(RUNNING, GOAL, OFFROAD, LANE_DEPARTURE, WRONG_WAY, STUCK, TIMEOUT,
+ RED_LIGHT, STOP_VIOLATION, PED_YIELD, PED_HIT, CAR_HIT) = range(12)
+REASONS = ["running", "goal", "offroad", "lane_departure", "wrong_way", "stuck", "timeout",
+           "red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit"]
+NO_EVENT = 100.0      # distance affichée quand il n'y a pas d'événement devant (m)
+
+
+@dataclass
+class DriveConfig:
+    num_envs: int = 256
+    dt: float = 0.1
+    max_episode_s: float = 400.0
+    n_rays: int = 32
+    ray_range: float = 50.0
+    preview_dists: tuple[float, ...] = (2.0, 5.0, 9.0, 14.0, 20.0, 27.0, 35.0, 45.0, 60.0)
+    max_lat_dev: float = 2.5          # au-delà (vers la gauche) : on est sur la voie d'en face
+    max_heading_err: float = 1.75     # rad (~100°) : contresens
+    stuck_s: float = 20.0             # bloqué si moins de `stuck_min_progress` m gagnés en `stuck_s` s
+    stuck_min_progress: float = 5.0   # (attendre à un feu rouge, un piéton ou derrière un véhicule ne compte pas)
+    stop_window: float = 12.0         # stop « marqué » : arrêt complet (< 0,5 m/s) à moins de stop_window m de la ligne.
+                                      # L'attente n'est tolérée QUE dans cette même fenêtre : sinon l'agent s'arrête
+                                      # juste hors de la fenêtre et attend indéfiniment (constaté deux fois).
+    random_start_speed: float = 0.5   # proba de démarrer lancé (exploration)
+    # commande longitudinale : "accel" = accélérateur/frein direct ; "speed" = vitesse visée
+    # (0 à speed_scale x vitesse conseillée), suivie par un régulateur proportionnel. Avec "speed",
+    # s'arrêter au feu rouge est UNE décision (viser 0) au lieu d'un freinage précis de plusieurs secondes.
+    action_mode: str = "accel"
+    action_repeat: int = 1            # l'agent décide tous les action_repeat pas (0,1 s chacun) ; les
+                                      # récompenses sont additionnées. Une décision a ainsi un effet visible.
+    speed_scale: float = 1.2
+    speed_gain: float = 1.5           # 1/s
+    stop_zone: float = 0.0            # part de l'intervalle [-1, 1] qui signifie « vitesse visée = 0 »
+                                      # (0,4 : toute action <= -0,6 demande l'arrêt -> arrêt facile à explorer)
+    # scénarios
+    lights: bool = True
+    # départs « devant un événement » (curriculum inversé) : avec la proba event_start, l'épisode
+    # démarre à une distance tirée dans event_dist avant une ligne d'arrêt de l'itinéraire, à une vitesse
+    # <= event_speed x vitesse conseillée ; le feu est rouge avec la proba event_red.
+    event_start: float = 0.0
+    event_dist: tuple[float, float] = (2.0, 25.0)
+    event_speed: float = 0.3
+    event_red: float = 0.8
+    end_after_event: bool = False     # épisodes courts : réussite dès le premier événement franchi légalement
+    event_cw: float = 0.0             # part des départs « devant un événement » placés devant un passage piéton occupé
+    red_scale: float = 1.0            # < 1 : l'horloge des feux accélère quand le feu de l'agent est rouge
+                                      # (rouges plus courts, pour le curriculum ; 1 = durées réelles)
+    stop_signs: bool = True
+    ped_prob: float = 0.5             # proba qu'un passage piéton de l'itinéraire ait des piétons
+    traffic_prob: float = 0.5         # proba qu'un épisode ait du trafic devant
+    traffic_max: int = 3
+    # récompense
+    w_progress: float = 0.1           # par mètre parcouru le long de l'itinéraire
+    w_overspeed: float = 0.2          # par m/s au-dessus de la limite, par pas
+    w_lat: float = 0.1                # écart au centre de voie (normalisé), par pas
+    w_comfort: float = 0.05           # variations brusques des commandes
+    r_goal: float = 5.0
+    r_crash: float = -3.0             # sortie de route, voie d'en face, contresens, accrochage
+    r_violation: float = -3.0         # feu rouge grillé, stop non marqué, refus de priorité piéton
+    r_ped_hit: float = -10.0
+    r_stuck: float = -5.0             # plus pénalisant que l'accident : rester immobile n'est pas une solution
+    r_rule_ok: float = 2.0            # règle respectée : ligne d'arrêt franchie légalement alors qu'il fallait
+                                      # s'arrêter (feu rouge/orange, stop), ou passage piéton occupé laissé libre
+    # « vitesse sûre » : la limite est abaissée pour pouvoir s'arrêter (à b_shaping m/s²) avant un feu
+    # rouge, un stop, un passage occupé ou derrière le véhicule de devant. Dépassement pénalisé à chaque pas.
+    # La pénalité est BORNÉE (w_safe * safe_cap par pas, < récompense de progression) : sinon, abandonner
+    # l'épisode (sortie de route volontaire) devient plus rentable que de continuer (constaté sur urban_v3).
+    safe_speed_shaping: bool = True
+    b_shaping: float = 3.0
+    w_safe: float = 0.03              # par m/s au-dessus de la vitesse sûre, par pas
+    # zone d'arrêt : à moins de stop_zone_m d'un feu rouge (ou orange franchissable), d'un stop non marqué
+    # ou d'un passage occupé, la progression ne rapporte RIEN et la vitesse est pénalisée. Sinon, avancer
+    # vers un feu rouge rapporte immédiatement et l'emporte sur la sanction différée (constaté sur rl_evstart).
+    stop_zone_rule: bool = True
+    stop_zone_m: float = 40.0
+    w_zone_speed: float = 0.0         # pénalité de vitesse dans la zone : PIÈGE si > 0 (ralentir sans s'arrêter
+                                      # coûte alors plus cher que foncer au rouge ; constaté sur rl_zone*)
+    obs_fine_dist: bool = False       # 3 entrées de plus : exp(-d/10) pour la ligne d'arrêt, le passage piéton et le
+                                      # véhicule devant (résolution fine à courte distance ; d/100 varie trop peu)
+    obs_light_timer: bool = False     # 1 entrée de plus : temps écoulé depuis le dernier changement d'état du feu
+                                      # (un conducteur voit le feu changer ; utile pour le dilemme à l'orange)
+    zone_approach: bool = False       # dans une zone d'arrêt, la progression rapporte encore, plafonnée à la vitesse
+    zone_b: float = 1.5               # permettant de s'arrêter (zone_b m/s²) à zone_margin m de la ligne : l'agent
+    zone_margin: float = 2.0          # s'approche alors jusqu'à la ligne au lieu de s'arrêter 30 m avant
+    lead_zone: bool = False           # véhicule devant arrêté/lent et proche = zone d'arrêt (file qui redémarre)
+    lead_zone_gap: float = 25.0
+    lead_zone_speed: float = 2.0      # m/s
+    w_zone_decel: float = 0.1         # bonus par m/s perdu dans la zone (malus si on accélère) : la somme sur
+                                      # un trajet ne dépend que des vitesses d'entrée/sortie -> pas d'exploitation
+    safe_cap: float = 4.0             # m/s : au-delà, la pénalité n'augmente plus
+
+
+def _padded(tbl: np.ndarray, ncol: int) -> np.ndarray:
+    return tbl if len(tbl) else np.zeros((1, ncol), f32)
+
+
+class DriveEnv:
+    reasons = REASONS
+
+    def __init__(self, pool: MapPool, cfg: DriveConfig | None = None, seed: int = 0,
+                 vehicle: VehicleParams | None = None):
+        self.pool = pool
+        self.cfg = cfg = cfg or DriveConfig()
+        self.veh = vehicle or VehicleParams()
+        self.n = n = cfg.num_envs
+        self.rng = np.random.default_rng(seed)
+        self.view = MapView(pool, n)
+        self.ray_angles = np.linspace(-np.pi, np.pi, cfg.n_rays, endpoint=False).astype(f32)
+        self.preview_steps = np.round(np.array(cfg.preview_dists) / ROUTE_STEP).astype(np.int64)
+        self.window = np.arange(-4, 25)
+        self.max_steps = int(cfg.max_episode_s / cfg.dt)
+        self.stuck_steps = int(cfg.stuck_s / cfg.dt)
+        self.stop_tbl = _padded(pool.stop_tbl, 6)
+        self.cw_tbl = _padded(pool.cw_tbl, 6)
+        appr = _padded(pool.appr_tbl, 5)
+        # les stops n'ont pas de cycle : on leur donne un cycle factice (toujours « vert »)
+        self.appr_tbl = np.where(appr[:, [A_CYCLE]] > 0, appr, np.array([[0, 1, 0, 0, 1]], f32)).astype(f32)
+
+        z = lambda dt=f32: np.zeros(n, dt)  # noqa: E731
+        self.x, self.y, self.yaw, self.v, self.steer = z(), z(), z(), z(), z()
+        self.prev_action = np.zeros((n, 2), f32)
+        self.route_k, self.roff, self.rlen = z(np.int64), z(np.int64), z(np.int64)
+        self.rtotal = z()
+        self.ridx = z(np.int64)
+        self.s, self.lat, self.herr = z(), z(), z()
+        self.best_s, self.last_prog, self.s_start = z(), z(np.int64), z()
+        self.t = z(np.int64)
+        self.ep_return = z(np.float64)
+        self.lidar = np.zeros((n, cfg.n_rays), f32)
+        # événements le long de l'itinéraire (pointeur vers le prochain événement)
+        self.stop_off_e, self.stop_cnt_e, self.stop_ptr = z(np.int64), z(np.int64), z(np.int64)
+        self.stop_ok = z(bool)
+        self.had_stop, self.had_busy = z(bool), z(bool)   # un arrêt a été exigé pour l'événement en cours
+        self.cw_off_e, self.cw_cnt_e = z(np.int64), z(np.int64)
+        self.cw_ptr, self.cw_spawn_ptr = z(np.int64), z(np.int64)
+        self.light_clock = z(np.float64)   # horloge des feux, propre à chaque env
+        self.red_now = z(bool)
+        self.n_stops_passed = z(np.int64)
+        self.peds = Pedestrians(n)
+        self.peds.bind(self.cw_tbl)
+        self.traffic = LeadTraffic(n)
+
+        K = len(cfg.preview_dists)
+        sizes = [("ego", 4), ("speed", 3), ("track", 3), ("preview_xy", 2 * K), ("preview_v", K),
+                 ("lidar", cfg.n_rays), ("goal", 1), ("stop", 7), ("cw", 3), ("peds", 15), ("lead", 4)]
+        if cfg.obs_fine_dist:
+            sizes.append(("near", 3))
+        if cfg.obs_light_timer:
+            sizes.append(("light_t", 1))
+        self.obs_slices, o = {}, 0
+        for name, size in sizes:
+            self.obs_slices[name] = slice(o, o + size)
+            o += size
+        self.obs_dim = o
+        self.action_dim = 2
+
+    # ------------------------------------------------------------------------------------------
+    def reset(self) -> np.ndarray:
+        all_idx = np.arange(self.n)
+        self._reset_envs(all_idx)
+        return self._observe(all_idx)
+
+    def _reset_envs(self, e: np.ndarray):
+        k = len(e)
+        p, rng = self.pool, self.rng
+        routes = rng.integers(0, p.n_routes, k)
+        self.route_k[e] = routes
+        self.roff[e] = p.route_off[routes]
+        self.rlen[e] = p.route_len[routes]
+        self.rtotal[e] = p.route_flat[p.route_off[routes] + p.route_len[routes] - 1, RS]
+        self.view.assign(e, p.route_map[routes])
+        self.stop_off_e[e], self.stop_cnt_e[e] = p.stop_off[routes], p.stop_cnt[routes]
+        self.cw_off_e[e], self.cw_cnt_e[e] = p.cw_off[routes], p.cw_cnt[routes]
+
+        start = rng.integers(0, 10, k)
+        pt = p.route_flat[self.roff[e] + start]
+        lat0 = rng.uniform(-0.3, 0.3, k).astype(f32)
+        h = pt[:, RH]
+        self.x[e] = pt[:, RX] - lat0 * np.sin(h)
+        self.y[e] = pt[:, RY] + lat0 * np.cos(h)
+        self.yaw[e] = h + rng.uniform(-0.1, 0.1, k)
+        launched = rng.random(k) < self.cfg.random_start_speed
+        self.v[e] = np.where(launched, rng.uniform(0.2, 0.8, k) * pt[:, RVADV], 0.0)
+        self.steer[e] = 0.0
+        self.prev_action[e] = 0.0
+        self.ridx[e] = start
+        self.stop_ptr[e] = 0
+        self.cw_ptr[e] = 0
+        self.cw_spawn_ptr[e] = 0
+        self.light_clock[e] = rng.uniform(0, 1000, k)
+        if self.cfg.event_start > 0:
+            self._event_starts(e, routes)
+        self._track(e)
+        self.best_s[e] = self.s[e]
+        self.s_start[e] = self.s[e]
+        self.last_prog[e] = 0
+        self.t[e] = 0
+        self.ep_return[e] = 0.0
+        self.stop_ok[e] = False
+        self.red_now[e] = False
+        self.had_stop[e] = False
+        self.had_busy[e] = False
+        self.n_stops_passed[e] = 0
+        keep = getattr(self, "_cw_started", set())
+        self.peds.clear(np.array([i for i in e if i not in keep], dtype=np.int64))
+        self._cw_started = set()
+        self.traffic.spawn_initial(self, e, rng)
+        self._spawn_peds(e)
+        self.lidar[e] = self._lidar(e)
+
+    def _cw_start(self, i: int, k: int) -> bool:
+        """Place la voiture i avant un passage piéton de son itinéraire, avec un piéton engagé."""
+        cfg, p, rng = self.cfg, self.pool, self.rng
+        cws = p.crosswalk_events(k)
+        cand = [q for q in range(len(cws)) if cws[q, C_S] > 25.0]
+        if not cand:
+            return False
+        q = int(rng.choice(cand))
+        dist = rng.uniform(*cfg.event_dist)
+        s0 = max(float(cws[q, C_S]) - CW_HALF - CAR_LEN / 2 - dist, 1.0)
+        idx = min(int(s0 / ROUTE_STEP), int(p.route_len[k]) - 1)
+        pt = p.route_flat[p.route_off[k] + idx]
+        self.x[i], self.y[i] = pt[RX], pt[RY]
+        self.yaw[i] = pt[RH] + rng.uniform(-0.05, 0.05)
+        # vitesse de départ toujours arrêtable avant l'événement (freinage confortable à 3 m/s²)
+        self.v[i] = min(rng.uniform(0, cfg.event_speed) * pt[RVADV], np.sqrt(2 * 3.0 * max(dist - 1.0, 0.0)))
+        self.ridx[i] = idx
+        self.cw_ptr[i], self.cw_spawn_ptr[i] = q, q + 1
+        stops = p.stops(k)
+        self.stop_ptr[i] = int(np.searchsorted(stops[:, E_S], s0 + CAR_LEN / 2)) if len(stops) else 0
+        self.peds.clear(np.array([i]))
+        self.peds.spawn_busy(i, int(p.cw_off[k] + q), self.cw_tbl, rng)
+        return True
+
+    def _event_starts(self, e, routes):
+        """Place une partie des voitures juste avant une ligne d'arrêt (feu souvent rouge, ou stop)
+        ou, avec la proba event_cw, avant un passage piéton occupé."""
+        cfg, p, rng = self.cfg, self.pool, self.rng
+        self._cw_started = set()
+        for j in np.nonzero(rng.random(len(e)) < cfg.event_start)[0]:
+            i, k = int(e[j]), int(routes[j])
+            if cfg.event_cw > 0 and rng.random() < cfg.event_cw and self._cw_start(i, k):
+                self._cw_started.add(i)
+                continue
+            evs = p.stops(k)
+            ok = [q for q in range(len(evs)) if (evs[q, E_KIND] == LIGHT and cfg.lights)
+                  or (evs[q, E_KIND] == STOP_SIGN and cfg.stop_signs)]
+            if not ok:
+                continue
+            q = int(rng.choice(ok))
+            dist = rng.uniform(*cfg.event_dist)
+            s0 = max(float(evs[q, E_S]) - CAR_LEN / 2 - dist, 1.0)
+            idx = min(int(s0 / ROUTE_STEP), int(p.route_len[k]) - 1)
+            pt = p.route_flat[p.route_off[k] + idx]
+            self.x[i], self.y[i] = pt[RX], pt[RY]
+            self.yaw[i] = pt[RH] + rng.uniform(-0.05, 0.05)
+            self.v[i] = min(rng.uniform(0, cfg.event_speed) * pt[RVADV], np.sqrt(2 * 3.0 * max(dist - 1.0, 0.0)))
+            self.ridx[i] = idx
+            self.stop_ptr[i] = q
+            cws = p.crosswalk_events(k)
+            self.cw_ptr[i] = self.cw_spawn_ptr[i] = int(np.searchsorted(cws[:, C_S], s0 + CAR_LEN / 2)) if len(cws) else 0
+            if evs[q, E_KIND] == LIGHT and rng.random() < cfg.event_red:
+                a = self.appr_tbl[int(evs[q, E_APPR])]
+                cyc, off, g0, g1 = float(a[A_CYCLE]), float(a[A_OFFSET]), float(a[A_G0]), float(a[A_G1])
+                tc = rng.uniform(g1 + 3.0, g0 + cyc) % cyc          # instant du cycle où le feu est rouge
+                self.light_clock[i] = tc - off + 10 * cyc
+
+    # ------------------------------------------------------------------------------------------
+    def _route_at(self, e, idx, col):
+        return self.pool.route_flat[self.roff[e] + np.clip(idx, 0, self.rlen[e] - 1), col]
+
+    def _track(self, e):
+        """Met à jour le point d'itinéraire le plus proche, l'abscisse, l'écart latéral et l'erreur de cap."""
+        cand = np.clip(self.ridx[e][:, None] + self.window[None], 0, self.rlen[e][:, None] - 1)
+        flat = self.roff[e][:, None] + cand
+        rf = self.pool.route_flat
+        d2 = (rf[flat, RX] - self.x[e][:, None]) ** 2 + (rf[flat, RY] - self.y[e][:, None]) ** 2
+        j = np.argmin(d2, axis=1)
+        i = cand[np.arange(len(j)), j]
+        self.ridx[e] = i
+        pt = rf[self.roff[e] + i]
+        dx, dy = self.x[e] - pt[:, RX], self.y[e] - pt[:, RY]
+        c, s = np.cos(pt[:, RH]), np.sin(pt[:, RH])
+        self.s[e] = pt[:, RS] + dx * c + dy * s
+        self.lat[e] = -dx * s + dy * c
+        self.herr[e] = (self.yaw[e] - pt[:, RH] + np.pi) % (2 * np.pi) - np.pi
+
+    def _lidar(self, e):
+        d = lidar_static(self.view, self.x[e], self.y[e], self.yaw[e], self.ray_angles, self.cfg.ray_range, e=e)
+        tr, pd = self.traffic, self.peds
+        offs = self.veh.body_offsets
+        cx = np.concatenate([pd.x[e]] + [tr.x[e] + o * np.cos(tr.h[e]) for o in offs], 1)
+        cy = np.concatenate([pd.y[e]] + [tr.y[e] + o * np.sin(tr.h[e]) for o in offs], 1)
+        rad = np.r_[np.full(pd.m, PED_RADIUS), np.full(3 * tr.k, self.veh.body_radius)].astype(f32)
+        return np.minimum(d, lidar_circles(self.x[e], self.y[e], self.yaw[e], self.ray_angles, cx, cy, rad,
+                                           self.cfg.ray_range))
+
+    def _stop_info(self, e):
+        """Prochaine ligne d'arrêt : (valide, distance pare-chocs -> ligne, type, état du feu 0/1/2, abscisse)."""
+        cnt = self.stop_cnt_e[e]
+        has = self.stop_ptr[e] < cnt
+        row = np.minimum(self.stop_off_e[e] + np.minimum(self.stop_ptr[e], np.maximum(cnt - 1, 0)), len(self.stop_tbl) - 1)
+        st = self.stop_tbl[row]
+        kind = np.where(has, st[:, E_KIND], 0).astype(np.int64)
+        if not self.cfg.stop_signs:
+            kind = np.where(kind == STOP_SIGN, 0, kind)
+        if not self.cfg.lights:
+            kind = np.where(kind == LIGHT, 0, kind)
+        appr = self.appr_tbl[st[:, E_APPR].astype(np.int64)]
+        t_light = self.light_clock[e]
+        light = light_state(appr[:, A_CYCLE], appr[:, A_OFFSET], appr[:, A_G0], appr[:, A_G1], t_light)
+        light = np.where(kind == LIGHT, light, 0)
+        d = st[:, E_S] - (self.s[e] + CAR_LEN / 2)
+        return kind > 0, d, kind, light, np.where(has, st[:, E_S], np.inf)
+
+    def _light_elapsed(self, e):
+        """Temps (s, /10, plafonné à 3) depuis le dernier changement d'état du prochain feu ; 0 sans feu."""
+        cnt = self.stop_cnt_e[e]
+        has = self.stop_ptr[e] < cnt
+        row = np.minimum(self.stop_off_e[e] + np.minimum(self.stop_ptr[e], np.maximum(cnt - 1, 0)), len(self.stop_tbl) - 1)
+        st = self.stop_tbl[row]
+        a = self.appr_tbl[st[:, E_APPR].astype(np.int64)]
+        cyc, off, g0, g1 = a[:, A_CYCLE], a[:, A_OFFSET], a[:, A_G0], a[:, A_G1]
+        tc = np.mod(self.light_clock[e] + off, cyc)
+        green = (tc >= g0) & (tc < g1)
+        yellow = (tc >= g1) & (tc < g1 + 3.0)
+        el = np.where(green, tc - g0, np.where(yellow, tc - g1, np.mod(tc - (g1 + 3.0), cyc)))
+        is_light = has & (st[:, E_KIND] == LIGHT) & self.cfg.lights
+        return np.where(is_light, np.minimum(el / 10.0, 3.0), 0.0).astype(f32)
+
+    def _cw_info(self, e):
+        """Prochain passage piéton : (valide, distance pare-chocs -> bande, occupé, nb piétons, abscisse)."""
+        cnt = self.cw_cnt_e[e]
+        valid = self.cw_ptr[e] < cnt
+        row = np.minimum(self.cw_off_e[e] + np.minimum(self.cw_ptr[e], np.maximum(cnt - 1, 0)), len(self.cw_tbl) - 1)
+        s_cw = self.cw_tbl[row, C_S]
+        busy_rows = np.where(self.peds.busy[e], self.peds.cw[e], -1)
+        n_busy = (busy_rows == row[:, None]).sum(1)
+        busy = valid & (n_busy > 0)
+        d = s_cw - CW_HALF - (self.s[e] + CAR_LEN / 2)
+        return valid, d, busy, np.where(valid, n_busy, 0), np.where(valid, s_cw, np.inf)
+
+    def _lead_info(self, e):
+        tr = self.traffic
+        ahead = tr.active[e] & (tr.s[e] > self.s[e][:, None])
+        gap = np.where(ahead, tr.s[e] - self.s[e][:, None] - CAR_LEN, np.inf)
+        j = gap.argmin(1)
+        r = np.arange(len(j))
+        valid = np.isfinite(gap[r, j])
+        return valid, np.where(valid, gap[r, j], NO_EVENT), np.where(valid, tr.v[e][r, j], 0.0)
+
+    def _spawn_peds(self, e):
+        """Pour chaque passage piéton qui arrive à moins de 100 m : tirage de piétons (une seule fois)."""
+        for _ in range(3):
+            cnt = self.cw_cnt_e[e]
+            ok = self.cw_spawn_ptr[e] < cnt
+            row = np.minimum(self.cw_off_e[e] + np.minimum(self.cw_spawn_ptr[e], np.maximum(cnt - 1, 0)), len(self.cw_tbl) - 1)
+            due = ok & (self.cw_tbl[row, C_S] - self.s[e] < 100.0)
+            if not due.any():
+                break
+            for i in np.nonzero(due)[0]:
+                if self.rng.random() < self.cfg.ped_prob:
+                    self.peds.spawn(int(e[i]), int(row[i]), self.cw_tbl, self.rng)
+            self.cw_spawn_ptr[e[due]] += 1
+
+    def _observe(self, e) -> np.ndarray:
+        cfg, sl = self.cfg, self.obs_slices
+        k = len(e)
+        obs = np.empty((k, self.obs_dim), f32)
+        v = self.v[e]
+        i = self.ridx[e]
+        off = self.roff[e]
+        rf = self.pool.route_flat
+        pt = rf[off + i]
+        obs[:, sl["ego"]] = np.stack([v / 20.0, self.steer[e] / self.veh.max_steer,
+                                      self.prev_action[e, 0], self.prev_action[e, 1]], 1)
+        obs[:, sl["speed"]] = np.stack([pt[:, RVLIM] / 20.0, pt[:, RVADV] / 20.0, (v - pt[:, RVADV]) / 10.0], 1)
+        obs[:, sl["track"]] = np.stack([self.lat[e] / 2.0, np.sin(self.herr[e]), np.cos(self.herr[e])], 1)
+
+        j = np.minimum(i[:, None] + self.preview_steps[None], self.rlen[e][:, None] - 1)
+        pp = rf[off[:, None] + j]
+        dx = pp[..., RX] - self.x[e][:, None]
+        dy = pp[..., RY] - self.y[e][:, None]
+        c, s = np.cos(self.yaw[e])[:, None], np.sin(self.yaw[e])[:, None]
+        ex, ey = c * dx + s * dy, -s * dx + c * dy
+        obs[:, sl["preview_xy"]] = np.concatenate([ex, ey], 1) / 50.0
+        obs[:, sl["preview_v"]] = pp[..., RVLIM] / 20.0
+        obs[:, sl["lidar"]] = self.lidar[e] / cfg.ray_range
+        obs[:, sl["goal"]] = (np.minimum(self.rtotal[e] - self.s[e], 200.0) / 200.0)[:, None]
+
+        valid, d, kind, light, _ = self._stop_info(e)
+        d = np.where(valid, np.clip(d, -5.0, NO_EVENT), NO_EVENT)
+        is_light = valid & (kind == LIGHT)
+        is_stop = valid & (kind == STOP_SIGN)
+        obs[:, sl["stop"]] = np.stack([d / NO_EVENT, is_light, is_light & (light == 0), is_light & (light == 1),
+                                       is_light & (light == 2), is_stop, is_stop & self.stop_ok[e]], 1)
+        cvalid, cd, busy, n_busy, _ = self._cw_info(e)
+        cd = np.where(cvalid, np.clip(cd, -5.0, NO_EVENT), NO_EVENT)
+        obs[:, sl["cw"]] = np.stack([cd / NO_EVENT, busy, n_busy / 2.0], 1)
+
+        pdx = self.peds.x[e] - self.x[e][:, None]
+        pdy = self.peds.y[e] - self.y[e][:, None]
+        dist = np.where(self.peds.active[e], np.hypot(pdx, pdy), np.inf)
+        order = np.argsort(dist, 1)[:, :3]
+        r = np.arange(k)[:, None]
+        pex, pey = (c * pdx + s * pdy)[r, order], (-s * pdx + c * pdy)[r, order]
+        pvx, pvy = self.peds.vx[e][r, order], self.peds.vy[e][r, order]
+        pv_ex, pv_ey = c * pvx + s * pvy, -s * pvx + c * pvy
+        pvalid = dist[r, order] < 40.0
+        ped_feat = np.stack([pex / 40.0, pey / 40.0, pv_ex / 2.0, pv_ey / 2.0, pvalid], -1)
+        obs[:, sl["peds"]] = np.where(pvalid[..., None], ped_feat, 0.0).reshape(k, 15)
+
+        lvalid, gap, vl = self._lead_info(e)
+        obs[:, sl["lead"]] = np.stack([np.minimum(gap, NO_EVENT) / NO_EVENT, vl / 20.0,
+                                       np.where(lvalid, (v - vl) / 20.0, 0.0), lvalid], 1)
+        if cfg.obs_light_timer:
+            obs[:, sl["light_t"]] = self._light_elapsed(e)[:, None]
+        if cfg.obs_fine_dist:
+            obs[:, sl["near"]] = np.stack([np.where(valid, np.exp(-np.maximum(d, 0.0) / 10.0), 0.0),
+                                           np.where(cvalid, np.exp(-np.maximum(cd, 0.0) / 10.0), 0.0),
+                                           np.where(lvalid, np.exp(-np.maximum(gap, 0.0) / 10.0), 0.0)], 1)
+        return obs
+
+    # ------------------------------------------------------------------------------------------
+    def _step_once(self, action):
+        """Un pas physique de 0,1 s (sans reset). Renvoie (récompense, raison de fin)."""
+        cfg, veh, n, rng = self.cfg, self.veh, self.n, self.rng
+        all_idx = np.arange(n)
+        s_old = self.s.copy()
+        v_old = self.v.copy()
+        front_old = s_old + CAR_LEN / 2
+
+        self.x, self.y, self.yaw, self.v, self.steer, _ = step_vehicle(
+            self.x, self.y, self.yaw, self.v, self.steer, self._command(action), veh, cfg.dt)
+        self.t += 1
+        self._track(all_idx)
+        front = self.s + CAR_LEN / 2
+
+        # --- monde dynamique : trafic puis piétons ---
+        self.light_clock += cfg.dt * np.where(self.red_now, 1.0 / cfg.red_scale, 1.0)
+        t_light = self.light_clock
+        busy_rows = np.where(self.peds.busy, self.peds.cw, -1)
+        self.traffic.update(self, cfg.dt, t_light, busy_rows)
+        tr = self.traffic
+        veh_front = np.concatenate([front[:, None], tr.s + CAR_LEN / 2], 1)
+        veh_v = np.concatenate([self.v[:, None], tr.v], 1)
+        veh_act = np.concatenate([np.ones((n, 1), bool), tr.active], 1)
+        self.peds.update(cfg.dt, self.cw_tbl, veh_front, veh_v, veh_act, self.s, rng)
+        self.lidar = self._lidar(all_idx)
+
+        # --- collisions ---
+        offs = veh.body_offsets
+        bx = self.x[:, None] + np.cos(self.yaw)[:, None] * offs[None]
+        by = self.y[:, None] + np.sin(self.yaw)[:, None] * offs[None]
+        offroad = (self.view.sdf(bx, by) < veh.body_radius).any(1)
+        dpx = bx[:, :, None] - self.peds.x[:, None, :]
+        dpy = by[:, :, None] - self.peds.y[:, None, :]
+        ped_hit = ((dpx ** 2 + dpy ** 2) < (veh.body_radius + PED_RADIUS) ** 2).any((1, 2))
+        nx = (tr.x[:, :, None] + np.cos(tr.h)[:, :, None] * offs).reshape(n, -1)
+        ny = (tr.y[:, :, None] + np.sin(tr.h)[:, :, None] * offs).reshape(n, -1)
+        dcx = bx[:, :, None] - nx[:, None, :]
+        dcy = by[:, :, None] - ny[:, None, :]
+        car_hit = ((dcx ** 2 + dcy ** 2) < (2 * veh.body_radius) ** 2).any((1, 2))
+
+        # --- règles : ligne d'arrêt (feu / stop) ---
+        valid, d_stop, kind, light, s_line = self._stop_info(all_idx)
+        self.stop_ok |= valid & (kind == STOP_SIGN) & (d_stop > -1.0) & (d_stop < cfg.stop_window) & (self.v < 0.5)
+        crossing_line = valid & (front_old <= s_line) & (front > s_line)
+        red_run = crossing_line & (kind == LIGHT) & (light == 2)
+        self.red_now = valid & (kind == LIGHT) & (light == 2)
+        stop_run = crossing_line & (kind == STOP_SIGN) & ~self.stop_ok
+        adv = (self.stop_ptr < self.stop_cnt_e) & (front > s_line)
+        self.n_stops_passed += adv & valid
+        self.stop_ptr += adv
+        self.stop_ok &= ~adv
+
+        # --- règles : passage piéton ---
+        cvalid, d_cw, busy, _, s_cw = self._cw_info(all_idx)
+        entering = cvalid & (front_old < s_cw - CW_HALF) & (front >= s_cw - CW_HALF)
+        ped_yield = entering & busy
+        cw_adv = (self.cw_ptr < self.cw_cnt_e) & (front > s_cw + CW_HALF)
+        self.cw_ptr += cw_adv
+
+        # --- fin d'épisode ---
+        lane = self.lat > cfg.max_lat_dev
+        wrong = np.abs(self.herr) > cfg.max_heading_err
+        lvalid, gap, vl = self._lead_info(all_idx)
+        waiting_ok = ((valid & (kind == LIGHT) & (light > 0) & (d_stop < 40.0)) |
+                      (valid & (kind == STOP_SIGN) & ~self.stop_ok & (d_stop < cfg.stop_window)) |
+                      (cvalid & busy & (d_cw < 30.0)) |
+                      (lvalid & (gap < 20.0) & (vl < 3.0)))
+        improved = (self.s > self.best_s + cfg.stuck_min_progress) | waiting_ok
+        self.best_s = np.where(improved, self.s, self.best_s)
+        self.last_prog = np.where(improved, self.t, self.last_prog)
+        stuck = (self.t - self.last_prog) > self.stuck_steps
+        goal = self.s >= self.rtotal - 3.0
+        if cfg.end_after_event:
+            goal |= (adv & valid & ~red_run & ~stop_run) | (cw_adv & cvalid & ~ped_yield)
+        timeout = self.t >= self.max_steps
+
+        reason = np.full(n, RUNNING, np.int8)
+        for flag, code in ((timeout, TIMEOUT), (goal, GOAL), (stuck, STUCK), (wrong, WRONG_WAY),
+                           (lane, LANE_DEPARTURE), (offroad, OFFROAD), (stop_run, STOP_VIOLATION),
+                           (red_run, RED_LIGHT), (ped_yield, PED_YIELD), (car_hit, CAR_HIT),
+                           (ped_hit, PED_HIT)):
+            reason[flag] = code   # ordre croissant de priorité : la dernière affectation gagne
+
+        # --- récompense ---
+        vlim = self._route_at(all_idx, self.ridx, RVLIM)
+        v_eff = self.safe_speed(vlim, valid, d_stop, kind, light, cvalid, d_cw, busy, lvalid, gap, vl)
+        ds = self.s - s_old
+        progress = np.minimum(ds, v_eff * cfg.dt * 1.1)
+        in_zone = np.zeros(n, bool)
+        if cfg.stop_zone_rule:
+            must_stop = valid & (((kind == LIGHT) & ((light == 2) | ((light == 1) & (d_stop > self.v ** 2 / 10.0))))
+                                 | ((kind == STOP_SIGN) & ~self.stop_ok))
+            zone_line = must_stop & (d_stop < cfg.stop_zone_m)
+            zone_cw = cvalid & busy & (d_cw < cfg.stop_zone_m)
+            in_zone = zone_line | zone_cw
+            if cfg.lead_zone:
+                in_zone |= lvalid & (vl < cfg.lead_zone_speed) & (gap < cfg.lead_zone_gap)
+            if cfg.zone_approach:
+                d_obst = np.minimum(np.where(zone_line, d_stop, np.inf), np.where(zone_cw, d_cw, np.inf))
+                d_obst = np.where(np.isfinite(d_obst), d_obst, 0.0)
+                v_app = np.sqrt(2 * cfg.zone_b * np.maximum(d_obst - cfg.zone_margin, 0.0))
+                progress = np.where(in_zone, np.minimum(progress, v_app * cfg.dt), progress)
+            else:
+                progress = np.where(in_zone, np.minimum(progress, 0.0), progress)
+        dact = action - self.prev_action
+        reward = (cfg.w_progress * progress
+                  - cfg.w_overspeed * np.maximum(self.v - vlim, 0.0)
+                  - cfg.w_safe * np.minimum(np.maximum(self.v - v_eff, 0.0), cfg.safe_cap)
+                  - cfg.w_lat * (self.lat / 1.75) ** 2
+                  - cfg.w_comfort * (dact ** 2).sum(1)
+                  - in_zone * np.minimum(cfg.w_zone_speed * self.v, 0.15)
+                  + in_zone * (reason == RUNNING) * cfg.w_zone_decel * (v_old - self.v))
+        # règle respectée (bonus) : l'événement exigeait un arrêt et il est franchi sans infraction
+        must_line = valid & (((kind == LIGHT) & ((light == 2) | ((light == 1) & (d_stop > self.v ** 2 / 10.0))))
+                             | ((kind == STOP_SIGN) & ~self.stop_ok)) & (d_stop < cfg.stop_zone_m)
+        busy_zone = cvalid & busy & (d_cw < cfg.stop_zone_m)
+        ok_line = adv & valid & ~red_run & ~stop_run & (self.had_stop | must_line | (kind == STOP_SIGN))
+        ok_cw = cw_adv & cvalid & ~ped_yield & (self.had_busy | busy_zone)
+        self.had_stop = (self.had_stop | must_line) & ~adv
+        self.had_busy = (self.had_busy | busy_zone) & ~cw_adv
+        alive = (reason == RUNNING) | (reason == GOAL) | (reason == TIMEOUT)
+        reward = reward + cfg.r_rule_ok * (ok_line | ok_cw) * alive
+        crash = np.isin(reason, (OFFROAD, LANE_DEPARTURE, WRONG_WAY, CAR_HIT))
+        violation = np.isin(reason, (RED_LIGHT, STOP_VIOLATION, PED_YIELD))
+        reward = (reward + cfg.r_goal * (reason == GOAL) + cfg.r_crash * crash + cfg.r_violation * violation
+                  + cfg.r_ped_hit * (reason == PED_HIT) + cfg.r_stuck * (reason == STUCK)).astype(f32)
+        self.prev_action = action
+
+        # --- apparitions (piétons aux passages à venir, trafic) ---
+        self._spawn_peds(all_idx)
+        self.traffic.maybe_respawn(self, rng, cfg.dt)
+        return reward, reason
+
+    def step(self, action: np.ndarray):
+        cfg, n = self.cfg, self.n
+        action = np.clip(np.asarray(action, f32), -1.0, 1.0)
+        all_idx = np.arange(n)
+        reward = np.zeros(n, f32)
+        reason = np.full(n, RUNNING, np.int8)
+        for _ in range(max(1, int(cfg.action_repeat))):
+            r, rs = self._step_once(action)
+            live = reason == RUNNING
+            reward += np.where(live, r, 0.0).astype(f32)
+            reason = np.where(live, rs, reason).astype(np.int8)
+            if not (reason == RUNNING).any():
+                break
+        self.ep_return += reward
+
+        terminated = (reason != RUNNING) & (reason != TIMEOUT)
+        truncated = reason == TIMEOUT
+        obs = self._observe(all_idx)
+        info: dict = {}
+        done_idx = np.nonzero(reason != RUNNING)[0]
+        if len(done_idx):
+            info["done_idx"] = done_idx
+            info["final_obs"] = obs[done_idx].copy()
+            info["ep_return"] = self.ep_return[done_idx].copy()
+            info["ep_length"] = self.t[done_idx].copy()
+            info["ep_reason"] = reason[done_idx].copy()
+            info["ep_progress"] = (np.clip(self.s[done_idx], 0, None) / self.rtotal[done_idx]).astype(f32)
+            info["ep_mean_speed"] = (np.maximum(self.s[done_idx] - self.s_start[done_idx], 0)
+                                     / np.maximum(self.t[done_idx] * cfg.dt, 1e-3)).astype(f32)
+            info["ep_stops_passed"] = self.n_stops_passed[done_idx].copy()
+            self._reset_envs(done_idx)
+            obs[done_idx] = self._observe(done_idx)
+        return obs, reward, terminated, truncated, info
+
+    def _command(self, action):
+        """Traduit l'action de l'agent en commandes volant / accélérateur-frein."""
+        if self.cfg.action_mode != "speed":
+            return action
+        veh = self.veh
+        vref = self._route_at(np.arange(self.n), self.ridx, RVADV)
+        z = self.cfg.stop_zone
+        frac = np.clip((action[:, 1] + 1.0 - z) / (2.0 - z), 0.0, 1.0)
+        v_target = frac * self.cfg.speed_scale * vref
+        acc = np.clip(self.cfg.speed_gain * (v_target - self.v), -veh.max_brake, veh.max_accel)
+        a_long = np.where(acc >= 0, acc / veh.max_accel, acc / veh.max_brake)
+        return np.stack([action[:, 0], a_long], 1).astype(f32)
+
+    def safe_speed(self, vlim, valid, d_stop, kind, light, cvalid, d_cw, busy, lvalid, gap, vl):
+        """Vitesse sûre : vitesse max permettant de s'arrêter (décélération b) avant le prochain obstacle."""
+        if not self.cfg.safe_speed_shaping:
+            return vlim
+        b, v = self.cfg.b_shaping, self.v
+        must_stop = valid & (((kind == LIGHT) & ((light == 2) | ((light == 1) & (d_stop > v ** 2 / (2 * 5.0))))) |
+                             ((kind == STOP_SIGN) & ~self.stop_ok))
+        v_eff = np.where(must_stop, np.minimum(vlim, np.sqrt(2 * b * np.maximum(d_stop - 0.5, 0.0))), vlim)
+        v_eff = np.where(cvalid & busy, np.minimum(v_eff, np.sqrt(2 * b * np.maximum(d_cw - 0.5, 0.0))), v_eff)
+        v_follow = np.sqrt(vl ** 2 + 2 * b * np.maximum(gap - 2.0 - v, 0.0))      # ~1 s d'écart
+        return np.where(lvalid, np.minimum(v_eff, v_follow), v_eff).astype(f32)
+
+    # ------------------------------------------------------------------------------------------
+    def snapshot(self, i: int) -> dict:
+        """État d'un env, pour l'affichage (vue de dessus, export 3D)."""
+        e = np.array([i])
+        k = int(self.route_k[i])
+        stops = self.pool.stops(k)
+        t_light = self.light_clock[i]
+        lights = []
+        for st in stops:
+            if int(st[E_KIND]) == LIGHT:
+                a = self.appr_tbl[int(st[E_APPR])]
+                lights.append(int(light_state(a[A_CYCLE], a[A_OFFSET], a[A_G0], a[A_G1], t_light))
+                              if self.cfg.lights else 0)
+            else:
+                lights.append(-1)   # stop
+        pd, tr = self.peds, self.traffic
+        return dict(x=float(self.x[i]), y=float(self.y[i]), yaw=float(self.yaw[i]), v=float(self.v[i]),
+                    steer=float(self.steer[i]), lidar=self.lidar[i].copy(), route_k=k,
+                    ridx=int(self.ridx[i]), t=int(self.t[i]),
+                    vlim=float(self._route_at(e, self.ridx[e], RVLIM)[0]),
+                    stops=stops.copy(), lights=lights,
+                    peds=np.c_[pd.x[i][pd.active[i]], pd.y[i][pd.active[i]], pd.busy[i][pd.active[i]]],
+                    cars=np.c_[tr.x[i][tr.active[i]], tr.y[i][tr.active[i]], tr.h[i][tr.active[i]]])

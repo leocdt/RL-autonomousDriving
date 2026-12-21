@@ -1,0 +1,7 @@
+.godot/
+data/*.json
+!data/rl_demo_city.json
+!data/rl_countryside.json
+!data/parking_bataille.json
+!data/parking_epi.json
+!data/parking_creneau.json

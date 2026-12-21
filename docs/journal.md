@@ -1,0 +1,627 @@
+# Journal de bord
+
+Notes au fil du projet : choix, problèmes rencontrés, résultats. C'est la matière première du rapport.
+
+## 2026-12-21 : faisabilité et phase 1
+
+### Budget de calcul
+- Benchmark d'une simu de test avec le coût d'une vraie simu (lidar 32 rayons, 12 voitures IDM,
+  8 piétons) et une boucle PPO complète : **~18 000 pas/s** sur le Ryzen 7 7735HS (8 cœurs).
+- Références : PGDrive entraîne PPO avec au plus 10 M de pas sur des cartes procédurales.
+  CaRL (CoRL 2025) atteint l'état de l'art sur CARLA avec 300 M de pas.
+- Conclusion : avec des observations vectorielles, le calcul n'est pas le facteur limitant. Il le
+  deviendrait si l'agent apprenait à partir des images de la caméra 3D.
+- Points de contrôle fixés : simu réelle ≥ 3 000 pas/s en entraînement, suivi de voie appris en
+  moins de 30 min.
+
+### Problèmes rencontrés
+1. **Trous dans la chaussée rasterisée.** Le tracé de lignes épaisses de PIL laisse des trous sur
+   les polylignes denses : des points d'itinéraire se retrouvaient « hors route ». Correction :
+   chaussée = cellules à moins d'une demi-largeur de l'axe (tracé fin + transformée de distance).
+   Un test vérifie maintenant que tout l'itinéraire est à plus de 1,2 m du bord.
+2. **L'agent apprend à ne pas bouger.** Avec une pénalité d'accident de −10 et une récompense de
+   0,1 par mètre, l'agent comprend en 4 itérations que rester (presque) immobile est le plus sûr.
+   Il rampait à 1 km/h pour ne pas déclencher la détection de blocage. Corrections :
+   pénalité d'accident ramenée à −3 ; blocage = moins de 5 m en 20 s ; blocage (−5) plus pénalisé
+   que l'accident. Résultat : 0 % → 100 % d'arrivées en 2,2 M de pas (~2,5 min) sur 16 cartes.
+
+### Mesures
+- Simu seule : ~78 000 pas/s (256 envs, 1 cœur). Entraînement PPO complet : 15 000 à 19 000 pas/s.
+- Contrôleur classique (pure pursuit) : 100 % d'arrivées, 43 km/h de moyenne. L'environnement est
+  donc solvable.
+
+### Résultats phase 1 : `lane_v1` (15 M de pas, 96 cartes, ~15 min sur le portable)
+Évaluation déterministe sur 24 cartes de test jamais vues, 300 épisodes (un par environnement) :
+
+| | Pure pursuit | PPO `lane_v1` |
+|---|---|---|
+| Arrivées à destination | 100 % | 100 % |
+| Vitesse moyenne | 42,2 km/h | 46,4 km/h |
+| Temps au-dessus de la limite | 0,1 % | 7,1 % (3,0 % à plus de +10 %) |
+| Écart moyen au centre de la voie | 0,09 m (p99 0,78) | 0,41 m (p99 1,52) |
+| Variation moyenne du volant par pas | 0,009 | 0,079 |
+
+L'agent généralise (100 % sur des cartes inconnues), mais il conduit moins proprement que le
+contrôleur classique : il roule plus vite, dépasse parfois la limite, est moins centré et plus
+saccadé. Les pénalités sont trop faibles par rapport à la progression. → essai `lane_v2`.
+
+### `lane_v2` : pénalités renforcées (6 M de pas, ~6 min)
+`--env w_overspeed=0.2 --env w_lat=0.1 --env w_comfort=0.05` (au lieu de 0,05 / 0,02 / 0,005).
+
+| | Pure pursuit | PPO `lane_v1` | PPO `lane_v2` |
+|---|---|---|---|
+| Arrivées à destination | 100 % | 100 % | 99,3 % (0,7 % bloqué) |
+| Vitesse moyenne | 42,2 km/h | 46,4 km/h | 43,8 km/h |
+| Temps au-dessus de la limite | 0,1 % | 7,1 % | 1,3 % |
+| Écart moyen au centre de la voie | 0,09 m | 0,41 m | 0,18 m |
+| Variation moyenne du volant par pas | 0,009 | 0,079 | 0,046 |
+
+Conduite nettement plus propre, au prix de 2 épisodes bloqués sur 300 (à analyser). L'entraînement
+n'était pas terminé (l'écart-type de la politique baissait encore) : à relancer plus longtemps.
+
+## 2026-12-21 (suite) : phase 2, feux, stops, piétons, trafic
+
+### Conception
+- **Signalisation** (`world/rules.py`) : feux aux carrefours de 3 branches ou plus (70 % en ville,
+  35 % à la campagne). Les branches opposées sont au vert ensemble, puis 3 s d'orange et 2 s de
+  rouge intégral. L'état d'un feu est une fonction analytique du temps. Les autres carrefours ont
+  un stop dans la moitié des cas. Les passages piétons sont à l'entrée des carrefours, avec la
+  ligne d'arrêt reculée avant le passage, ou en milieu de rue.
+- **Événements le long de l'itinéraire** : chaque itinéraire porte la liste triée de ses lignes
+  d'arrêt et de ses passages piétons. La simu suit un pointeur vers le prochain événement, ce qui
+  garde tout vectorisé.
+- **Piétons** (`sim/pedestrians.py`) : générés seulement sur les passages de l'itinéraire. Ils
+  attendent, puis manifestent l'intention de traverser, puis traversent. Certains « flâneurs » ne
+  traversent jamais. **Règle d'équité** : un piéton ne s'engage que si tous les véhicules qui
+  arrivent sont à plus de 3 s.
+- **Trafic** (`sim/traffic.py`) : véhicules IDM devant l'agent, sur son itinéraire. Ils respectent
+  feux, stops et piétons, puis quittent l'itinéraire à un carrefour.
+- **Nouvelles fins d'épisode** : feu rouge grillé, stop non marqué, refus de priorité à un piéton
+  (−3), piéton percuté (−10), accrochage (−3). Attendre à un feu, à un stop, derrière un piéton ou
+  derrière un véhicule ne compte pas comme un blocage.
+- **Observation** : 99 valeurs (+ prochaine ligne d'arrêt et état du feu, passage piéton et
+  occupation, 3 piétons les plus proches, véhicule devant). Le lidar voit aussi piétons et voitures.
+
+### Garde-fou : un expert à règles
+`RuleBasedDriver` = pure pursuit + IDM vers l'obstacle le plus contraignant, avec la même
+observation que l'agent. S'il échoue, une règle est injouable. Il a révélé un vrai cas limite,
+la **zone de dilemme** à l'orange : à 90 km/h, avec un seuil de freinage de 3 m/s², il continuait
+puis franchissait la ligne au rouge. Une option légale existe toujours (freiner à 7 m/s² au-delà de
+45 m, ou passer en moins de 1,8 s en deçà). C'est donc le seuil de l'expert qui a été corrigé (5 m/s²).
+
+Évaluation sur 24 cartes de test, 200 épisodes par scénario :
+
+| Scénario | Expert à règles | Pure pursuit (ignore les règles) |
+|---|---|---|
+| Routes vides | 100 % | 100 % |
+| Feux et stops | 100 % | 22 % (47 % feux grillés, 31 % stops) |
+| Piétons | 100 % | 50 % (48,5 % refus de priorité) |
+| Trafic | 100 % | 63,5 % (36,5 % accrochages) |
+| Tout | 100 % (25,6 km/h) | 9,5 % |
+
+Débit : simu seule ~32 000 pas/s, entraînement ~13 500 pas/s.
+
+### `urban_v1` (γ = 0,99) : plateau
+L'agent apprend à conduire (sorties de route 58 % → 0,5 % en 9 M de pas), mais plafonne autour
+de 15 % d'arrivées. Il roule à 40 km/h sans freiner pour les obstacles (40 % d'accrochages, 22 % de
+feux grillés). Hypothèse : avec γ = 0,99 à 10 Hz, l'horizon est d'environ 10 s. Attendre 20 s à un
+feu rouge rend la suite de l'itinéraire quasi invisible (0,99²⁰⁰ ≈ 0,13), alors que griller le feu
+ne coûte que −3. → `urban_v2_g995` (γ = 0,995, horizon ~20 s) lancé en parallèle.
+
+### Diagnostic par scénario de `urban_v1` (11,9 M de pas)
+| Scénario | urban_v1 | Pure pursuit (ignore les règles) |
+|---|---|---|
+| Routes vides | 100 % | 100 % |
+| Feux et stops | 21 % | 22 % |
+| Piétons | 61 % | 50 % |
+| Trafic seul | **94 %** | 63,5 % |
+| Tout | 10 % (70 % d'accrochages) | 9,5 % |
+
+→ L'agent a appris à **suivre un véhicule** mais **ignore totalement les feux et les stops**. Dans le
+scénario complet, il percute les véhicules arrêtés aux feux rouges. Ce n'est pas un bug, puisque
+l'expert lit la même observation et réussit à 100 %. C'est un problème d'exploration et
+d'attribution du mérite : s'arrêter au feu demande un freinage fort et bien placé, suivi d'une
+longue attente sans récompense.
+
+### `urban_v2_g995` (γ = 0,995) : aucun effet
+Même plateau que v1 à 8 M de pas (14 % d'arrivées, 21 % de feux grillés, 40 % d'accrochages).
+L'horizon n'était pas le facteur limitant.
+
+### `urban_v3_safe` : pénalité de « vitesse sûre » non bornée → effet « suicide »
+Idée : récompenser la vitesse seulement jusqu'à une vitesse sûre dynamique, c'est-à-dire la limite
+abaissée pour pouvoir s'arrêter à 3 m/s² avant un feu rouge, un stop, un passage occupé ou le
+véhicule de devant. Tout dépassement est pénalisé à chaque pas : un signal dense au lieu d'une
+sanction terminale.
+Résultat : 90 à 97 % de **sorties de route**, l'agent n'apprend même plus à conduire. La pénalité
+pouvait atteindre 2,8 par pas, donc percuter le trottoir tout de suite (−3, fin de l'épisode)
+rapportait plus que de continuer.
+**Leçon : une pénalité par pas doit rester bornée, sous la récompense que l'agent peut obtenir en
+continuant.** Sinon, terminer l'épisode devient la stratégie optimale.
+
+### `urban_v4` : vitesse sûre bornée
+Pénalité = 0,03 × min(dépassement de la vitesse sûre, 4 m/s), soit au plus 0,12 par pas (la
+progression rapporte ~0,14 par pas à 50 km/h). La progression n'est comptée que jusqu'à la vitesse
+sûre. γ = 0,995.
+
+### `urban_v4` : même pathologie, cause non élucidée
+88 à 90 % de sorties de route à 3 M de pas. Les mesures **contredisent** l'hypothèse du « suicide »
+pour v4 : le dépassement moyen de la vitesse sûre n'est que de 0,16 m/s (pénalité négligeable), et
+les distributions de récompense par pas sont équivalentes avec ou sans vitesse sûre. Les sorties
+ont lieu **en ligne droite**, ~10 s après le départ, par une lente dérive à droite : l'agent n'a pas
+appris à garder sa voie, alors que v1 et v2 y arrivaient au même stade. La perte du critique fait un
+pic (3,1) vers 0,7 M de pas puis reste dix fois plus basse que pour v2.
+Hypothèse ouverte : la variance entre essais (v1 et v2 partaient de la même graine, donc corrélés).
+À vérifier avec d'autres graines.
+
+### Clonage comportemental de l'expert (`rl/bc.py`)
+3 M d'exemples collectés façon DART (action de l'expert bruitée à σ = 0,2, étiquette propre),
+MSE finale 0,0008. Évaluation sur cartes de test :
+
+| Scénario | RL pur (urban_v1) | Clonage seul | Expert |
+|---|---|---|---|
+| Routes vides | 100 % | 100 % | 100 % |
+| Feux et stops | 21 % | **96 %** | 100 % |
+| Piétons | 61 % | 79 % (20 % refus de priorité) | 100 % |
+| Trafic | 94 % | **100 %** | 100 % |
+| Tout | 10 % | **60 %** | 100 % |
+
+Le clonage apprend d'emblée ce que le RL pur ne trouve pas (s'arrêter aux feux). Il reste imparfait
+dans le scénario complet : les erreurs s'accumulent dans des situations rares chez l'expert.
+
+### Pistes lancées en parallèle
+- `bc_ppo_v1` : PPO initialisé par le clonage (critique seul pendant 15 itérations, lr 1e-4,
+  écart-type initial 0,3). Le RL doit corriger les erreurs résiduelles du clonage.
+- `urban_curr_s2` : RL pur avec curriculum automatique (routes vides → feux/stops → piétons →
+  trafic, passage au palier suivant selon le taux de réussite), graine 2.
+
+### Premiers résultats de `bc_ppo_v1` (6,7 M de pas), cartes de test
+| Scénario | RL pur (v1) | Clonage seul | Clonage + PPO | Expert |
+|---|---|---|---|---|
+| Routes vides | 100 % | 100 % | 100 % | 100 % |
+| Feux et stops | 21 % | 96 % | **97 %** | 100 % |
+| Piétons | 61 % | 79 % | 81 % (18 % refus de priorité) | 100 % |
+| Trafic | 94 % | 100 % | **100 %** | 100 % |
+| Tout | 10 % | 60 % | **86 %** | 100 % |
+Le RL corrige une bonne partie des erreurs du clonage. Point faible restant : les piétons.
+
+## Phase 5 : stationnement (`sim/parking_env.py`)
+- Trois types tirés au hasard à chaque épisode : **bataille** (places de 2,6 × 5 m, entrée en marche
+  avant ou arrière), **épi** (60°, marche avant), **créneau** (de 7,5 m de libre au niveau 0 à 5,6 m au
+  niveau 1, voitures devant et derrière, trottoir).
+- Obstacles exacts (rectangles orientés) : collisions par axes séparateurs, lidar 48 rayons par
+  intersection rayon/segment. Marche arrière autorisée (±2,5 m/s).
+- Réussite : immobile, à moins de 0,5 m (longitudinal) et 0,25 m (latéral) du centre de la place,
+  cap à moins de 6°.
+- Récompense : mise en forme par potentiel −(distance + 2 × écart de cap), +10 si garé, −5 en cas de
+  collision, petite pénalité de temps et de changement de sens de marche.
+- Vérifications : la pose cible n'est jamais en collision et elle est bien comptée « garée » ; le
+  départ n'est jamais en collision ; ~15 000 pas/s.
+- Essai court (3 M de pas, difficulté 0) : 0 % → ~70 % de places réussies. `park_v1` (40 M de pas,
+  curriculum de difficulté) est lancé.
+
+## 2026-12-21 (soir) : contrainte « RL pur »
+Les TP du cours (TP6 : acteur-critique convolutif sur Atari ; TP7 : acteur-critique TurtleBot3 sous
+Gazebo) sont en RL pur, avec une récompense mise en forme (progression + succès − collision). Le
+clonage de l'expert n'est donc pas admis. `bc_ppo_v1` est arrêté à 14,4 M de pas (87 % d'arrivées à
+l'entraînement) et gardé comme point de comparaison. Façonner la récompense reste permis : c'est même
+un critère de notation du TP7.
+
+### Espace d'actions : vitesse visée au lieu de l'accélérateur
+`action_mode=speed` : l'action longitudinale fixe une vitesse visée (0 à 1,2 × la vitesse
+conseillée), suivie par un régulateur proportionnel. Le volant reste entièrement appris.
+- Effet immédiat sur la conduite : routes vides maîtrisées en **1,9 M de pas** (65 % d'arrivées puis
+  passage au palier suivant), contre 57 % après 10,9 M avec l'accélérateur direct (`urban_curr_s2`).
+- Mais au palier « feux et stops », il reste après 3 M de pas 45 % de feux grillés et 35 % de stops,
+  **avec ou sans** vitesse sûre (`rl_speed_safe` et `rl_speed_plain` identiques).
+
+### Diagnostic : l'attente au rouge est indécouvrable par exploration aléatoire
+Un rouge dure ~12 s (médiane vue par l'agent), parfois 30 s. Pour découvrir que s'arrêter rapporte,
+il faut viser 0 et le maintenir ~120-300 pas de suite. Le bruit gaussien de la politique ne produit
+jamais ça par hasard. Et ralentir un peu ne change rien : on arrive quand même au rouge, donc aucun
+gradient.
+
+### Curriculum sur la durée du rouge (`red_scale`)
+Chaque env a sa propre horloge de feux, qui avance plus vite (× 1/red_scale) quand le feu de l'agent
+est rouge. Rouge médian vu par l'agent : 12,1 s à red_scale = 1, **2,9 s à 0,15**. Avec des rouges
+courts, ralentir un peu suffit souvent à arriver au vert : « rouge = ralentir » devient découvrable.
+Le rouge s'allonge ensuite par paliers.
+Paliers : routes vides → feux (rouge × 0,15) → feux (× 0,4) → feux (durée réelle) → + stops →
++ piétons → + trafic. On passe au palier suivant quand le taux de réussite dépasse un seuil
+(0,85 / 0,8 / 0,8 / 0,8 / 0,75 / 0,7).
+Runs : `rl_curr_red` (λ = 0,95) et `rl_curr_red_l98` (λ = 0,98).
+
+### Comportement réel au feu rouge (`rl_curr_red_l98`, palier 2)
+Mesure sur 1 163 approches d'un feu rouge (durées réelles) : **l'agent ne s'arrête jamais
+complètement** (1 % d'arrêts sous 2 km/h). Il ralentit de 27-38 km/h à ~22 km/h puis compte sur le
+passage au vert : 27 % de réussite, 73 % de feux grillés. Il a appris « rouge = ralentir », pas
+« rouge = s'arrêter ».
+Cause : une **falaise** dans la récompense. Franchir la ligne au rouge à 20 km/h ou à 3 km/h coûte
+pareil (fin d'épisode, −3). Ralentir davantage n'apporte rien tant qu'on ne s'arrête pas vraiment,
+et l'arrêt complet demande de viser −1 (limite de l'intervalle) pendant plusieurs secondes.
+
+Second problème, de mise en œuvre : la normalisation automatique des observations. Pendant un palier
+où les stops sont absents, leurs entrées restent constantes et leur écart-type estimé tombe à 1e-4.
+Quand les stops apparaissent, ces entrées sortent saturées à ±10. Les observations étant déjà mises
+à l'échelle à la main, la normalisation est désactivée (`--no-norm-obs`).
+
+### Zone d'arrêt dans l'espace d'actions (`stop_zone=0,4`)
+Toute action longitudinale ≤ −0,6 signifie « vitesse visée = 0 » (20 % de l'intervalle). L'arrêt
+complet devient atteignable par le bruit d'exploration ordinaire.
+Runs : `rl_stopzone` (vitesse sûre normale) et `rl_stopzone_strong` (w_safe = 0,08, plafond 3 m/s,
+soit 0,24 par pas au plus).
+
+## Parking : diagnostic par type (`park_v1`, 16,8 M de pas, bloqué au niveau 0)
+| Type | Difficulté 0 | 0,5 | 1 |
+|---|---|---|---|
+| Épi | 100 % | 97 % | 95 % |
+| Créneau | 100 % | 47 % | 0 % (100 % de collisions) |
+| Bataille | 33 % | 36 % | 41 % (55 % de temps écoulé, ~22 changements de sens) |
+- **Créneau** : au niveau facile (7,5 m de place), l'agent entre **en marche avant** (0 manœuvre).
+  Cette stratégie ne se transfère pas aux places plus courtes, et la marche arrière n'est jamais
+  apprise.
+- **Bataille** : la moitié des cibles imposaient d'entrer en marche arrière, et l'agent oscillait sans
+  y parvenir.
+Corrections (`park_v2`) : bataille acceptée dans les deux sens, comme dans la réalité ; **curriculum
+« inversé »** (Florensa et al., 2017) : avec une probabilité 0,6 × (1 − difficulté), la voiture
+démarre déjà engagée dans la manœuvre (pose tirée entre la cible et le départ, sans collision). On
+apprend la fin de la manœuvre d'abord. Créneau : de 7,0 m à 5,6 m de place.
+
+### La zone d'arrêt ne suffit pas non plus
+`rl_stopzone_strong`, au palier 2 : toujours 0 à 1 % d'arrêts complets, et 61 % de feux grillés en
+conduite déterministe (la politique moyenne ne réagit presque pas au rouge).
+Explication retenue : **l'agent n'a jamais vécu la situation « arrêté devant un feu rouge »**. Son
+critique ignore donc qu'elle vaut cher : on attend, puis on termine l'itinéraire. Le ralentissement
+partiel est le seul optimum local accessible par petites modifications de la politique.
+
+### Curriculum inversé aux feux (`event_start`)
+Une partie des épisodes démarre juste avant une ligne d'arrêt de l'itinéraire. Au palier 1 : 70 %
+des épisodes, de 2 à 25 m de la ligne, à moins de 0,3 × la vitesse conseillée, feu rouge dans 80 %
+des cas. Mesuré : départ devant un feu dans 78 % des cas (les autres itinéraires n'en ont pas),
+rouge dans 92 % d'entre eux, 13 m et 6 km/h médians. L'expert y réussit 99,8 %, donc ces départs
+sont équitables. L'agent apprend d'abord qu'attendre le vert rapporte. Les départs s'éloignent
+ensuite (25 → 60 → 80 m, à pleine vitesse) et deviennent minoritaires, puis les stops (aussi avec
+départs proches), les piétons et le trafic arrivent.
+Run : `rl_evstart`.
+
+### Le curriculum inversé seul échoue aussi, et révèle la vraie cause
+`rl_evstart`, palier 1 (70 % des départs devant un feu, rouge à 92 %) : 63 % de feux grillés, stable
+pendant 3 M de pas. 88 % de ces infractions ont lieu **au feu de départ**, 3,3 s médianes après le
+départ. Au rouge, à moins de 15 m, l'action longitudinale moyenne vaut **+0,37** (accélérer), et
+jamais la zone d'arrêt.
+**Cause : la récompense de progression.** Chaque mètre vers un feu rouge rapporte immédiatement,
+attendre rapporte 0, et la sanction n'arrive qu'au franchissement. Avec le bruit des estimations
+d'avantage, le gain immédiat et certain l'emporte sur la sanction différée. Le plafond de vitesse
+sûre ne suffit pas : à 13 m, avec une décélération de 3 m/s², elle autorise encore 31 km/h.
+
+### Correction de la récompense : zone d'arrêt (`stop_zone_rule`)
+À moins de 40 m d'un feu rouge (ou orange franchissable), d'un stop non marqué ou d'un passage
+occupé : progression comptée **0**, et pénalité de 0,02 par m/s (plafonnée à 0,15 par pas). Attendre
+devient strictement préférable à avancer, et le coût de l'attente ne passe plus que par
+l'actualisation des récompenses futures.
+Runs : `rl_zone_ev` (avec départs devant les feux) et `rl_zone` (sans), pour isoler l'effet du
+curriculum inversé.
+
+## Parking : résolu en RL pur (`park_v2`)
+Le curriculum a franchi les 10 niveaux de difficulté en ~7 M de pas. Évaluation déterministe à la
+difficulté maximale, départs normaux (sans départ proche), 600 épisodes :
+| Type | Réussite | Collisions | Changements de sens | Durée médiane |
+|---|---|---|---|---|
+| Bataille | 91 % | 7 % | 1,6 | 7 s |
+| Créneau (5,6 m de place) | 87 % | 12 % | 5,1 | 10 s |
+| Épi | 99 % | 1 % | 0,1 | 6 s |
+Le créneau se fait avec ~5 changements de sens : une vraie manœuvre en marche arrière, apprise grâce
+aux départs proches de la cible.
+
+### La zone d'arrêt seule ne suffit pas : c'est l'optimisation qui bloque
+`rl_zone_ev` et `rl_zone`, après 1,5 M de pas au palier 1 : toujours ~55-64 % de feux grillés, et
+au rouge l'action moyenne vaut +0,83 (accélérer).
+**Vérification de la récompense** avec deux conducteurs scriptés (même volant, même vitesse) :
+| | Retour moyen | Retour actualisé (γ = 0,995) | Issues |
+|---|---|---|---|
+| Attend au rouge | 37,8 | **10,8** | 99 % d'arrivées |
+| Ignore le rouge | 13,7 | 3,9 | 67 % de feux grillés |
+La récompense favorise nettement l'attente, et l'agent se comporte comme « ignore le rouge ».
+Environnement et récompense sont donc corrects : le blocage vient de l'optimisation.
+
+Diagnostic dans les statistiques de PPO :
+1. **L'écart-type d'exploration fond** de 0,6 à 0,24 (bonus d'entropie nul, écart-type commun à tous
+   les états). Viser la zone d'arrêt depuis une moyenne de +0,8 devient impossible.
+2. **Attribution du mérite** : à 10 Hz, une action ne change la vitesse que de quelques dixièmes de
+   m/s. S'arrêter ou non au feu dépend de dizaines d'actions consécutives, donc l'avantage propre à
+   une action est noyé dans le bruit.
+
+### Répétition d'action et bonus d'entropie
+- `action_repeat=4` : l'agent décide toutes les 0,4 s (le « frame skip » d'Atari, comme dans le
+  TP6). Une décision change maintenant la vitesse de façon visible.
+- `ent_coef=0,005` (le TP7 utilise 0,01·H), régulateur de vitesse plus réactif (`speed_gain=3`),
+  γ = 0,99 par décision (horizon ~40 s).
+Runs : `rl_rep4_ev` (avec départs devant les feux) et `rl_rep4` (sans).
+
+### Répétition ×4 + entropie : toujours pas d'arrêt (54-61 % de feux grillés après ~1 M de décisions)
+
+### Paysage de récompense mesuré avec des conducteurs scriptés (palier feux, répétition ×4)
+| Conducteur au rouge (< 30 m) | Ancienne zone (pénalité 0,02/m/s) | Nouvelle zone (bonus de décélération) |
+|---|---|---|
+| S'arrête | 20,3 (99 % d'arrivées) | **21,5** |
+| Ralentit (vitesse visée 30 %) | 9,7 (61 % de feux grillés) | 12,0 |
+| Ignore le rouge | 8,2 (66 % de feux grillés) | 10,1 |
+J'avais soupçonné un piège : avec la pénalité de vitesse dans la zone, ralentir sans s'arrêter aurait
+coûté plus cher que foncer. **La mesure ne le confirme pas en moyenne.** Le vrai problème est que le
+paysage est presque **plat entre « foncer » et « ralentir »** (+1,5), avec une falaise à l'arrêt
+complet (+12) : PPO n'a pas de pente à suivre.
+
+### Bonus de décélération dans la zone (`w_zone_decel = 0,1`)
+Dans la zone d'arrêt : +0,1 par m/s perdu, −0,1 par m/s gagné, et plus de pénalité de vitesse. La
+somme sur un passage dans la zone ne dépend que des vitesses d'entrée et de sortie (pas
+d'exploitation possible en oscillant). Chaque décision qui ralentit est récompensée immédiatement :
+le signal est attribuable à l'action, quelle que soit l'issue finale.
+Runs : `rl_decel` (gaussienne) et `rl_decel_beta` (loi Beta, bornée, comme CaRL).
+
+### Bonus de décélération seul : pas d'effet (62-63 % de feux grillés, gaussienne comme Beta)
+
+### Test minimal décisif : PPO **sait** apprendre à s'arrêter
+Tâche minimale : chaque épisode démarre devant un feu (rouge à 80 %) et se termine dès la première
+ligne franchie légalement (+5) ou en infraction (`end_after_event`). Résultat : feux grillés
+**21 % → 5 % → 0 %** en 0,8 M de décisions, 91 % de réussite. L'écart-type d'exploration monte même
+(0,6 → 1,1) grâce au bonus d'entropie.
+→ Environnement, observation et PPO fonctionnent. Ce qui manque dans la tâche complète, c'est une
+**récompense immédiate pour le franchissement légal**. Dans un itinéraire entier, le bénéfice de
+l'attente n'arrive que sous forme de progression future, actualisée et bruitée.
+
+### Bonus « règle respectée » (`r_rule_ok = +2`) et curriculum par épisodes courts
+- +2 quand une ligne est franchie légalement alors qu'un arrêt était exigé (feu rouge, orange
+  franchissable, stop), ou quand un passage piéton occupé a été laissé libre. Attendre exprès le rouge
+  pour toucher le bonus ne paie pas : un cycle d'attente coûte bien plus que 2 en progression
+  actualisée.
+- Curriculum : routes vides → feux en épisodes courts (départ proche et lent, puis lointain et lancé)
+  → feux sur itinéraires complets → stops en épisodes courts → stops sur itinéraires complets →
+  piétons → trafic.
+- Retours scriptés au palier « feux, épisodes courts » : s'arrête 12,4 / ralentit 6,7 / ignore 5,5.
+Runs : `rl_rule` (gaussienne) et `rl_rule_beta` (Beta).
+
+### Recherche bibliographique (`docs/recherche_rl.md`)
+Roach (ICCV 2021) a rencontré le même optimum local avec PPO + gaussienne + entropie. Il s'en sort
+avec une loi Beta, une vitesse désirée qui tombe linéairement à 0 devant un feu rouge, une pénalité
+d'infraction proportionnelle à la vitesse, et une perte d'exploration avant les infractions. CaRL
+(CoRL 2025) s'en passe, grâce à une loi Beta, 300 M d'échantillons et de gros lots. Pistes non encore
+testées : curriculum sur le temps restant avant le vert avec un critique asymétrique, pénalité
+d'infraction −3 − 0,3·v.
+
+### La politique pré-entraînée à rouler vite est un mauvais point de départ
+`rl_rule` (routes vides puis feux en épisodes courts) : 62 % de feux grillés au palier 1, alors que la
+même tâche apprise **de zéro** (test minimal) atteignait 0 %. La politique issue des routes vides
+roule vite, et comme le paysage est plat entre « foncer » et « ralentir », elle n'en sort pas. Partie
+de zéro, la politique explore naturellement les basses vitesses et découvre l'arrêt.
+**→ Il faut apprendre les feux en même temps que la conduite, pas après** (`--curriculum-start 1`).
+
+### Feux appris en RL pur (`rl_l1_*`, curriculum démarrant au palier « feux, épisodes courts »)
+| Run | Feux grillés au début → après 1,1 M de décisions | Réussite |
+|---|---|---|
+| Gaussienne, graine 1 | 22 % → 2 % | 86 % |
+| Gaussienne, graine 2 | 26 % → 2 % | 85 % |
+| Beta | 30 % → 4 % (palier suivant atteint) | 93 % |
+Reproductible sur deux graines.
+
+### Équité des départs devant un événement
+Certains départs plaçaient la voiture à 2 m d'un feu rouge ou d'un passage occupé, en roulant vite :
+c'est injouable (l'expert faisait 2 % de refus de priorité). La vitesse de départ est maintenant
+plafonnée à √(2 × 3 m/s² × distance). L'expert fait 100 % aux paliers 2 et 4, et 99,3 % au palier 6.
+
+### Piétons : même méthode
+Départs devant un passage piéton occupé (`event_cw`) : un piéton déjà engagé (60 %) ou sur le point
+de l'être. Épisodes courts, puis itinéraires complets. Expert : 96 % → 99 % après correction de
+l'équité ; un conducteur qui ignore les piétons : 26 % de réussite.
+
+### Configuration finale de la conduite (runs `rl_v5_s1`, `rl_v5_s2`, `rl_v5_beta`)
+- Action : [volant, vitesse visée], zone d'arrêt (action ≤ −0,6 → 0), répétition ×4 (décision toutes
+  les 0,4 s), régulateur de vitesse de gain 3/s.
+- PPO : γ = 0,99 par décision, λ = 0,95, entropie 0,005, observations non normalisées (déjà mises à
+  l'échelle), lr 3e-4.
+- Récompense : progression (plafonnée à la vitesse sûre, nulle dans les zones d'arrêt), pénalités de
+  vitesse, d'écart et d'à-coups, bonus de décélération dans les zones d'arrêt, +2 par règle
+  respectée, +5 arrivée, −3 infraction ou accident, −10 piéton percuté, −5 blocage.
+- Curriculum : feux en épisodes courts (proche/lent puis loin/lancé) → feux sur itinéraires complets →
+  stops en épisodes courts → itinéraires complets → piétons en épisodes courts → itinéraires complets
+  → trafic → tout, sans départ particulier.
+
+## Parking : évaluation finale (`park_v2`, 40 M de pas, 1 000 épisodes par type, déterministe)
+| Type | Difficulté 0,5 | Difficulté 1 (créneau de 5,6 m) | Changements de sens | Durée |
+|---|---|---|---|---|
+| Bataille | 89,1 % | **90,4 %** (7,7 % de collisions) | 0,3 | 6 s |
+| Épi | 100 % | **99,7 %** | 0 | 6 s |
+| Créneau | 99,9 % | **93,1 %** (6,8 % de collisions) | 4,0 | 8 s |
+GIF : `docs/images/parking_{bataille,epi,creneau}.gif`. Le créneau est une vraie manœuvre :
+marche arrière en biais, marche avant pour se redresser, marche arrière pour s'aligner.
+Comparaison avec la littérature (`recherche_rl.md`) : les bases PPO publiées par HOPE font 93 % en
+bataille et 74 % en créneau. Nous sommes dans cet ordre de grandeur, sous les méthodes hybrides avec
+planificateur (97-100 %), qui ne sont pas du RL pur.
+
+### Évaluation intermédiaire de `rl_v5_beta` (2,6 M de décisions, palier 6 = piétons), cartes de test
+| Scénario | Réussite | Échecs principaux |
+|---|---|---|
+| Routes vides | 100 % | |
+| Feux et stops | 56 % | 28 % de temps écoulé, 12 % de blocages, 3 % de feux grillés, 1 % de stops |
+| Piétons | 61 % | 39 % de refus de priorité (palier en cours) |
+| Trafic | 84 % | 16 % d'accrochages (jamais entraîné) |
+| Tout | 33 % | |
+**Les règles des feux et des stops sont respectées, mais l'agent reste bloqué aux stops.** 86 % du temps
+passé à l'arrêt l'est devant un stop « non marqué ». L'agent s'arrête à 5,2 m de la ligne en médiane
+(quantiles 10-90 % : 4,3-6,9 m), juste hors de la fenêtre de 4 m exigée par la règle. Il attend alors
+indéfiniment. C'était une règle trop stricte pour notre simulation simplifiée (l'agent apprend
+« s'arrêter », comme au feu rouge, où l'endroit exact importe peu). Fenêtre élargie à 8 m
+(`stop_window`). Les trois runs reprennent depuis leur dernier checkpoint (`--resume`).
+
+## 2026-12-21 ~20h : **le RL pur réussit le scénario complet**
+`rl_v5_beta` (loi Beta) a franchi tous les paliers et atteint le dernier (tout combiné, sans départ
+particulier) en ~4,4 M de décisions. Évaluation déterministe à 6,5 M de décisions, 24 cartes de test
+jamais vues, 200 épisodes par scénario, conditions normales (`EVAL_OVERRIDES`) :
+| Scénario | RL pur v1 | **RL pur final** | Clonage + PPO | Expert |
+|---|---|---|---|---|
+| Routes vides | 100 % | **100 %** (40,9 km/h) | 100 % | 100 % |
+| Feux et stops | 21 % | **91,5 %** (5,5 % de temps écoulé, 1,5 % de stops, 1,5 % de feux) | 97 % | 100 % |
+| Piétons | 61 % | **91,5 %** (8,5 % de refus de priorité) | 81 % | 100 % |
+| Trafic | 94 % | **99,5 %** | 100 % | 100 % |
+| Tout | 10 % | **82 %** (9,5 % d'accrochages, 2 % chacun pour les feux, les stops et les piétons) | 86 % | 100 % |
+Les gaussiennes (`rl_v5_s1`, `rl_v5_s2`) plafonnent au palier « piétons, épisodes courts » (~20 %
+de refus de priorité après 2,5 M de décisions). La Beta le passe en ~1 M. `rl_v5_s2` est remplacé par
+une seconde graine Beta (`rl_v5_beta_s2`) pour vérifier la reproductibilité.
+
+### Analyse des accrochages du scénario complet (`rl_v5_beta`, 101 cas)
+| Instant | Vitesse de l'agent | Vitesse du véhicule devant | Écart |
+|---|---|---|---|
+| 3,2 s avant le choc | 15 km/h | 1 km/h (presque arrêté) | 17,2 m |
+| Juste avant le choc | 26 km/h | 7 km/h | 1,7 m |
+Dans 87 % des cas, il n'y a aucun événement devant l'agent : c'est **une file qui redémarre** (le
+véhicule de devant s'était arrêté à un feu, un stop ou pour un piéton). L'agent accélère franchement
+derrière une voiture qui repart lentement (IDM, ≤ 1,5 m/s²). Le véhicule était bien visible dans
+l'observation (100 % des cas). Dans le scénario « trafic » seul, les arrêts du trafic sont rares, d'où
+seulement 0,5 % d'accrochages.
+→ `rl_v6_beta` : un véhicule arrêté ou lent (< 2 m/s) à moins de 25 m devant est traité comme une
+zone d'arrêt (progression nulle, bonus de décélération), de façon cohérente avec les feux
+(`lead_zone`). `rl_v5_s1` (gaussienne, bloquée au palier piétons) est arrêté pour libérer le
+processeur.
+
+### Évaluation de `rl_v5_beta` à 10 M de décisions (cartes de test, 200 épisodes par scénario)
+| Scénario | Réussite | Échecs principaux |
+|---|---|---|
+| Routes vides | 100 % | |
+| Feux et stops | 83,5 % | 11 % de temps écoulé, 3,5 % de feux grillés, 2 % de blocages |
+| Piétons | **99,5 %** | 0,5 % de refus de priorité |
+| Trafic | **100 %** | |
+| Tout | 84 % | 6,5 % de blocages, 5,5 % de temps écoulé, 2,5 % de feux, **0 % d'accrochage** |
+Les accrochages (9,5 % à 6,5 M) ont disparu avec le seul entraînement supplémentaire.
+
+### L'agent exploite l'incohérence de la règle du stop (deuxième fois)
+Après l'élargissement de la fenêtre de validation du stop à 8 m, l'agent s'arrête maintenant à
+**8,5 m** de la ligne (quantiles 10-90 % : 8,0-9,2 m), à nouveau juste hors de la fenêtre. La cause
+est une incohérence de ma règle : l'attente était tolérée (pas de pénalité de blocage) jusqu'à
+fenêtre + 2 m, alors que l'arrêt n'était validé qu'en deçà de la fenêtre. Dans cette bande de 2 m,
+l'agent peut attendre indéfiniment sans être pénalisé, jusqu'au temps limite.
+**Correction de fond : la zone d'attente tolérée est exactement la zone de validation** (12 m).
+Au-delà, la pénalité de blocage s'applique. C'est un bel exemple de « reward hacking » : l'agent
+trouve et exploite les interstices de la spécification. Les trois runs reprennent depuis leur
+dernier checkpoint. Le checkpoint évalué ci-dessus est conservé dans `best_10M_window8.pt`.
+
+## 2026-12-21 ~21h15 : **97,5 % en RL pur dans le scénario complet**
+Après l'alignement de la règle du stop (attente tolérée = fenêtre de validation = 12 m) :
+évaluation déterministe, 24 cartes de test jamais vues, 200 épisodes par scénario.
+| Scénario | `rl_v5_beta` graine 1 (15,9 M décisions) | `rl_v5_beta_s2` graine 2 (9 M) | `rl_v6_beta` (+ file, 8,6 M) | Expert |
+|---|---|---|---|---|
+| Routes vides | 100 % (41 km/h) | 100 % | 100 % | 100 % |
+| Feux et stops | **97,5 %** (2,5 % de feux) | 99 % | 97 % | 100 % |
+| Piétons | **98 %** (2 % de refus de priorité) | 95 % | 91,5 % | 100 % |
+| Trafic | **100 %** | 100 % | 100 % | 100 % |
+| Tout | **97,5 %** (1 % piétons, 1 % accrochages, 0,5 % feux ; 26 km/h) | 93 % (6 % de blocages) | 94 % | 100 % (25,6 km/h) |
+Pour mémoire : RL pur v1 10 %, clonage + PPO 86 %. La vitesse moyenne du RL dans le scénario
+complet (26,4 km/h) est comparable à celle de l'expert (25,6 km/h). La seconde graine confirme la
+reproductibilité (93 % avec moins d'entraînement). La zone « file » de v6 n'apporte pas de gain net
+à ce stade.
+
+### Qualité de comportement : l'agent s'arrête trop loin des feux
+Les captures 3D de l'épisode de démonstration (`scripts/pick_demo_episode.py` : épisode réussi avec
+arrêt au rouge, piétons engagés et trafic) montrent l'agent arrêté à 28 m d'un feu rouge. Mesure
+(`scripts/stop_distance.py`, `final_16M.pt`) : arrêt au rouge à **17 m médians** de la ligne
+(quantiles 10-90 % : 9,9-21,4 m). C'est légal mais peu naturel. Cause : dans la zone d'arrêt, la
+progression ne rapporte rien, donc rien n'incite à s'approcher.
+Correction (`zone_approach`) : dans la zone, la progression rapporte à nouveau, mais seulement
+jusqu'à la vitesse qui permet de s'arrêter à 2 m de la ligne avec 1,5 m/s². S'approcher lentement
+jusqu'à la ligne devient payant. Appliqué par **affinage** de `final_16M.pt` (palier final, lr 1e-4,
+critique seul pendant 5 itérations) : `rl_v7_approach`. `rl_v6_beta` est arrêté (pas de gain net).
+
+### Nature des feux grillés restants (`final_16M.pt`, scénario « feux et stops », 76 cas)
+Au moment du franchissement, le feu était rouge depuis **0,7 s en médiane**. 64 % des cas ont lieu
+moins de 1 s après le passage au rouge, **99 % moins de 2 s après**. Vitesse médiane : 24 km/h.
+→ Ce ne sont pas des refus du rouge mais des **erreurs de dilemme à l'orange** : l'agent s'engage à
+l'orange alors qu'il aurait pu s'arrêter (à 24 km/h, il faut 4,4 m à 5 m/s²) et franchit la ligne
+juste après le rouge. Erreur de jugement fine, pas d'ignorance de la règle.
+
+### Affinage `zone_approach` (`rl_v7_approach`) : premiers effets
+Après 2,6 M de décisions, distance d'arrêt au rouge **17,0 → 11,7 m médians** (10 % : 9,9 → 5,6 m),
+sans baisse du taux de réussite à l'entraînement (93 %).
+
+## Évaluation finale v5 (500 épisodes par scénario, 24 cartes de test, déterministe)
+`rl_v5_beta/final.pt` (graine 1, ~22 M de décisions) et `rl_v5_beta_s2/final.pt` (graine 2, ~15 M).
+| Scénario | v5 graine 1 | v5 graine 2 | Expert à règles | Pure pursuit |
+|---|---|---|---|---|
+| Routes vides | 100 % | 100 % | 100 % | 100 % |
+| Feux et stops | 96,6 % | 95,8 % | 100 % | 22,8 % |
+| Piétons | 99,6 % | 98,4 % | 100 % | 52,6 % |
+| Trafic | 100 % | 100 % | 100 % | 61,6 % |
+| **Tout** | **95,4 %** | **93,0 %** | 99,8 % | 9,0 % |
+Échecs restants (tout, graine 1) : 2 % de refus de priorité, 1,8 % de feux (dilemme orange), 0,8 % de blocages.
+
+Qualité de conduite (scénario « tout », `scripts/eval_quality.py`) :
+| | v5 graine 1 | v5 graine 2 | Expert | Pure pursuit |
+|---|---|---|---|---|
+| Temps au-dessus de la limite | 0 % | 0 % | 0,6 % | 0 % |
+| Écart moyen à la voie (p99) | 0,13 m (0,51) | 0,11 m (0,48) | 0,06 m (0,75) | 0,07 m (0,67) |
+| Vitesse de volant moyenne | 0,040 rad/s | 0,037 rad/s | 0,018 rad/s | 0,023 rad/s |
+| À-coups moyens | 2,1 m/s³ | 2,0 m/s³ | 1,2 m/s³ | 4,6 m/s³ |
+| Vitesse en mouvement | 30,0 km/h | 29,3 km/h | 28,8 km/h | 42,8 km/h |
+(Les distances d'arrêt au rouge mesurées dans « tout » incluent les attentes dans une file ; la
+mesure propre est faite dans « feux et stops » avec `scripts/stop_distance.py`.)
+
+### Version définitive v8 (en cours)
+Entraînée de zéro avec `zone_approach` (s'approcher de la ligne) et `obs_fine_dist` (3 entrées
+exp(−d/10) pour la ligne d'arrêt, le passage piéton et le véhicule devant), deux graines
+(`rl_v8_s1`, `rl_v8_s2`).
+
+### v8 à ~9 M de décisions (cartes de test, 200 épisodes par scénario)
+| Scénario | `rl_v8_s1` | `rl_v8_s2` |
+|---|---|---|
+| Routes vides | 100 % | 100 % |
+| Feux et stops | 96,5 % | 95,5 % |
+| Piétons | 96,5 % | 98 % |
+| Trafic | 100 % | 100 % |
+| **Tout** | **98,0 %** | **96,5 %** |
+Distance d'arrêt au rouge (feux et stops) : 7,8 m (graine 1) et 8,6 m (graine 2) en médiane, contre
+17 m pour v5. Dernier palier atteint en ~5,7 M de décisions (plus vite que v5). Les deux graines
+dépassent 96 % dans le scénario complet : **v8 est la version définitive**. Elle continue de
+s'entraîner (objectif : 60 M de décisions).
+`rl_v7_approach` (affinage de v5 avec `zone_approach`) : 96 % dans le scénario complet, distance
+d'arrêt 9,2 m. Branche de comparaison, supplantée par v8.
+
+### Parking : affinage centré sur la bataille (`park_v3_bataille`, 15 M de pas)
+Bataille présente dans 50 % des épisodes, difficulté 1, lr 1e-4, depuis `park_v2`. Sur 1 000 épisodes
+par type : bataille 89,8 % (v2 : 90,4 %), épi 99,8 % (99,7 %), créneau 94,9 % (93,1 %). **Pas de gain
+sur la bataille** (écart dans la marge statistique d'environ ±1 point). Le facteur limitant semble
+géométrique : l'agent entre toujours en marche avant (0,3 changement de sens) dans une place de
+2,6 m depuis une allée de 7 m, et accroche parfois la voiture voisine (8,5 % de collisions). Piste
+non testée : pousser l'entrée en marche arrière, plus facile géométriquement. `park_v2` reste la
+référence.
+
+## Évaluation finale de la version définitive v8 (`final_24M.pt`, ~24 M de décisions)
+`scripts/final_eval.py` : 500 épisodes par scénario sur 24 cartes de test, 200 sur 24 cartes
+d'entraînement, scénario complet par type de carte, qualité de conduite. Détails dans
+`runs/final_eval/v8_s{1,2}.md`.
+| Scénario | v8 graine 1 | v8 graine 2 | Expert |
+|---|---|---|---|
+| Routes vides | 100 % | 100 % | 100 % |
+| Feux et stops | 96,6 % (6,4 infr./100 km) | 97,6 % (4,5) | 100 % |
+| Piétons | 99,8 % | 99,2 % | 100 % |
+| Trafic | 100 % | 100 % | 100 % |
+| **Tout** | **96,0 %** (7,6 infr./100 km) | **97,2 %** (5,3) | 99,8 % |
+| Tout, cartes d'entraînement | 97,5 % | 96,5 % | — |
+| Tout, ville / campagne | 93,7 % / 97,7 % | 94,3 % / 98,0 % | — |
+- **Pas d'écart de généralisation** : les cartes jamais vues donnent les mêmes résultats que les
+  cartes d'entraînement. C'est l'effet de la génération procédurale (96 cartes d'entraînement).
+- La ville est plus difficile (plus de feux, piétons et trafic). Échecs restants : feux grillés
+  (dilemme orange) et refus de priorité, autour de 1-3 %.
+- Qualité (tout) : jamais au-dessus de la limite, écart moyen à la voie 0,09-0,11 m, à-coups
+  ~2,1 m/s³ (expert 1,2), 30 km/h en mouvement. Distance d'arrêt au rouge : 6,6 m (graine 1) et
+  8,2 m (graine 2) en médiane (v5 : 17 m).
+- Troisième graine (`rl_v8_s3`) : dernier palier atteint vers 5,7 M de décisions, 94 % de réussite à
+  l'entraînement. La reproductibilité tient sur trois graines.
+Démonstrations : `viewer/data/rl_demo_city.json` (arrêt au rouge, piéton, trafic) et
+`rl_countryside.json`, captures `docs/images/3d_rl_*.png`, GIF `docs/images/rl_final_vue_dessus.gif`.
+
+## Erratum (vérification croisée avec les `log.csv` et les checkpoints)
+Certains chiffres notés à la volée ci-dessus étaient approximatifs. Valeurs vérifiées :
+- `rl_v8_s3` atteint le dernier palier à **4,9 M** de décisions (et non 5,7 M). Réussite à
+  l'entraînement : ~83 % vers 5,7 M, 92-93 % entre 7 et 10 M, ~95 % à 12,6 M.
+- v8 atteint le dernier palier en 4,6 M (graine 1) et 4,4 M (graine 2) de décisions, contre 4,7 M pour
+  v5 : **même vitesse**, et non « plus vite que v5 ».
+- Les checkpoints `rl_v5_beta/final.pt` et `rl_v5_beta_s2/final.pt` contiennent **25,0 M** et
+  **18,0 M** de décisions (et non ~22 M et ~15 M). `final_16M.pt` contient 17,1 M de décisions.
+- La Beta v5 franchit le palier « piétons, épisodes courts » en ~1,5 M de décisions (et non ~1 M).
+Le rapport (`docs/rapport.md`) utilise les valeurs vérifiées.

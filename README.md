@@ -1,0 +1,126 @@
+# autodrive : voiture autonome par apprentissage par renforcement dans un monde procédural
+
+Projet de fin d'année (IA avancée, RL). Une voiture apprend à conduire par PPO dans des villes et
+des campagnes générées procéduralement. Objectifs : respecter sa voie et les limitations, s'arrêter
+aux feux rouges et pour les piétons, gérer le trafic. Bonus : se garer seule (créneau, épi, bataille).
+
+![Cartes procédurales](docs/images/galerie_cartes.png)
+
+## Principe
+
+- **L'entraînement ne se fait pas dans la 3D.** Il tourne dans une simulation vue de dessus,
+  vectorisée avec numpy (des centaines de voitures en parallèle, sans rendu), à environ 15 000 pas
+  par seconde d'entraînement sur un portable 8 cœurs.
+- L'agent reçoit des **mesures**, pas des images : lidar simulé (32 rayons), vitesse, écart à la
+  voie, aperçu de l'itinéraire à venir, limitations de vitesse.
+- La **3D** (Godot 4, phase 4) affichera la même simulation, sans aucune logique.
+- **L'itinéraire** est calculé par Dijkstra sur le graphe routier. Le RL s'occupe du volant, de
+  l'accélérateur, du frein et du respect des règles.
+- **Cartes d'entraînement et cartes de test séparées** (graines disjointes) : on mesure la
+  généralisation sur des cartes jamais vues.
+
+## Installation
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/pip install -e ".[dev]"
+```
+
+## Commandes
+
+```bash
+# --- conduite, RL pur (configuration finale) ---
+.venv/bin/python -m autodrive.train --run-name rl_final --dist beta --total-steps 60000000 \
+    --gamma 0.99 --ent-coef 0.005 --curriculum --curriculum-start 1 --no-norm-obs \
+    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0
+
+# --- stationnement (bataille, épi, créneau) ---
+.venv/bin/python -m autodrive.train --env-name parking --run-name park --total-steps 40000000 --curriculum
+
+# entraînement de nuit : arrêt propre au bout de 8 h, reprise possible
+.venv/bin/python -m autodrive.train ... --max-hours 8
+.venv/bin/python -m autodrive.train ... --resume runs/rl_final/latest.pt
+
+# évaluer sur des cartes jamais vues (5 scénarios : routes vides, feux/stops, piétons, trafic, tout)
+.venv/bin/python -m autodrive.evaluate runs/rl_v5_beta/best.pt
+.venv/bin/python -m autodrive.evaluate --baseline expert          # ou --baseline pursuit
+.venv/bin/python -m autodrive.evaluate_parking runs/park_v2/latest.pt --episodes 1000
+
+# courbes d'apprentissage, figures du rapport, tests
+.venv/bin/python -m autodrive.plot runs/rl_v5_beta runs/rl_v5_beta_s2 -o comparaison.png
+.venv/bin/python scripts/make_figs.py
+.venv/bin/python -m pytest -q
+```
+
+Les paramètres de l'environnement se changent sans toucher au code : `--env w_lat=0.05 --env ped_prob=1.0`.
+L'expérience de comparaison par imitation (hors cadre « RL pur ») reste disponible : `python -m autodrive.rl.bc`
+puis `--init-from runs/bc/bc.pt`.
+
+## Visualiseur 3D (Godot 4)
+
+Tout est généré par code : 5 modèles de voitures, piétons animés, feux sur potence, immeubles variés,
+végétation, cycle jour/nuit. Détails, touches et options : [`viewer/README.md`](viewer/README.md).
+
+```bash
+# exporter un épisode de conduite (carte + trajectoires) ou de stationnement
+.venv/bin/python -m autodrive.export3d runs/rl_v5_beta/best.pt --kind city --require-goal --out viewer/data/rl_city.json
+.venv/bin/python -m autodrive.export_parking3d --kind creneau        # bataille | epi | creneau
+# le rejouer
+tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_city.json
+tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_city.json --hour=22     # de nuit
+tools/godot --path viewer -- --episode=$PWD/viewer/data/parking_creneau.json
+```
+Touches : `Espace` pause, `←` `→` ±5 s, `+` `−` vitesse, `1` poursuite, `2` vue de dessus, `3` orbite,
+`4` cinéma, `5` conducteur, `M` mini-carte, `L` lidar, `F2` capture.
+
+![Agent RL pur arrêté au feu rouge](docs/images/3d_rl_feu_rouge.png)
+
+## Organisation du code
+
+| Module | Rôle |
+|---|---|
+| `world/roadnet.py` | Génération du réseau routier : ville (grille déformée) ou campagne (routes sinueuses) |
+| `world/routes.py` | Voies, raccords de carrefour (Bézier), itinéraires denses avec vitesses limite et conseillée |
+| `world/raster.py` | Chaussée rasterisée et champ de distance signé (SDF) |
+| `world/pool.py` | Banque de cartes pré-générées, stockées à plat pour l'accès vectorisé, avec cache disque |
+| `sim/vehicle.py` | Modèle bicyclette cinématique, limites de braquage et d'adhérence |
+| `sim/lidar.py` | Lidar par sphere tracing sur la SDF, et contre des obstacles mobiles |
+| `sim/drive_env.py` | Environnement RL vectorisé : observation, récompense, fins d'épisode |
+| `rl/ppo.py` | PPO avec GAE, normalisations, bootstrap des épisodes tronqués et checkpoints |
+| `world/rules.py` | Feux (phases, orange, rouge intégral), stops, passages piétons |
+| `world/decor.py` | Décor procédural (immeubles, arbres, lampadaires), purement visuel |
+| `sim/pedestrians.py` | Piétons scriptés (attente, intention, traversée), règle d'équité des 3 s |
+| `sim/traffic.py` | Trafic IDM qui respecte feux, stops et piétons |
+| `sim/parking_env.py` | Stationnement bataille, épi, créneau (géométrie exacte, marche arrière) |
+| `rl/bc.py` | Clonage comportemental de l'expert (expérience de comparaison, hors RL pur) |
+| `evaluate_parking.py`, `export_parking3d.py` | Évaluation et export 3D du stationnement |
+| `baselines.py` | Pure pursuit et expert à règles (pure pursuit + IDM) |
+| `viz/topdown.py`, `viz/parking_view.py` | Galerie de cartes, GIF d'épisodes vus de dessus |
+| `export3d.py` + `viewer/` | Export JSON et visualiseur 3D Godot |
+
+## Formulation RL (conduite)
+
+- **Observation** (99 valeurs) : vitesse, braquage, actions précédentes ; limite et vitesse conseillée ;
+  écart à la voie ; aperçu de l'itinéraire (9 points) ; lidar 32 rayons (bords, piétons, véhicules) ;
+  prochaine ligne d'arrêt (distance, feu vert/orange/rouge, stop marqué ou non) ; prochain passage
+  piéton (distance, occupé) ; 3 piétons les plus proches ; véhicule devant (écart, vitesses).
+- **Action** : [volant, vitesse visée] dans [−1, 1], suivie par un régulateur. Toute action ≤ −0,6
+  signifie « arrêt ». Décision toutes les 0,4 s.
+- **Récompense** : progression (plafonnée à une vitesse sûre, nulle dans les zones d'arrêt), bonus de
+  décélération dans ces zones, +2 par règle respectée (feu rouge, stop, piéton), +5 à l'arrivée,
+  −3 pour une infraction ou un accident, −10 pour un piéton percuté, −5 en cas de blocage, petites
+  pénalités de vitesse, d'écart et d'à-coups.
+- **Curriculum** : épisodes courts devant un feu (souvent rouge), puis itinéraires complets ; même
+  schéma pour les stops et les piétons ; puis le trafic ; enfin tout combiné.
+
+L'histoire complète, y compris les nombreuses impasses, est dans `docs/journal.md`. Le rapport est
+dans `docs/rapport.md`, la recherche bibliographique dans `docs/recherche_rl.md`.
+
+## Feuille de route
+
+- [x] **Phase 1** : simulation, génération procédurale, PPO, suivi d'itinéraire
+- [x] **Phase 2** : feux, stops, passages piétons et piétons, trafic IDM, expert à règles
+- [x] **Phase 3** : règles apprises en RL pur (curriculum par épisodes courts, bonus de règle respectée), évaluation par scénario
+- [x] **Phase 4** : visualiseur 3D (Godot 4, tout généré par code)
+- [x] **Phase 5 (bonus)** : stationnement bataille 90 %, épi 99,7 %, créneau 93 % (PPO + curriculum inversé)
