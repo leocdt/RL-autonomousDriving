@@ -22,7 +22,7 @@ TEST_SEEDS = "100000:100024"
 
 # Conditions normales d'évaluation : on neutralise les réglages propres au curriculum, que le checkpoint
 # enregistre dans l'état du palier en cours (départs devant les feux, épisodes courts, rouges raccourcis).
-EVAL_OVERRIDES = dict(event_start=0.0, event_cw=0.0, end_after_event=False, red_scale=1.0)
+EVAL_OVERRIDES = dict(event_start=0.0, event_cw=0.0, end_after_event=False, red_scale=1.0, obs_noise=0.0)
 SCENARIOS = {
     "routes_vides": dict(lights=False, stop_signs=False, ped_prob=0.0, traffic_prob=0.0),
     "feux_stops": dict(lights=True, stop_signs=True, ped_prob=0.0, traffic_prob=0.0),

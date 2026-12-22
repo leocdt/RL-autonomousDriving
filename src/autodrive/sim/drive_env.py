@@ -109,6 +109,8 @@ class DriveConfig:
                                       # coûte alors plus cher que foncer au rouge ; constaté sur rl_zone*)
     obs_fine_dist: bool = False       # 3 entrées de plus : exp(-d/10) pour la ligne d'arrêt, le passage piéton et le
                                       # véhicule devant (résolution fine à courte distance ; d/100 varie trop peu)
+    obs_noise: float = 0.0            # bruit de perception à l'entraînement (randomisation de domaine), x écarts-types :
+                                      # lidar 0,5 m, distances aux événements 1 m, positions des piétons 0,5 m
     obs_light_timer: bool = False     # 1 entrée de plus : temps écoulé depuis le dernier changement d'état du feu
                                       # (un conducteur voit le feu changer ; utile pour le dilemme à l'orange)
     zone_approach: bool = False       # dans une zone d'arrêt, la progression rapporte encore, plafonnée à la vitesse
@@ -455,7 +457,27 @@ class DriveEnv:
             obs[:, sl["near"]] = np.stack([np.where(valid, np.exp(-np.maximum(d, 0.0) / 10.0), 0.0),
                                            np.where(cvalid, np.exp(-np.maximum(cd, 0.0) / 10.0), 0.0),
                                            np.where(lvalid, np.exp(-np.maximum(gap, 0.0) / 10.0), 0.0)], 1)
+        if cfg.obs_noise > 0:
+            self._add_noise(obs, cfg.obs_noise)
         return obs
+
+    def _add_noise(self, obs, z):
+        """Bruit de perception cohérent : même erreur sur les distances brutes et sur le bloc exp(-d/10)."""
+        sl, rng, n = self.obs_slices, self.rng, len(obs)
+        li = sl["lidar"]
+        obs[:, li] = np.clip(obs[:, li] + rng.normal(0, z * 0.5 / self.cfg.ray_range, (n, li.stop - li.start)), 0, 1)
+        for k, blk in enumerate(("stop", "cw", "lead")):
+            j = sl[blk].start
+            eps = rng.normal(0, z * 1.0, n).astype(f32)
+            obs[:, j] = np.clip(obs[:, j] + eps / NO_EVENT, -0.05, 1.0)
+            if "near" in sl:
+                q = sl["near"].start + k
+                dd = -10.0 * np.log(np.maximum(obs[:, q], 1e-6))
+                obs[:, q] = np.where(obs[:, q] > 0, np.exp(-np.maximum(dd + eps, 0.0) / 10.0), 0.0)
+        pe = sl["peds"]
+        peds = obs[:, pe].reshape(n, 3, 5)
+        peds[:, :, :2] += rng.normal(0, z * 0.5 / 40.0, (n, 3, 2)) * peds[:, :, 4:5]
+        obs[:, pe] = peds.reshape(n, 15)
 
     # ------------------------------------------------------------------------------------------
     def _step_once(self, action):

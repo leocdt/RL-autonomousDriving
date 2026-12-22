@@ -270,9 +270,10 @@ made.append("fig_architecture.png")
 
 # ------------------------------------------------------------------ (f) courbes d'entraînement par graine
 # graines (couleurs) et une référence (gris) ; trait vertical = passage au dernier palier (stage == 9)
-def outcome_curves(runs, gray, panels, title, outname, note_x=5.6):
+def outcome_curves(runs, gray, panels, title, outname, note_x=5.6, mark=None):
     """runs : [(nom du run, libellé, couleur)] ; gray : nom du run de référence tracé en gris, sous les autres ;
-    panels : [(liste de colonnes additionnées, libellé de l'axe, limites)]."""
+    panels : [(liste de colonnes additionnées, libellé de l'axe, limites)] ;
+    mark : (abscisse en millions de décisions, texte) d'un trait vertical gris (ex. point de contrôle intermédiaire)."""
     loaded = [(load(n), n, lab, col) for n, lab, col in runs]
     loaded = [t for t in loaded if t[0] is not None]
     if not loaded:
@@ -291,9 +292,14 @@ def outcome_curves(runs, gray, panels, title, outname, note_x=5.6):
             if "stage" in d and (d["stage"] >= 9).any():
                 x9 = x[np.argmax(d["stage"] >= 9)]
                 ax.axvline(x9, color=col, lw=1.0, ls=(0, (3, 2)), zorder=0)
+        if mark is not None:
+            ax.axvline(mark[0], color=TXT2, lw=0.9, ls=":", zorder=0)
         ax.set_ylabel(ylabel)
         ax.set_ylim(*ylim)
         ax.set_xlim(0, xmax * 1.01)
+    if mark is not None:
+        lo, hi = panels[0][2]
+        axes[0, 0].text(mark[0] + 0.4, lo + 0.06 * (hi - lo), mark[1], fontsize=8, color=TXT2, va="bottom")
     fig.supxlabel("Décisions (millions, cumulées sur les 256 environnements ; 1 décision = 0,4 s)",
                   fontsize=10, color=TXT)
     axes[0, 0].text(note_x, 8, "tirets : passage au dernier palier\n(tout, sans départ particulier)", fontsize=8,
@@ -332,6 +338,62 @@ outcome_curves(
      (["r_ped_yield"], "Refus de priorité à un piéton (%)", (0, 40)),
      (["r_car_hit"], "Accrochages (%)", (0, 40))],
     "Version définitive v10 : issues des épisodes pendant l'entraînement (moyenne glissante sur 10 itérations)",
-    "fig_v10_courbes.png", note_x=6.0)
+    "fig_v10_courbes.png", note_x=6.0, mark=(23.76, "point intermédiaire\n(23,8 M)"))
+
+
+# ------------------------------------------------------------------ (g) robustesse hors distribution
+# scripts/stress_eval.py : scénario « tout », 300 épisodes, graine d'évaluation 321, cartes de test.
+# Bruit ×k : écarts-types k × (lidar 0,5 m ; distances ligne/passage/véhicule 1 m ; piétons 0,5 m).
+def stress(path):
+    import json
+    p = RUNS / path
+    if not p.exists():
+        print(f"[absent] {p}", file=sys.stderr)
+        return None
+    return json.load(open(p))
+
+
+s_v10_24 = stress("rl_v10_s1/final_24M_stress_x4.json")       # nominal, trafic dense, bruit ×4
+s_v12_1, s_v12_4 = stress("rl_v12_noise/final_24M_stress_x1.json"), stress("rl_v12_noise/final_24M_stress_x4.json")
+s_v10_40_1, s_v10_40_4 = stress("rl_v10_s1/final_40M_stress_x1.json"), stress("rl_v10_s1/final_40M_stress_x4.json")
+if all(s is not None for s in (s_v10_24, s_v12_1, s_v12_4, s_v10_40_1, s_v10_40_4)):
+    def sr(d, k):
+        return 100 * d[k]["success_rate"]
+    conds = ["Nominal", "Trafic dense\n(5 véhicules au plus)", "Perception bruitée ×1", "Perception bruitée ×4"]
+    series = [
+        ("v10 graine 1, 23,8 M (sans bruit à l'entraînement)", C[0],
+         [sr(s_v10_24, "nominal"), sr(s_v10_24, "trafic_dense"), None, sr(s_v10_24, "perception_bruitee")]),
+        ("v12, 23,8 M (bruit ×1 à l'entraînement)", C[1],
+         [sr(s_v12_1, "nominal"), sr(s_v12_1, "trafic_dense"), sr(s_v12_1, "perception_bruitee"),
+          sr(s_v12_4, "perception_bruitee")]),
+        ("v10 graine 1, 40 M (modèle final)", C[2],
+         [sr(s_v10_40_1, "nominal"), sr(s_v10_40_1, "trafic_dense"), sr(s_v10_40_1, "perception_bruitee"),
+          sr(s_v10_40_4, "perception_bruitee")]),
+    ]
+    fig, ax = plt.subplots(figsize=(10, 4.6))
+    w, gap = 0.26, 0.02
+    xs = np.arange(len(conds))
+    for i, (lab, col, vals) in enumerate(series):
+        off = (i - 1) * (w + gap)
+        for x, v in zip(xs, vals):
+            if v is None:
+                ax.text(x + off, 3, "non\nmesuré", ha="center", va="bottom", fontsize=7.5, color=TXT2)
+                continue
+            ax.bar(x + off, v, width=w, color=col, edgecolor="white", linewidth=1.0, zorder=2,
+                   label=lab if x == xs[0] else None)
+            ax.text(x + off, v + 1.2, f"{v:.1f}".replace(".", ","), ha="center", va="bottom", fontsize=8, color=TXT)
+    ax.set_xticks(xs)
+    ax.set_xticklabels(conds)
+    ax.set_ylim(0, 108)
+    ax.set_yticks(range(0, 101, 20))
+    ax.set_ylabel("Réussite, scénario « tout » (%)")
+    ax.grid(axis="x", visible=False)
+    ax.set_title("Robustesse hors distribution : 300 épisodes par condition, cartes de test, graine d'évaluation 321",
+                 fontsize=10.5, color=TXT, pad=28)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=8.5)
+    fig.tight_layout()
+    fig.savefig(OUT / "fig_robustesse.png")
+    plt.close(fig)
+    made.append("fig_robustesse.png")
 
 print("\n".join(made))

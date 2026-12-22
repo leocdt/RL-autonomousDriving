@@ -745,3 +745,37 @@ l'avance, donc sans biais de sélection.
 Au dernier palier, 15 % des épisodes démarrent devant un événement (60 % devant un passage piéton
 occupé, sinon devant une ligne d'arrêt), pour limiter l'oubli des situations rares
 (`--final-rehearsal 0.15`). 3 graines, même budget (40 M).
+
+## Robustesse hors distribution du modèle final (`scripts/stress_eval.py`, scénario « tout », 300 épisodes)
+| Condition | v10 graine 1 (40 M) | v10 graine 2 (40 M) |
+|---|---|---|
+| Nominal (graine d'évaluation 321) | 97,3 % (5,0 infr./100 km) | 98,0 % (3,8) |
+| Trafic plus dense (jusqu'à 5 véhicules devant, 3 à l'entraînement) | **98,7 %** (2,5) | **99,7 %** (0,6) |
+| Perception bruitée ×1 (lidar ±0,5 m, distances ±1 m, piétons ±0,5 m) | **97,3 %** (5,0) | — |
+| Perception bruitée ×4 (lidar ±2 m, distances ±4 m, piétons ±2 m) | **69,0 %** (69 infr./100 km : 20 % de feux grillés, 7 % d'accrochages) | — |
+- Robuste à un trafic plus dense que celui de l'entraînement, et même plus prudent.
+- Robuste à un bruit de perception modéré, mais **fragile face à un bruit fort sur les distances** :
+  avec ±4 m d'erreur sur la position de la ligne, il s'arrête trop tard. C'est une limite nette des
+  observations « privilégiées » (exactes) de l'entraînement. Piste : entraîner avec du bruit
+  (randomisation de domaine).
+- Note de méthode : un premier test bruitait les distances brutes mais pas les entrées exp(−d/10)
+  (bloc `near`). L'agent s'y appuyait, et le test était donc trompeusement facile (97,3 % même à ×4).
+  Les deux sont maintenant bruités de façon cohérente.
+
+## v11 (révision des situations rares) : pas de gain significatif
+3 graines, 40 M de décisions, `final_40M.pt` : tout 98,8 / 99,4 / 97,8 % (**98,7 % ± 0,8**), piétons
+100 / 99,8 / 99,8 %, feux et stops 100 %, arrêt au rouge à 2,6-3,2 m. Comparable à v10 (98,5 % ± 0,1) :
+la différence n'est pas significative. **v10 reste la référence**, plus simple.
+
+## v12 (randomisation de domaine : bruit de perception ×1 à l'entraînement), une graine
+Évaluation complète à 23,8 M de décisions : feux et stops 100 %, piétons 99,0 %, **tout 98,4 %**
+(3,0 infr./100 km), ville 98,0 % / campagne 99,0 %, arrêt à 3,5 m. Robustesse (scénario « tout »,
+300 épisodes, graine d'évaluation 321), comparée à v10 graine 1 au même budget (24 M) :
+| Condition | v10 g1 (24 M) | v12 (24 M) |
+|---|---|---|
+| Nominal | 96,3 % | 97,3 % |
+| Trafic plus dense | 98,3 % | 96,0 % |
+| Bruit ×1 | — | 97,0 % |
+| Bruit ×4 | 71,0 % | **83,3 %** |
+→ **+12 points sous bruit fort, sans coût en conditions nominales.** La randomisation de domaine est
+la bonne réponse à la fragilité constatée. Une seule graine : à confirmer.
