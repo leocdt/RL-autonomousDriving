@@ -33,7 +33,8 @@ python3 -m venv .venv
 # --- conduite, RL pur (configuration finale) ---
 .venv/bin/python -m autodrive.train --run-name rl_final --dist beta --total-steps 60000000 \
     --gamma 0.99 --ent-coef 0.005 --curriculum --curriculum-start 1 --no-norm-obs \
-    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0
+    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
+    --env zone_approach=true --env obs_fine_dist=true --env yellow_rule=true      # version finale v10
 
 # --- stationnement (bataille, épi, créneau) ---
 .venv/bin/python -m autodrive.train --env-name parking --run-name park --total-steps 40000000 --curriculum
@@ -43,7 +44,7 @@ python3 -m venv .venv
 .venv/bin/python -m autodrive.train ... --resume runs/rl_final/latest.pt
 
 # évaluer sur des cartes jamais vues (5 scénarios : routes vides, feux/stops, piétons, trafic, tout)
-.venv/bin/python -m autodrive.evaluate runs/rl_v5_beta/best.pt
+.venv/bin/python -m autodrive.evaluate runs/rl_v10_s1/final_24M.pt
 .venv/bin/python -m autodrive.evaluate --baseline expert          # ou --baseline pursuit
 .venv/bin/python -m autodrive.evaluate_parking runs/park_v2/latest.pt --episodes 1000
 
@@ -64,11 +65,11 @@ végétation, cycle jour/nuit. Détails, touches et options : [`viewer/README.md
 
 ```bash
 # exporter un épisode de conduite (carte + trajectoires) ou de stationnement
-.venv/bin/python -m autodrive.export3d runs/rl_v5_beta/best.pt --kind city --require-goal --out viewer/data/rl_city.json
+.venv/bin/python -m autodrive.export3d runs/rl_v10_s1/final_24M.pt --kind city --require-goal --out viewer/data/rl_city.json
 .venv/bin/python -m autodrive.export_parking3d --kind creneau        # bataille | epi | creneau
 # le rejouer
-tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_city.json
-tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_city.json --hour=22     # de nuit
+tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_demo_city.json
+tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_demo_city.json --hour=22     # de nuit
 tools/godot --path viewer -- --episode=$PWD/viewer/data/parking_creneau.json
 ```
 Touches : `Espace` pause, `←` `→` ±5 s, `+` `−` vitesse, `1` poursuite, `2` vue de dessus, `3` orbite,
@@ -121,6 +122,6 @@ dans `docs/rapport.md`, la recherche bibliographique dans `docs/recherche_rl.md`
 
 - [x] **Phase 1** : simulation, génération procédurale, PPO, suivi d'itinéraire
 - [x] **Phase 2** : feux, stops, passages piétons et piétons, trafic IDM, expert à règles
-- [x] **Phase 3** : règles apprises en RL pur (curriculum par épisodes courts, bonus de règle respectée), évaluation par scénario
+- [x] **Phase 3** : règles apprises en RL pur : 97,7 % ± 1,0 dans le scénario complet (3 graines), 100 % aux feux et stops
 - [x] **Phase 4** : visualiseur 3D (Godot 4, tout généré par code)
 - [x] **Phase 5 (bonus)** : stationnement bataille 90 %, épi 99,7 %, créneau 93 % (PPO + curriculum inversé)

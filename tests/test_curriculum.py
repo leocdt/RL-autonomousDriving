@@ -77,3 +77,61 @@ def test_rule_bonus_when_waiting_at_red(pool):
             break
     # épisodes courts (fin après la ligne) : le bonus +2 domine le retour, sans le +5 d'arrivée
     assert np.median(rewards) > 1.5
+
+
+def test_yellow_rule_is_fair_and_enforced(pool):
+    """Règle de l'orange (R412-31) : l'expert la respecte ; un conducteur qui ignore les feux la viole."""
+    from autodrive.baselines import PurePursuit
+    from autodrive.sim.drive_env import RED_LIGHT, YELLOW_LIGHT
+    kw = dict(num_envs=96, lights=True, stop_signs=False, ped_prob=0.0, traffic_prob=0.0, yellow_rule=True)
+    env = DriveEnv(pool, DriveConfig(**kw), seed=4)
+    pol = RuleBasedDriver(env)
+    obs = env.reset()
+    reasons = []
+    for _ in range(3000):
+        obs, r, te, tr, info = env.step(pol(obs))
+        if "done_idx" in info:
+            reasons += info["ep_reason"].tolist()
+        if len(reasons) >= 120:
+            break
+    reasons = np.array(reasons)
+    assert np.mean(reasons == GOAL) > 0.97
+    env = DriveEnv(pool, DriveConfig(**kw), seed=5)
+    pp = PurePursuit(env)
+    obs = env.reset()
+    bad = []
+    for _ in range(3000):
+        obs, r, te, tr, info = env.step(pp(obs))
+        if "done_idx" in info:
+            bad += info["ep_reason"].tolist()
+    assert np.any(np.isin(bad, (RED_LIGHT, YELLOW_LIGHT)))
+
+
+def test_optional_observation_blocks(pool):
+    base = DriveEnv(pool, DriveConfig(num_envs=4), seed=0)
+    full = DriveEnv(pool, DriveConfig(num_envs=4, obs_fine_dist=True, obs_light_timer=True), seed=0)
+    assert full.obs_dim == base.obs_dim + 4
+    obs = full.reset()
+    assert np.isfinite(obs).all()
+    near = obs[:, full.obs_slices["near"]]
+    assert np.all((near >= 0) & (near <= 1))
+    assert np.all(obs[:, full.obs_slices["light_t"]] >= 0)
+
+
+def test_zone_approach_rewards_creeping_to_the_line(pool):
+    """Avec zone_approach, s'approcher lentement d'un feu rouge rapporte ; sans, la progression est nulle."""
+    def creep_reward(flag):
+        env = DriveEnv(pool, DriveConfig(num_envs=64, lights=True, stop_signs=False, ped_prob=0, traffic_prob=0,
+                                         event_start=1.0, event_red=1.0, event_dist=(25.0, 30.0), event_speed=0.0,
+                                         zone_approach=flag, w_comfort=0.0), seed=2)
+        obs = env.reset()
+        st = obs[:, env.obs_slices["stop"]]
+        red = (st[:, 4] > 0.5)
+        total = np.zeros(env.n)
+        for _ in range(20):    # avance lentement (~2 m/s)
+            a = np.zeros((env.n, 2), np.float32)
+            a[:, 1] = 0.12
+            obs, r, *_ = env.step(a)
+            total += r
+        return total[red].mean()
+    assert creep_reward(True) > creep_reward(False) + 0.05

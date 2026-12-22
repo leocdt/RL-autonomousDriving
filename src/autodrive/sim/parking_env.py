@@ -35,6 +35,7 @@ class ParkingConfig:
     difficulty: float = 0.0          # 0 -> 1 (le curriculum l'augmente)
     occupancy: float = 0.75          # proba qu'une place voisine soit occupée
     near_start: float = 0.6          # proba (x (1 - difficulté)) de partir déjà engagé dans la manœuvre
+    bataille_reverse: bool = False   # bataille : seule l'entrée en marche arrière est acceptée (garé face à l'allée)
                                      # (curriculum « inversé » : on apprend la fin de la manœuvre d'abord)
     # véhicule
     wheelbase: float = 2.7
@@ -135,7 +136,8 @@ class ParkingEnv:
             boxes.append((0.0, -D - 0.5, 0.0, 40.0, 1.0))     # mur du fond
             boxes.append((0.0, 7.0 + D + 0.5, 0.0, 40.0, 1.0))
             gx, gy = 0.0, -D / 2
-            gyaw = -np.pi / 2                                   # les deux sens sont acceptés (voir _goal_frame)
+            # par défaut les deux sens sont acceptés (voir _goal_frame) ; en marche arrière : garé face à l'allée
+            gyaw = np.pi / 2 if cfg.bataille_reverse else -np.pi / 2
             spot = _box_corners(np.array(gx), np.array(gy), np.array(np.pi / 2), D, W)
             sx = -rng.uniform(3.0, 4.0 + 8.0 * d)
             sy = rng.uniform(2.5, 4.5)
@@ -227,7 +229,7 @@ class ParkingEnv:
         lon, lat = c * dx + s * dy, -s * dx + c * dy
         dyaw = (self.yaw[e] - self.gyaw[e] + np.pi) % (2 * np.pi) - np.pi
         # bataille : garé en marche avant OU en marche arrière (cap cible ± pi)
-        flip = (self.kind[e] == BATAILLE) & (np.abs(dyaw) > np.pi / 2)
+        flip = (self.kind[e] == BATAILLE) & (np.abs(dyaw) > np.pi / 2) & (not self.cfg.bataille_reverse)
         dyaw = np.where(flip, (dyaw + 2 * np.pi) % (2 * np.pi) - np.pi, dyaw)   # wrap(dyaw + pi)
         lat = np.where(flip, -lat, lat)
         lon = np.where(flip, -lon, lon)

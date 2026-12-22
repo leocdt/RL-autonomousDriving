@@ -55,7 +55,7 @@ def evaluate(env: DriveEnv, policy) -> dict:
     counts = Counter(REASONS[k] for k in reason)
     km = rec["dist"].sum() / 1000.0
     infractions = sum(counts[k] for k in ("red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit", "offroad",
-                                          "lane_departure", "wrong_way"))
+                                          "lane_departure", "wrong_way", "yellow_light"))
     return {
         "km_driven": float(km),
         "infractions_per_100km": float(100.0 * infractions / max(km, 1e-6)),
@@ -87,6 +87,8 @@ def main(argv=None):
     ap.add_argument("--gif", default="", help="enregistrer un épisode en GIF")
     ap.add_argument("--seed", type=int, default=123)
     ap.add_argument("--json", default="", help="écrire les résultats dans ce fichier")
+    ap.add_argument("--env", action="append", default=[], metavar="CLE=VALEUR",
+                    help="surcharge de l'environnement d'évaluation (ex. yellow_rule=true)")
     ap.add_argument("--kind", choices=["any", "city", "countryside"], default="any",
                     help="ne garder que les cartes de ce type (graines paires = ville, impaires = campagne)")
     args = ap.parse_args(argv)
@@ -103,6 +105,9 @@ def main(argv=None):
         env_kw = {k: v for k, v in ck["env_cfg"].items() if k != "num_envs" and k in DriveConfig.__dataclass_fields__}
         env_kw["preview_dists"] = tuple(env_kw["preview_dists"])
         env_kw.update(EVAL_OVERRIDES)
+    for item in args.env:
+        k, v = item.split("=", 1)
+        env_kw[k] = json.loads(v) if v not in ("speed", "accel") else v
     name = args.checkpoint or args.baseline
     names = list(SCENARIOS) if args.scenario == "suite" else [args.scenario]
 

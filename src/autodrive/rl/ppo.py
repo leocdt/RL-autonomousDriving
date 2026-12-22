@@ -221,7 +221,15 @@ class Agent:
 
 
 # ----------------------------------------------------------------------------------------------
+def _raise_interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
 def train(cfg: PPOConfig, pool: MapPool | None = None):
+    import signal
+    # arrêt propre (sauvegarde) aussi sur SIGTERM, et sur SIGINT même lancé en arrière-plan
+    signal.signal(signal.SIGTERM, _raise_interrupt)
+    signal.signal(signal.SIGINT, _raise_interrupt)
     torch.set_num_threads(cfg.threads)
     run_dir = Path(cfg.runs_dir) / cfg.run_name
     run_dir.mkdir(parents=True, exist_ok=True)

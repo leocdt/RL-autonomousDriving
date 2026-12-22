@@ -27,9 +27,9 @@ f32 = np.float32
 
 # raisons de fin d'épisode
 (RUNNING, GOAL, OFFROAD, LANE_DEPARTURE, WRONG_WAY, STUCK, TIMEOUT,
- RED_LIGHT, STOP_VIOLATION, PED_YIELD, PED_HIT, CAR_HIT) = range(12)
+ RED_LIGHT, STOP_VIOLATION, PED_YIELD, PED_HIT, CAR_HIT, YELLOW_LIGHT) = range(13)
 REASONS = ["running", "goal", "offroad", "lane_departure", "wrong_way", "stuck", "timeout",
-           "red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit"]
+           "red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit", "yellow_light"]
 NO_EVENT = 100.0      # distance affichée quand il n'y a pas d'événement devant (m)
 
 
@@ -61,6 +61,11 @@ class DriveConfig:
                                       # (0,4 : toute action <= -0,6 demande l'arrêt -> arrêt facile à explorer)
     # scénarios
     lights: bool = True
+    # Code de la route (R412-31) : l'orange impose l'arrêt, sauf si l'on ne peut plus s'arrêter en sécurité.
+    # Si, au passage à l'orange, l'arrêt était possible (freinage <= yellow_b m/s²), franchir la ligne à
+    # l'orange ou au rouge est une infraction (sinon l'agent « tente sa chance » et finit au rouge).
+    yellow_rule: bool = False
+    yellow_b: float = 5.0
     # départs « devant un événement » (curriculum inversé) : avec la proba event_start, l'épisode
     # démarre à une distance tirée dans event_dist avant une ligne d'arrêt de l'itinéraire, à une vitesse
     # <= event_speed x vitesse conseillée ; le feu est rouge avec la proba event_red.
@@ -158,6 +163,8 @@ class DriveEnv:
         self.stop_off_e, self.stop_cnt_e, self.stop_ptr = z(np.int64), z(np.int64), z(np.int64)
         self.stop_ok = z(bool)
         self.had_stop, self.had_busy = z(bool), z(bool)   # un arrêt a été exigé pour l'événement en cours
+        self.prev_light = z(np.int64)
+        self.yellow_must = z(bool)                         # arrêt exigé à l'orange pour le feu en cours
         self.cw_off_e, self.cw_cnt_e = z(np.int64), z(np.int64)
         self.cw_ptr, self.cw_spawn_ptr = z(np.int64), z(np.int64)
         self.light_clock = z(np.float64)   # horloge des feux, propre à chaque env
@@ -227,6 +234,8 @@ class DriveEnv:
         self.red_now[e] = False
         self.had_stop[e] = False
         self.had_busy[e] = False
+        self.prev_light[e] = 0
+        self.yellow_must[e] = False
         self.n_stops_passed[e] = 0
         keep = getattr(self, "_cw_started", set())
         self.peds.clear(np.array([i for i in e if i not in keep], dtype=np.int64))
@@ -494,9 +503,19 @@ class DriveEnv:
         self.stop_ok |= valid & (kind == STOP_SIGN) & (d_stop > -1.0) & (d_stop < cfg.stop_window) & (self.v < 0.5)
         crossing_line = valid & (front_old <= s_line) & (front > s_line)
         red_run = crossing_line & (kind == LIGHT) & (light == 2)
+        yellow_run = np.zeros(n, bool)
+        if cfg.yellow_rule:
+            onset = valid & (kind == LIGHT) & (light == 1) & (self.prev_light != 1)
+            self.yellow_must = np.where(onset, d_stop > self.v ** 2 / (2 * cfg.yellow_b) + 0.5, self.yellow_must)
+            self.yellow_must &= valid & (kind == LIGHT) & (light >= 1)
+            yellow_run = crossing_line & (kind == LIGHT) & (light == 1) & self.yellow_must
+            self.prev_light = np.where(valid & (kind == LIGHT), light, 0)
         self.red_now = valid & (kind == LIGHT) & (light == 2)
         stop_run = crossing_line & (kind == STOP_SIGN) & ~self.stop_ok
         adv = (self.stop_ptr < self.stop_cnt_e) & (front > s_line)
+        if cfg.yellow_rule:
+            self.yellow_must &= ~adv
+            self.prev_light = np.where(adv, 0, self.prev_light)
         self.n_stops_passed += adv & valid
         self.stop_ptr += adv
         self.stop_ok &= ~adv
@@ -522,13 +541,13 @@ class DriveEnv:
         stuck = (self.t - self.last_prog) > self.stuck_steps
         goal = self.s >= self.rtotal - 3.0
         if cfg.end_after_event:
-            goal |= (adv & valid & ~red_run & ~stop_run) | (cw_adv & cvalid & ~ped_yield)
+            goal |= (adv & valid & ~red_run & ~stop_run & ~yellow_run) | (cw_adv & cvalid & ~ped_yield)
         timeout = self.t >= self.max_steps
 
         reason = np.full(n, RUNNING, np.int8)
         for flag, code in ((timeout, TIMEOUT), (goal, GOAL), (stuck, STUCK), (wrong, WRONG_WAY),
                            (lane, LANE_DEPARTURE), (offroad, OFFROAD), (stop_run, STOP_VIOLATION),
-                           (red_run, RED_LIGHT), (ped_yield, PED_YIELD), (car_hit, CAR_HIT),
+                           (yellow_run, YELLOW_LIGHT), (red_run, RED_LIGHT), (ped_yield, PED_YIELD), (car_hit, CAR_HIT),
                            (ped_hit, PED_HIT)):
             reason[flag] = code   # ordre croissant de priorité : la dernière affectation gagne
 
@@ -565,14 +584,14 @@ class DriveEnv:
         must_line = valid & (((kind == LIGHT) & ((light == 2) | ((light == 1) & (d_stop > self.v ** 2 / 10.0))))
                              | ((kind == STOP_SIGN) & ~self.stop_ok)) & (d_stop < cfg.stop_zone_m)
         busy_zone = cvalid & busy & (d_cw < cfg.stop_zone_m)
-        ok_line = adv & valid & ~red_run & ~stop_run & (self.had_stop | must_line | (kind == STOP_SIGN))
+        ok_line = adv & valid & ~red_run & ~stop_run & ~yellow_run & (self.had_stop | must_line | (kind == STOP_SIGN))
         ok_cw = cw_adv & cvalid & ~ped_yield & (self.had_busy | busy_zone)
         self.had_stop = (self.had_stop | must_line) & ~adv
         self.had_busy = (self.had_busy | busy_zone) & ~cw_adv
         alive = (reason == RUNNING) | (reason == GOAL) | (reason == TIMEOUT)
         reward = reward + cfg.r_rule_ok * (ok_line | ok_cw) * alive
         crash = np.isin(reason, (OFFROAD, LANE_DEPARTURE, WRONG_WAY, CAR_HIT))
-        violation = np.isin(reason, (RED_LIGHT, STOP_VIOLATION, PED_YIELD))
+        violation = np.isin(reason, (RED_LIGHT, STOP_VIOLATION, PED_YIELD, YELLOW_LIGHT))
         reward = (reward + cfg.r_goal * (reason == GOAL) + cfg.r_crash * crash + cfg.r_violation * violation
                   + cfg.r_ped_hit * (reason == PED_HIT) + cfg.r_stuck * (reason == STUCK)).astype(f32)
         self.prev_action = action

@@ -625,3 +625,103 @@ Certains chiffres notés à la volée ci-dessus étaient approximatifs. Valeurs 
   **18,0 M** de décisions (et non ~22 M et ~15 M). `final_16M.pt` contient 17,1 M de décisions.
 - La Beta v5 franchit le palier « piétons, épisodes courts » en ~1,5 M de décisions (et non ~1 M).
 Le rapport (`docs/rapport.md`) utilise les valeurs vérifiées.
+
+### Troisième graine v8, évaluation complète (`rl_v8_s3/final_24M.pt`, 23,8 M de décisions)
+Tout : **96,4 %** (entraînement 96,5 %), feux et stops 97,8 %, piétons 99,0 %, trafic et routes vides
+100 % ; ville 94,7 %, campagne 97,7 % ; 6,9 infractions pour 100 km ; arrêt au rouge à **4,5 m**
+médians (quantiles 10-90 % : 3,2-5,6 m).
+**Sur trois graines indépendantes : 96,5 % ± 0,6 dans le scénario complet.**
+
+### v9 (`obs_light_timer` : temps écoulé depuis le changement d'état du feu), en cours
+À 16 M de décisions : 94-96 % de réussite à l'entraînement, 3-4 % de feux grillés. Pas de gain
+visible par rapport à v8 à ce stade (évaluation déterministe à venir).
+
+### Parking `park_v4_reverse` (bataille en marche arrière uniquement), en cours
+Bloqué au niveau 0 (~71 %) après 5 M de pas : l'entrée en marche arrière reste plus difficile à
+découvrir, même avec les départs proches.
+
+### v9 (temps écoulé depuis le changement du feu) : **pas de gain**
+Évaluation complète à 23,8 M de décisions : tout 97,0 % / 96,0 % (moyenne 96,5 %, comme v8),
+feux et stops 97,2 % / 97,6 % (2,2-2,8 % de feux grillés, comme v8), arrêt au rouge à 5,6-5,8 m.
+Donner l'âge de la phase du feu ne règle pas le dilemme à l'orange. v8 reste la version de
+référence, plus simple.
+
+### Le vrai problème : ma règle de l'orange était trop permissive
+Dans la simulation, franchir à l'orange était toujours gratuit : l'agent « tente sa chance » et
+finit parfois au rouge. Or le Code de la route (art. R412-31) impose l'arrêt à l'orange, sauf si l'on
+ne peut plus s'arrêter en sécurité. **Règle ajoutée (`yellow_rule`)** : si, au passage à l'orange,
+l'arrêt était possible (freinage ≤ 5 m/s², marge 0,5 m), franchir la ligne à l'orange ou au rouge
+est une infraction (`yellow_light`, −3, fin d'épisode). C'est le critère qu'applique déjà l'expert :
+99,9 % de réussite avec la règle, qui est donc équitable.
+**Référence** : v8 jugée avec cette règle (qu'elle n'a jamais apprise), 500 épisodes par scénario :
+| | v8 graine 1 | v8 graine 2 |
+|---|---|---|
+| Feux et stops | 93,0 % (3,8 % d'orange, 3,2 % de rouge) | 94,2 % (3,4 % d'orange, 2,4 % de rouge) |
+| Tout | 91,2 % (5,2 % d'orange) | 92,0 % (5,8 % d'orange) |
+→ `rl_v10_s1` et `rl_v10_s2` : v8 + `yellow_rule`, entraînées de zéro.
+
+### Parking `park_v4_reverse` (bataille en marche arrière uniquement) : échec
+Après 28 M de pas, le curriculum reste bloqué au niveau 3 (77 %). Par type : épi 100 %, créneau 99 %
+à la difficulté 0,3, mais **bataille en marche arrière 24 %**, avec 76 % de temps écoulé et ~25
+changements de sens par épisode. L'agent oscille d'avant en arrière, comme `park_v1`, malgré les
+départs proches. Hypothèse : la mise en forme par potentiel −(distance + 2 × écart de cap) crée un
+optimum local pour cette manœuvre, qui demande de dépasser la place puis de reculer en braquant.
+Piste : un potentiel fondé sur la longueur d'un chemin de Reeds-Shepp, la distance naturelle pour
+un véhicule non holonome. Arrêté ; `park_v2` reste la référence.
+
+## 2026-12-22 ~00h45 : **v10, la règle de l'orange supprime le dilemme**
+Évaluation rapide à ~11 M de décisions (200 épisodes par scénario, cartes de test, AVEC la règle de
+l'orange, plus stricte que celle de v8) :
+| Scénario | v10 graine 1 | v10 graine 2 |
+|---|---|---|
+| Routes vides | 100 % | 100 % |
+| Feux et stops | **100 %** (0 infr./100 km) | **100 %** |
+| Piétons | 99,0 % | 99,5 % |
+| Trafic | 100 % | 100 % |
+| **Tout** | **99,0 %** (1,8 infr./100 km) | **98,5 %** (2,7) |
+Les feux grillés par dilemme à l'orange ont disparu. Ils venaient d'une **spécification trop
+permissive** (franchir à l'orange était gratuit), pas d'une limite de l'apprentissage : il suffisait
+d'écrire la vraie règle. Les échecs restants sont des refus de priorité aux piétons (≤ 1,5 %).
+C'est la leçon la plus importante du projet côté conception de récompense : l'agent optimise
+exactement la règle qu'on lui donne, et les « erreurs » restantes révèlent souvent un trou dans la
+spécification (comme pour le stop, plus haut).
+
+## Évaluation finale v10 (`final_24M.pt`, 23,8 M de décisions, règle de l'orange appliquée)
+500 épisodes par scénario sur 24 cartes de test, 200 sur 24 cartes d'entraînement.
+| Scénario | v10 graine 1 | v10 graine 2 | Expert (avec la règle) | Pure pursuit (avec la règle) |
+|---|---|---|---|---|
+| Routes vides | 100 % | 100 % | 100 % | 100 % |
+| Feux et stops | **100 %** (0 infr./100 km) | **100 %** | 100 % | 21,4 % |
+| Piétons | 99,8 % | 96,8 % | 100 % | 52,6 % |
+| Trafic | 100 % | 100 % | 100 % | 61,6 % |
+| **Tout** | **98,6 %** (2,6 infr./100 km) | **98,0 %** (3,8) | 99,8 % (0,4) | 9,8 % |
+| Tout, entraînement | 98,5 % | 97,5 % | — | — |
+| Tout, ville / campagne | 98,3 % / 100 % | 98,7 % / 99,0 % | — | — |
+| Arrêt au rouge (médiane, 10-90 %) | **3,0 m** (2,2-4,6) | 4,4 m (3,2-5,5) | ~1 m | — |
+**Plus aucune infraction aux feux ni aux stops.** Échecs restants : refus de priorité aux piétons
+uniquement (1,4 % et 2,0 % dans le scénario complet).
+
+### Nature des refus de priorité restants (v10 graine 2, scénario « piétons », 56 cas)
+Au début de l'occupation du passage, la voiture est à 26 m médians (10-90 % : 16-40 m), à 27 km/h.
+La décélération nécessaire est de 1,0 m/s² en médiane ; aucun cas n'exige plus de 7 m/s². Ce sont
+donc de **vraies erreurs de l'agent**, pas un défaut de la règle. L'écart entre graines (0,2 % contre
+3,2 % dans le scénario « piétons ») indique que c'est le point le plus fragile de l'apprentissage.
+
+### v10, troisième graine (`rl_v10_s3/final_24M.pt`, 25,4 M de décisions)
+Feux et stops 100 %, piétons 98,0 %, trafic et routes vides 100 %, **tout 96,6 %** (3,2 % de refus de
+priorité, 0,2 % de feu), ville 95,3 % / campagne 100 %, arrêt au rouge à 2,6 m médians.
+**Sur trois graines : tout 97,7 % ± 1,0 ; feux et stops 100 % pour les trois.**
+
+### Variance d'un checkpoint à l'autre
+Checkpoints plus tardifs (500 épisodes) : graine 2 à 30,2 M → piétons 99,4 % (contre 96,8 % à 24 M),
+tout 97,8 % ; graine 3 à 27,2 M → piétons 100 %, tout 98,8 % (contre 96,6 %). Les performances
+fluctuent de ±1-2 points d'un checkpoint à l'autre, ce qui est normal avec PPO. **Choisir le
+meilleur checkpoint en regardant les cartes de test serait une sélection sur le jeu de test** (biais
+optimiste). Le protocole reste donc à budget fixe (~24 M de décisions), sans biais. Pour aller plus
+loin : un jeu de cartes de validation distinct pour sélectionner le checkpoint, puis le test.
+
+*Précision* : les 56 refus de priorité analysés plus haut (v10 graine 2) viennent d'un diagnostic
+séparé (`scenario « piétons »`, 256 environnements pendant 1 200 décisions, tous les épisodes comptés,
+graine 9), pas de l'évaluation à 500 épisodes (qui en compte 16, soit 3,2 %). Dans l'évaluation par
+type de carte, un orange franchi apparaît sur 300 épisodes urbains pour les graines 1 et 3 : « plus
+aucune infraction aux feux » vaut pour le scénario « feux et stops » (0 %), pas strictement partout.

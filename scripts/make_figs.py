@@ -268,28 +268,26 @@ fig.savefig(OUT / "fig_architecture.png")
 plt.close(fig)
 made.append("fig_architecture.png")
 
-# ------------------------------------------------------------------ (f) version définitive v8 : courbes d'entraînement
-# trois graines de v8 (couleurs) et v5 graine 1 (gris) ; trait vertical = passage au dernier palier (stage == 9)
-v8_runs = [("rl_v8_s1", "v8, graine 1", C[0]), ("rl_v8_s2", "v8, graine 2", C[1]),
-           ("rl_v8_s3", "v8, graine 3 (en cours)", C[2]), ("rl_v5_beta", "v5, graine 1 (référence)", "#9c9c9c")]
-panels = [("r_goal", "Arrivées à destination (%)", (0, 103)),
-          ("r_red_light", "Feux grillés (%)", (0, 45)),
-          ("r_ped_yield", "Refus de priorité à un piéton (%)", (0, 40)),
-          ("r_car_hit", "Accrochages (%)", (0, 25))]
-loaded = [(load(n), n, lab, col) for n, lab, col in v8_runs]
-loaded = [t for t in loaded if t[0] is not None]
-if loaded:
+# ------------------------------------------------------------------ (f) courbes d'entraînement par graine
+# graines (couleurs) et une référence (gris) ; trait vertical = passage au dernier palier (stage == 9)
+def outcome_curves(runs, gray, panels, title, outname, note_x=5.6):
+    """runs : [(nom du run, libellé, couleur)] ; gray : nom du run de référence tracé en gris, sous les autres ;
+    panels : [(liste de colonnes additionnées, libellé de l'axe, limites)]."""
+    loaded = [(load(n), n, lab, col) for n, lab, col in runs]
+    loaded = [t for t in loaded if t[0] is not None]
+    if not loaded:
+        return
     fig, axes = plt.subplots(2, 2, figsize=(11, 6.6), sharex=True)
     xmax = max(d["step"][-1] for d, *_ in loaded) / 1e6
-    for ax, (key, ylabel, ylim) in zip(axes.flat, panels):
-        # la référence grise d'abord, sous les couleurs
-        for d, name, lab, col in sorted(loaded, key=lambda t: t[1] != "rl_v5_beta"):
-            if key not in d:
+    for ax, (keys, ylabel, ylim) in zip(axes.flat, panels):
+        for d, name, lab, col in sorted(loaded, key=lambda t: t[1] != gray):
+            cols = [d[k] for k in keys if k in d]   # colonne absente (ex. r_yellow_light avant v10) : ignorée
+            if not cols:
                 continue
             x = d["step"] / 1e6
-            gray = name == "rl_v5_beta"
-            ax.plot(x, 100 * smooth(d[key], 10), color=col, lw=1.6 if gray else 1.8,
-                    zorder=1 if gray else 2, label=lab)
+            is_gray = name == gray
+            ax.plot(x, 100 * smooth(np.sum(cols, axis=0), 10), color=col, lw=1.6 if is_gray else 1.8,
+                    zorder=1 if is_gray else 2, label=lab)
             if "stage" in d and (d["stage"] >= 9).any():
                 x9 = x[np.argmax(d["stage"] >= 9)]
                 ax.axvline(x9, color=col, lw=1.0, ls=(0, (3, 2)), zorder=0)
@@ -298,17 +296,42 @@ if loaded:
         ax.set_xlim(0, xmax * 1.01)
     fig.supxlabel("Décisions (millions, cumulées sur les 256 environnements ; 1 décision = 0,4 s)",
                   fontsize=10, color=TXT)
-    axes[0, 0].text(5.6, 8, "tirets : passage au dernier palier\n(tout, sans départ particulier)", fontsize=8,
+    axes[0, 0].text(note_x, 8, "tirets : passage au dernier palier\n(tout, sans départ particulier)", fontsize=8,
                     color=TXT2, va="bottom")
     h, lab = axes[0, 0].get_legend_handles_labels()
-    order = sorted(range(len(lab)), key=lambda i: [r[1] for r in v8_runs].index(lab[i]))
-    fig.suptitle("Version définitive v8 : issues des épisodes pendant l'entraînement "
-                 "(moyenne glissante sur 10 itérations)", fontsize=10.5, color=TXT, y=0.995)
-    fig.legend([h[i] for i in order], [lab[i] for i in order], loc="upper center", ncol=4, fontsize=9,
+    order = sorted(range(len(lab)), key=lambda i: [r[1] for r in runs].index(lab[i]))
+    fig.suptitle(title, fontsize=10.5, color=TXT, y=0.995)
+    fig.legend([h[i] for i in order], [lab[i] for i in order], loc="upper center", ncol=len(runs), fontsize=9,
                bbox_to_anchor=(0.5, 0.965))
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    fig.savefig(OUT / "fig_v8_courbes.png")
+    fig.savefig(OUT / outname)
     plt.close(fig)
-    made.append("fig_v8_courbes.png")
+    made.append(outname)
+
+
+# v8 : trois graines et v5 graine 1 (règle permissive de l'orange)
+outcome_curves(
+    [("rl_v8_s1", "v8, graine 1", C[0]), ("rl_v8_s2", "v8, graine 2", C[1]),
+     ("rl_v8_s3", "v8, graine 3", C[2]), ("rl_v5_beta", "v5, graine 1 (référence)", "#9c9c9c")],
+    "rl_v5_beta",
+    [(["r_goal"], "Arrivées à destination (%)", (0, 103)),
+     (["r_red_light"], "Feux grillés (%)", (0, 45)),
+     (["r_ped_yield"], "Refus de priorité à un piéton (%)", (0, 40)),
+     (["r_car_hit"], "Accrochages (%)", (0, 25))],
+    "Version v8 : issues des épisodes pendant l'entraînement (moyenne glissante sur 10 itérations)",
+    "fig_v8_courbes.png")
+
+# v10 (version définitive) : trois graines, avec v8 graine 1 en gris ; v10 s'entraîne avec la règle de l'orange
+# (franchir à l'orange alors que l'arrêt était possible = infraction r_yellow_light), d'où la somme rouge + orange
+outcome_curves(
+    [("rl_v10_s1", "v10, graine 1", C[0]), ("rl_v10_s2", "v10, graine 2", C[1]),
+     ("rl_v10_s3", "v10, graine 3", C[2]), ("rl_v8_s1", "v8, graine 1 (orange permissif)", "#9c9c9c")],
+    "rl_v8_s1",
+    [(["r_goal"], "Arrivées à destination (%)", (0, 103)),
+     (["r_red_light", "r_yellow_light"], "Feux grillés : rouge + orange (%)", (0, 50)),
+     (["r_ped_yield"], "Refus de priorité à un piéton (%)", (0, 40)),
+     (["r_car_hit"], "Accrochages (%)", (0, 40))],
+    "Version définitive v10 : issues des épisodes pendant l'entraînement (moyenne glissante sur 10 itérations)",
+    "fig_v10_courbes.png", note_x=6.0)
 
 print("\n".join(made))
