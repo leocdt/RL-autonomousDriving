@@ -725,3 +725,23 @@ séparé (`scenario « piétons »`, 256 environnements pendant 1 200 décisions
 graine 9), pas de l'évaluation à 500 épisodes (qui en compte 16, soit 3,2 %). Dans l'évaluation par
 type de carte, un orange franchi apparaît sur 300 épisodes urbains pour les graines 1 et 3 : « plus
 aucune infraction aux feux » vaut pour le scénario « feux et stops » (0 %), pas strictement partout.
+
+## v10 en fin d'entraînement (40 M de décisions, budget fixé au lancement)
+`scripts/final_eval.py` sur `final_40M.pt` (dernier checkpoint de chaque run, sans sélection) :
+| Scénario | v10 graine 1 | v10 graine 2 | v10 graine 3 |
+|---|---|---|---|
+| Feux et stops | 100 % | 100 % | 100 % |
+| Piétons | 99,8 % | **100 %** | 99,8 % |
+| **Tout** | **98,6 %** (2,6 infr./100 km) | **98,6 %** (2,6) | **98,4 %** (3,0) |
+| Tout, entraînement | 99,0 % | 99,0 % | 98,0 % |
+| Ville / campagne | 98,3 / 99,7 % | 99,0 / 99,3 % | 98,0 / 100 % |
+| Arrêt au rouge (médiane, 10-90 %) | 2,6 m (2,2-3,2) | 3,3 m (2,6-4,4) | 2,3 m (1,9-3,1) |
+**Sur trois graines : tout 98,5 % ± 0,1** (contre 97,7 % ± 1,0 à 24 M). L'entraînement plus long a
+surtout supprimé la variance entre graines. Échecs restants : refus de priorité aux piétons
+(1,4-1,6 % dans « tout »). C'est le **modèle final** : dernier checkpoint d'un budget fixé à
+l'avance, donc sans biais de sélection.
+
+### v11 : révision des situations rares (en cours)
+Au dernier palier, 15 % des épisodes démarrent devant un événement (60 % devant un passage piéton
+occupé, sinon devant une ligne d'arrêt), pour limiter l'oubli des situations rares
+(`--final-rehearsal 0.15`). 3 graines, même budget (40 M).

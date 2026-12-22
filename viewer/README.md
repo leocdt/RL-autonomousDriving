@@ -72,6 +72,10 @@ Sans `--episode`, le visualiseur ouvre `viewer/data/episode.json`.
 | `--time=12.5` | instant de départ (en s) ; la lecture est alors en pause |
 | `--screenshot=img.png` | enregistre une image à l'instant `--time` puis quitte (avec `--cam`, `--size`…) |
 | `--size=1600x900` | taille de la fenêtre |
+| `--quit-at-end`, `--start=12`, `--end=60` | vidéo : démarrer à un instant, quitter à la fin (ou à `--end`) |
+
+Vidéo de démonstration (Movie Maker de Godot, fichier AVI MJPEG lisible par VLC) :
+`tools/godot --path viewer --write-movie docs/videos/demo.avi --fixed-fps 30 -- --episode=$PWD/viewer/data/rl_demo_city.json --quit-at-end --size=1280x720`
 | `--hud=0`, `--minimap=0` | masquer l'interface ou la mini-carte |
 | `--loop=1` / `--loop=0` | rejouer l'épisode en boucle, 3 s après la fin (activé par défaut en stationnement) |
 | `--quality=low` | GPU modeste : ombres sur 2 cascades sans pénombre, sans SSAO ni MSAA (FXAA) |

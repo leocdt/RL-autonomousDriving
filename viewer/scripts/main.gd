@@ -33,6 +33,11 @@ const KIND_FR := {"bataille": "en bataille", "epi": "en épi", "creneau": "en cr
 const LIGHT_FR := ["vert", "orange", "rouge"]
 const LIGHT_COL := [Color(0.2, 0.95, 0.4), Color(1.0, 0.7, 0.1), Color(1.0, 0.2, 0.15)]
 
+var quit_at_end := false
+var start_time := 0.0
+var end_time := -1.0
+var start_applied := false
+var quit_wait := 0.0
 var data: Dictionary
 var frames: Array
 var scene := "drive"
@@ -112,6 +117,12 @@ func _ready() -> void:
 			bench = float(arg.substr(8))
 		elif arg.begins_with("--speed="):
 			speed = float(arg.substr(8))
+		elif arg == "--quit-at-end":
+			quit_at_end = true
+		elif arg.begins_with("--start="):
+			start_time = float(arg.substr(8))
+		elif arg.begins_with("--end="):
+			end_time = float(arg.substr(6))
 		elif arg.begins_with("--hud="):
 			show_hud = arg.substr(6) != "0"
 		elif arg.begins_with("--size="):
@@ -447,6 +458,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if frames.is_empty():
 		return
+	if start_time > 0.0 and not start_applied:
+		t = start_time                           # vidéo : démarrer à un instant donné
+		start_applied = true
+	if quit_at_end and (t >= (frames.size() - 1) * dt or (end_time > 0.0 and t >= end_time)):
+		quit_wait += delta                       # vidéo : quitter 1,5 s après la fin
+		if quit_wait > 1.5:
+			get_tree().quit()
 	if playing:
 		t += delta * speed
 		if t >= (frames.size() - 1) * dt:

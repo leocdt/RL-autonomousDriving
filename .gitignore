@@ -11,3 +11,4 @@ tools/
 # supports du cours (pas du code du projet)
 docs/*.pdf
 docs/IA_RL_slides
+docs/videos/

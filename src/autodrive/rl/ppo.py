@@ -148,6 +148,8 @@ class PPOConfig:
     curriculum: bool = False            # paliers : routes vides -> feux/stops -> piétons -> trafic
     curriculum_events: bool = True      # paliers avec départs devant les lignes d'arrêt (curriculum inversé)
     curriculum_start: int = 0           # palier de départ (1 = feux dès le début, sans routes vides)
+    final_rehearsal: float = 0.0        # au dernier palier : part des épisodes qui démarrent devant un événement
+                                        # (révision des situations rares : passages occupés, feux)
     init_from: str = ""                 # initialiser la politique (ex. clonage de l'expert, rl/bc.py)
     critic_warmup: int = 0              # itérations où seul le critique apprend (acteur gelé)
     env: dict = field(default_factory=dict)   # surcharges de DriveConfig
@@ -185,11 +187,14 @@ CURRICULUM = [
 ]
 
 
-def apply_stage(env: DriveEnv, stage: int, events: bool = True):
+def apply_stage(env: DriveEnv, stage: int, events: bool = True, rehearsal: float = 0.0):
     for k, v in CURRICULUM[stage][0].items():
         if not events and (k.startswith("event_") or k == "end_after_event"):
             v = {"event_start": 0.0, "end_after_event": False}.get(k, v)
         setattr(env.cfg, k, v)
+    if rehearsal > 0 and stage == len(CURRICULUM) - 1:
+        env.cfg.event_start, env.cfg.event_cw = rehearsal, 0.6
+        env.cfg.event_dist, env.cfg.event_speed = (2.0, 80.0), 1.0
 
 
 class Agent:
@@ -308,7 +313,7 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
     if cfg.curriculum and cfg.env_name == "parking":
         env.cfg.difficulty = min(1.0, 0.1 * stage)
     elif cfg.curriculum:
-        apply_stage(env, stage, cfg.curriculum_events)
+        apply_stage(env, stage, cfg.curriculum_events, cfg.final_rehearsal)
         print(f"[PPO] curriculum : palier {stage} {CURRICULUM[stage][0]}")
     raw_obs = env.reset()
     if obs_rms is not None:
@@ -453,7 +458,7 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
             elif cfg.curriculum and stage < len(CURRICULUM) - 1:
                 if score >= CURRICULUM[stage][1]:
                     stage += 1
-                    apply_stage(env, stage, cfg.curriculum_events)
+                    apply_stage(env, stage, cfg.curriculum_events, cfg.final_rehearsal)
                     success_hist.clear()
                     print(f"[PPO] curriculum : palier {stage} {CURRICULUM[stage][0]}", flush=True)
                 score = -np.inf          # le « meilleur » modèle n'a de sens qu'au dernier palier
