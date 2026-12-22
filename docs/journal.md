@@ -779,3 +779,29 @@ la différence n'est pas significative. **v10 reste la référence**, plus simpl
 | Bruit ×4 | 71,0 % | **83,3 %** |
 → **+12 points sous bruit fort, sans coût en conditions nominales.** La randomisation de domaine est
 la bonne réponse à la fragilité constatée. Une seule graine : à confirmer.
+
+### Correction : la variance entre graines sous bruit fort est énorme
+v10 à 24 M sous bruit ×4 (300 épisodes, graine d'évaluation 321) : graine 1 **71,0 %**, graine 2
+**91,0 %**, graine 3 **70,7 %** (moyenne 77,6 %). Le 83,3 % de v12 (une seule graine) est donc dans
+la fourchette de v10. **L'affirmation « +12 points » ne reposait que sur la comparaison avec la
+graine 1 de v10 et n'est pas établie.** Les graines 2 et 3 de v12 (budget 24 M) sont en cours pour
+trancher. Leçon de méthode : ne jamais conclure à partir d'une seule graine quand l'effet mesuré
+n'est pas largement plus grand que la variance entre graines.
+
+## v12, trois graines : conclusion sur la randomisation de domaine
+Bruit ×4 (lidar ±2 m, distances ±4 m, piétons ±2 m), scénario « tout », 300 épisodes, graine
+d'évaluation 321 :
+| | Graine 1 | Graine 2 | Graine 3 | Moyenne ± écart-type |
+|---|---|---|---|---|
+| v10, 24 M | 71,0 % | 91,0 % | 70,7 % | 77,6 % ± 11,6 |
+| v12, 24 M | 83,3 % | 87,3 % | 83,0 % | **84,5 % ± 2,4** |
+| v10, 40 M | 69,0 % | 79,0 % | 72,0 % | 73,3 % ± 5,1 |
+| v12, 40 M | 87,3 % | — | — | — |
+Nominal (même protocole) : v12 97,3 / 96,7 / 97,3 % (moyenne 97,1 %), v10 à 24 M 96,3 / 96,7 / 95,7 %
+(96,2 %). Note : les graines 2 et 3 de v12 ont été entraînées avec un budget de 24 M (taux
+d'apprentissage annulé à 24 M), alors que les autres points à 24 M sont des étapes de runs de 40 M.
+**Conclusion honnête** : la randomisation de domaine améliore en moyenne la robustesse au bruit
+fort (+7 points à 24 M ; la graine 1 de v12 à 40 M dépasse les trois graines de v10 à 40 M) et
+réduit fortement la variance entre graines, sans coût nominal. Mais avec 3 graines et la grande
+variance de v10, l'écart à 24 M **n'est pas statistiquement significatif** (une graine de v10 fait
+91 %). C'est une tendance favorable, à confirmer avec plus de graines.
