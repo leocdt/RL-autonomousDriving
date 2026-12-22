@@ -52,7 +52,8 @@ static func night_factor(hour: float) -> float:
 	return 1.0 - smoothstep(-6.0, 3.0, e)
 
 
-static func setup(parent: Node, hour: float, countryside := false) -> Dictionary:
+## weather : "clear", "rain" ou "fog".
+static func setup(parent: Node, hour: float, countryside := false, weather := "clear") -> Dictionary:
 	var k := _key(hour)
 	var top: Color = k[0]
 	var hor: Color = k[1]
@@ -61,6 +62,14 @@ static func setup(parent: Node, hour: float, countryside := false) -> Dictionary
 	var amb: float = k[4]
 	var expo: float = k[5]
 	var night := night_factor(hour)
+	var grey := 0.0 if weather == "clear" else (0.75 if weather == "rain" else 0.9)
+	if grey > 0.0:                                       # ciel couvert : couleurs éteintes, soleil voilé
+		var lum := (top.get_luminance() + hor.get_luminance()) / 2.0
+		top = top.lerp(Color(lum, lum * 1.02, lum * 1.06) * 0.85, grey)
+		hor = hor.lerp(Color(lum, lum * 1.01, lum * 1.03) * 1.1, grey)
+		sun_col = sun_col.lerp(Color(0.9, 0.94, 1.0), grey)
+		sun_e *= 1.0 - 0.8 * grey
+		amb *= 1.0 + 0.25 * grey * (1.0 - night)
 
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -72,7 +81,7 @@ static func setup(parent: Node, hour: float, countryside := false) -> Dictionary
 	sm.set_shader_parameter("ground_color", hor.darkened(0.55))
 	sm.set_shader_parameter("sun_tint", sun_col)
 	sm.set_shader_parameter("night", night)
-	sm.set_shader_parameter("cloud_cover", 0.42)
+	sm.set_shader_parameter("cloud_cover", 0.42 if weather == "clear" else 1.0)
 	sm.set_shader_parameter("cloud_color", hor.lerp(Color(1, 1, 1), 0.55 * (1.0 - night)).lerp(Color(0.12, 0.13, 0.18), night * 0.8))
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -90,6 +99,18 @@ static func setup(parent: Node, hour: float, countryside := false) -> Dictionary
 	env.fog_density = 0.0011 if countryside else 0.0016
 	env.fog_aerial_perspective = 0.6
 	env.fog_sky_affect = 0.0
+	if weather == "fog":
+		env.fog_density = 0.017
+		env.fog_sky_affect = 1.0
+		env.fog_aerial_perspective = 0.15
+		env.fog_light_color = hor.lerp(Color(0.8, 0.82, 0.85), 0.4 * (1.0 - night))
+	elif weather == "rain":
+		env.fog_density = 0.0055
+		env.fog_sky_affect = 0.35
+		env.ssr_enabled = true                             # reflets des feux et des voitures sur la chaussée mouillée
+		env.ssr_max_steps = 28
+		env.ssr_fade_in = 0.1
+		env.ssr_fade_out = 1.5
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.6
@@ -124,4 +145,5 @@ static func setup(parent: Node, hour: float, countryside := false) -> Dictionary
 	sun.directional_shadow_blend_splits = true
 	parent.add_child(sun)
 	RenderingServer.global_shader_parameter_set("night_factor", night)
+	RenderingServer.global_shader_parameter_set("wetness", 1.0 if weather == "rain" else 0.0)
 	return {"sun": sun, "env": env, "night": night}

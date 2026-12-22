@@ -117,3 +117,58 @@ def test_sites_and_requested_stop(pool, kind):
     assert obs.shape == (1, park.obs_dim) and park.bounds[0, 3] == np.float32(FAR[kind])
     assert not (park.step(np.zeros((1, 2)))[4])                                # départ sans collision
     assert abs(STOP_X[kind]) < STRIP_X and STOP_GAP > 0 and TYPES[kind]
+
+
+@pytest.mark.parametrize("kind", ["city", "countryside"])
+def test_surprises_in_full_traffic(pool, kind):
+    """Imprévus fréquents dans le trafic complet : l'expert s'en sort, les autres voitures ne traversent personne."""
+    cfg = DriveConfig(**CFG, ped_prob=0.0, obs_hazard=True, hazard_prob=1.0, hazard_gap=(40.0, 90.0), hazard_brake=(3.0, 6.0),
+                      hazard_hard=0.0)
+    met = 0
+    for seed in range(3):
+        env = LiveEnv(pool, cfg, seed, _route(pool, kind), traffic=1, crowd=0)
+        obs, driver, tr, hz = env.reset(), RuleBasedDriver(env), env.traffic, env.hazards
+        for _ in range(700):
+            obs, _, _, _, info = env.step(driver(obs))
+            gap, v = env.oncoming_info()
+            assert gap.shape == v.shape == (1,)
+            if env.over:
+                assert env.reasons[info["ep_reason"][0]] != "hazard_hit"
+                break
+        met += int(hz.count[0])
+    assert met >= 3
+
+
+def test_messy_street_parking_is_free_of_collisions(pool):
+    for kind in range(3):
+        for seed in range(20):
+            park = SiteParking(kind, 0.75, seed, messy=1.0, far=9.0)
+            park.begin(STOP_X[kind], 2.25 if kind == CRENEAU else 3.2, 0.0, 0.0)
+            _, _, _, _, info = park.step(np.zeros((1, 2)))
+            assert "ep_reason" not in info and park.bounds[0, 3] == 9.0
+
+
+
+def test_user_can_provoke_events(pool):
+    """Direct : le calcul attend l'affichage, et les événements demandés se produisent."""
+    from autodrive.live.engine import Control
+    cfg = DriveConfig(**CFG, ped_prob=0.0, obs_hazard=True, hazard_prob=1e-9)
+    env = LiveEnv(pool, cfg, 1, _route(pool), traffic=0, crowd=0)
+    obs, driver, did = env.reset(), RuleBasedDriver(env), set()
+    box = [{"cmd": "clock", "t": 5.0, "speed": 1.0}]
+    ctl = Control(lambda: [box.pop()] if box else [])
+    ctl.sync(5.9)                                     # moins d'une seconde d'avance : on continue
+    assert ctl.shown == 5.0
+    for _ in range(1500):
+        for what in ("crossing", "amber", "panic"):
+            if what not in did:
+                ctl.wanted.append(what)
+                before = (int(env.hazards.state[0]), float(env.light_clock[0]))
+                if ctl.trigger(env) is None:
+                    did.add(what)
+                    assert what != "crossing" or env.hazards.state[0] != before[0]
+                    assert what != "amber" or env._stop_info(np.arange(1))[3][0] == 1
+        obs, *_ = env.step(driver(obs))
+        if env.over:
+            break
+    assert {"crossing", "amber"} <= did

@@ -5,6 +5,7 @@ render_mode cull_disabled;
 
 uniform vec3 base_color : source_color = vec3(0.19, 0.19, 0.205);
 uniform float lane_width = 3.5;
+global uniform float wetness;
 varying vec3 wpos;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -34,7 +35,18 @@ void fragment() {
 	// rapiéçages occasionnels
 	float patch = step(0.86, noise(floor(p / 3.0) * 0.7 + 4.0));
 	col = mix(col, col * 0.82, patch * 0.6);
-	ALBEDO = col;
-	ROUGHNESS = 0.88 - 0.1 * n;
-	SPECULAR = 0.35;
+	// pluie : asphalte plus sombre et lisse, flaques avec des ronds de gouttes
+	float puddle = smoothstep(0.52, 0.68, noise(p * 0.22) * 0.7 + noise(p * 0.9) * 0.3) * wetness;
+	ALBEDO = col * (1.0 - 0.42 * wetness - 0.18 * puddle);
+	ROUGHNESS = mix(0.88 - 0.1 * n, mix(0.34, 0.05, puddle), wetness);
+	SPECULAR = mix(0.35, 0.6, wetness);
+	if (puddle > 0.05) {
+		vec2 c = floor(p * 2.2);
+		float t = fract(TIME * 1.4 + hash(c));
+		vec2 q = fract(p * 2.2) - vec2(0.3 + 0.4 * hash(c + 7.0), 0.3 + 0.4 * hash(c + 3.0));
+		float r = length(q);
+		float ring = sin((r - t * 0.45) * 40.0) * smoothstep(0.12, 0.0, abs(r - t * 0.45)) * (1.0 - t) * puddle;
+		vec3 w = normalize(vec3(q.x * ring * 1.6, 1.0, q.y * ring * 1.6));
+		NORMAL = normalize((VIEW_MATRIX * vec4(w, 0.0)).xyz) * (FRONT_FACING ? 1.0 : 1.0);
+	}
 }

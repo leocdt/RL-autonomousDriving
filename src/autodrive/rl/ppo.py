@@ -197,6 +197,23 @@ def apply_stage(env: DriveEnv, stage: int, events: bool = True, rehearsal: float
         env.cfg.event_dist, env.cfg.event_speed = (2.0, 80.0), 1.0
 
 
+def widen_inputs(state: dict, old: dict, new: dict, old_dim: int, new_dim: int) -> dict:
+    """Adapte un réseau à une observation élargie : les entrées connues gardent leurs poids, les nouvelles
+    partent de zéro. Au départ, le réseau agit donc exactement comme avant."""
+    cols_old, cols_new = [], []
+    for name, (a, b) in old.items():
+        c = new[name].start
+        cols_old += range(a, b)
+        cols_new += range(c, c + b - a)
+    out = dict(state)
+    for key in ("actor.0.weight", "critic.0.weight"):
+        w = torch.zeros((state[key].shape[0], new_dim))
+        w[:, cols_new] = state[key][:, cols_old]
+        out[key] = w
+    assert len(cols_old) == old_dim
+    return out
+
+
 class Agent:
     """Politique chargée depuis un checkpoint, pour l'évaluation et l'affichage."""
 
@@ -260,9 +277,16 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
 
     if cfg.init_from and not cfg.resume:
         ck = torch.load(cfg.init_from, map_location="cpu", weights_only=False)
-        model.load_state_dict(ck["model"])
+        weights = ck["model"]
+        if ck["obs_dim"] != D:
+            assert obs_rms is None, "élargir l'observation suppose --no-norm-obs"
+            weights = widen_inputs(weights, ck["obs_slices"], env.obs_slices, ck["obs_dim"], D)
+            print(f"[PPO] observation élargie de {ck['obs_dim']} à {D} valeurs")
+        model.load_state_dict(weights)
         if obs_rms is not None and ck.get("obs_rms") is not None:
             obs_rms.load(ck["obs_rms"])
+        if ret_rms is not None and ck.get("ret_rms") is not None:
+            ret_rms.load(ck["ret_rms"])                  # le critique prédit des retours à cette échelle
         print(f"[PPO] politique initialisée depuis {cfg.init_from}")
 
     if cfg.resume:

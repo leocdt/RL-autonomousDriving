@@ -10,6 +10,7 @@ Le premier scénario tiré est joué tel quel, réussi ou non : aucun tri des é
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import numpy as np
@@ -18,10 +19,14 @@ from ..evaluate import EVAL_OVERRIDES, SCENARIOS
 from ..export3d import R2, export_map
 from ..export_parking3d import _is_car, _layout, _rect_params, export_episode
 from ..sim.drive_env import (CAR_LEN, GOAL, NO_EVENT, REASONS, RUNNING, DriveConfig, DriveEnv)
+from ..sim.hazards import ACTIVE, ANIMAL, ARMED, CHILD, PARKED
+from ..sim.hazards import SEEN_RADIUS as HZ_SEEN
 from ..sim.lidar import lidar_circles, lidar_static
-from ..sim.parking_env import TYPES
+from ..sim.parking_env import CRENEAU, TYPES
 from ..sim.pedestrians import CROSSING, PED_RADIUS
-from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_H, E_S, MapPool
+from ..sim.vehicle import VehicleParams
+from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_H, E_APPR, E_KIND, E_S, MapPool
+from ..world.roadnet import ROAD_HALF_WIDTH
 from ..world.routes import RS, RVADV, RX, RY
 from ..world.rules import LIGHT, STOP_SIGN, light_state
 from .ambient import AmbientTraffic
@@ -29,8 +34,9 @@ from .crowd import CrowdPeds, Strollers
 from .site import DEPTH, EDGE, STOP_X, STRIP_X, Site, SiteParking, clear_decor, find_sites
 
 ROOT = Path(__file__).resolve().parents[3]
-DRIVE_CKPT = "runs/rl_v10_s1/final_40M.pt"
-PARK_CKPT = "runs/park_v2/latest.pt"
+# « new » : entraînés aux imprévus et aux parkings réalistes ; « old » : versions d'avant, pour comparer
+DRIVE_CKPT = {"new": "runs/rl_v14_s1/final_14M.pt", "old": "runs/rl_v10_s1/final_40M.pt"}
+PARK_CKPT = {"new": "runs/park_v5_s2/final_30M.pt", "old": "runs/park_v2/latest.pt"}
 TEST_SEEDS = range(100000, 100024)                 # cartes jamais vues à l'entraînement
 
 MODES = ("route", "parking", "enchaine")
@@ -39,16 +45,25 @@ LEVELS = ("legere", "dense", "tres_dense")
 TRAFFIC = {"city": ((10, 28, 55), 150.0), "countryside": ((5, 13, 26), 330.0)}
 # piétons : proba qu'un passage soit fréquenté, nombre par passage, passants sur les trottoirs
 CROWD = ((0.5, (1, 2), 10), (0.9, (2, 5), 30), (1.0, (5, 9), 60))
+# imprévus (« aucun » = rien au hasard, mais on peut en provoquer) : proba qu'il y en ait, distance entre deux (m), arrêts brusques devant l'agent (par voiture et par s)
+SURPRISES = ((1e-9, (60.0, 250.0), 0.0), (0.8, (180.0, 600.0), 0.004), (1.0, (50.0, 170.0), 0.015))
+PARKED_SHARE = 0.3                                 # part de voitures mal garées parmi les imprévus
+# météo : (adhérence, bruit des capteurs). L'adhérence multiplie le freinage et la tenue de route ; un bruit de 1
+# vaut des erreurs typiques de 0,5 m au lidar et sur les piétons, 1 m sur les distances
+WEATHER = {"clear": (1.0, 0.0), "rain": (0.7, 0.5), "fog": (1.0, 1.5)}
 OCCUPANCY = (0.4, 0.75, 0.95)                      # parking : proba qu'une place voisine soit occupée
+# créneau : voitures devant et derrière la place, devant seulement, derrière seulement (sinon aucune)
+ROW_ENDS = ((0.25, 0.2, 0.2), (0.55, 0.17, 0.16), (0.9, 0.05, 0.05))
 STOP_GAP = 5.9                                     # distance à laquelle l'agent marque l'arrêt avant un stop (mesurée, 4 à 8 m)
-DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "seed": None}
+DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "surprises": 1,
+            "weather": "clear", "model": "new", "seed": None}
 
 
 class LiveEnv(DriveEnv):
     """`DriveEnv` pour une seule voiture, avec trafic complet, foule et itinéraire imposé."""
 
-    def __init__(self, pool, cfg: DriveConfig, seed: int, route: int, traffic: int, crowd: int):
-        super().__init__(pool, cfg, seed)
+    def __init__(self, pool, cfg: DriveConfig, seed: int, route: int, traffic: int, crowd: int, grip: float = 1.0):
+        super().__init__(pool, cfg, seed, VehicleParams(max_brake=7.0 * grip, max_lat_accel=6.0 * grip, max_accel=3.0 * min(1.0, grip + 0.1)))
         self.route_forced = route
         kind = pool.nets[pool.route_map[route]].kind
         counts, radius = TRAFFIC[kind]
@@ -64,6 +79,52 @@ class LiveEnv(DriveEnv):
     def _reset_envs(self, e):
         if not self.over:                          # à la fin de l'épisode, on garde la dernière pose
             super()._reset_envs(e)
+
+    def oncoming_info(self):
+        gap, v = self.traffic.oncoming(self)
+        return np.array([gap]), np.array([v])
+
+    def hazard_end(self, i: int) -> float:             # rien ne surgit pendant l'arrivée devant les places
+        return min(super().hazard_end(i), (self.park_line or 1e9) - 45.0)
+
+    def provoke_crossing(self) -> bool:
+        """Un enfant ou un animal surgit maintenant, à une distance où un bon freinage suffit."""
+        hz, v, rng = self.hazards, float(self.v[0]), self.rng
+        if hz.state[0] == ACTIVE or v < 2.0:
+            return False
+        a = float(rng.uniform(4.0, 7.5))
+        s = float(self.s[0]) + CAR_LEN / 2 + float(hz.trigger_distance(v, a * self.grip_of(0))) + 0.05
+        tr = self.traffic
+        if np.any(tr.active[0] & (tr.s[0] > self.s[0]) & (tr.s[0] < s + 7.0)) or s > self.hazard_end(0):
+            return False
+        hz.place(self, 0, s, a)
+        hz.kind[0] = CHILD if self.pool.nets[self.pool.route_map[self.route_k[0]]].kind == "city" else ANIMAL
+        return True
+
+    def provoke_parked(self) -> bool:
+        """Une voiture mal garée apparaît plus loin sur l'itinéraire, hors carrefour."""
+        hz = self.hazards
+        if hz.state[0] == ACTIVE:
+            return False
+        hz._arm(self, 0, float(self.s[0]) + 62.0)
+        if hz.state[0] != ARMED or hz.s[0] > self.s[0] + 130.0:
+            return False
+        hz.kind[0] = PARKED
+        return True
+
+    def provoke_amber(self) -> bool:
+        """Le prochain feu, s'il est vert, passe à l'orange (l'horloge commune des feux avance d'autant)."""
+        k = int(self.route_k[0])
+        stops = self.pool.stops(k)
+        if self.stop_ptr[0] >= len(stops):
+            return False
+        st = stops[int(self.stop_ptr[0])]
+        d = float(st[E_S]) - float(self.s[0]) - CAR_LEN / 2
+        cyc, off, g0, g1 = (float(self.appr_tbl[int(st[E_APPR]), c]) for c in (A_CYCLE, A_OFFSET, A_G0, A_G1))
+        if int(st[E_KIND]) != LIGHT or not 0 < d < 90 or int(light_state(cyc, off, g0, g1, self.light_clock[0])) != 0:
+            return False
+        self.light_clock[0] += (g1 - (self.light_clock[0] + off) % cyc) % cyc + 1e-3
+        return True
 
     def _step_once(self, action):
         reward, reason = super()._step_once(action)
@@ -96,6 +157,53 @@ class LiveEnv(DriveEnv):
         self.traffic.maybe_respawn(self, self.rng, dt)
 
 
+class Control:
+    """Pilotage d'une course en direct : allure du calcul et événements provoqués par l'utilisateur.
+
+    `poll()` renvoie les commandes reçues depuis le dernier appel. Le calcul garde peu d'avance sur
+    l'affichage (`lead` secondes), pour qu'un événement demandé arrive presque aussitôt.
+    """
+
+    def __init__(self, poll=None):
+        self.poll = poll or (lambda: [])
+        self.shown = 0.0 if poll else float("inf")      # instant affiché (s) ; infini : pas d'attente
+        self.lead = 1.0
+        self.batch = 2 if poll else 10                  # images par message
+        self.wanted: list[str] = []
+
+    def sync(self, t: float):
+        while True:
+            for msg in self.poll():
+                if msg.get("cmd") == "clock":
+                    self.shown = float(msg["t"])
+                    self.lead = max(1.0, 0.6 * float(msg.get("speed", 1.0)))
+                elif msg.get("cmd") == "event":
+                    self.wanted.append(str(msg.get("what")))
+            if t <= self.shown + self.lead:
+                return
+            time.sleep(0.004)
+
+    def trigger(self, env: LiveEnv) -> str | None:
+        """Exécute la prochaine demande ; renvoie un message si elle est impossible ici."""
+        if not self.wanted:
+            return None
+        what, tr = self.wanted.pop(0), env.traffic
+        if what == "crossing":
+            return None if env.provoke_crossing() else "Impossible ici : une voiture ou un arrêt gêne"
+        if what == "panic":
+            ahead = np.where(tr.active[0] & tr.on_path & (tr.s[0] > env.s[0]), tr.s[0], np.inf)
+            j = int(ahead.argmin())
+            if ahead[j] - env.s[0] > 70.0 or tr.speed(j) < 2.0:
+                return "Aucune voiture qui roule juste devant"
+            tr.cars[j].panic = 4.0
+            return None
+        if what == "parked":
+            return None if env.provoke_parked() else "Impossible ici : pas de place un peu plus loin"
+        if what == "amber":
+            return None if env.provoke_amber() else "Aucun feu vert à moins de 90 m"
+        return None
+
+
 class Explainer:
     """Pourquoi l'agent ralentit : on lui repose la question sans le feu, sans les piétons, sans les voitures.
 
@@ -113,7 +221,7 @@ class Explainer:
 
     def __call__(self, obs: np.ndarray):
         env, sl = self.env, self.sl
-        o = np.repeat(obs, 4, 0)
+        o = np.repeat(obs, 5, 0)
         near = sl["near"].start if "near" in sl else None
         o[1, sl["stop"]] = [1, 0, 0, 0, 0, 0, 0]                          # sans feu ni stop
         o[2, sl["cw"].start + 1:sl["cw"].stop] = 0                        # sans piétons (le passage reste)
@@ -123,9 +231,21 @@ class Explainer:
         o[3, sl["lidar"]] = self._lidar(cars=False, peds=True)
         if near is not None:
             o[1, near], o[3, near + 2] = 0, 0
+        if env.hazards.state[0] == ACTIVE:                                # sans l'enfant ou l'animal qui surgit
+            o[4] = self._without_hazard(o[0])
         a = self.agent(o)
         v = self.target_kmh(a[:, 1])
         return a[:1], float(v[0]), [round(float(x - v[0]), 1) for x in v[1:]]
+
+    def _without_hazard(self, o: np.ndarray) -> np.ndarray:
+        env, hz = self.env, self.env.hazards
+        state, x, y = hz.state.copy(), hz.x.copy(), hz.y.copy()
+        hz.state[:], hz.x[:], hz.y[:] = 0, 1e6, 1e6
+        lidar = env.lidar.copy()
+        env.lidar = env._lidar(np.arange(1))
+        out = env._observe(np.arange(1))[0]
+        hz.state[:], hz.x[:], hz.y[:], env.lidar = state, x, y, lidar
+        return out
 
     def _lidar(self, cars: bool, peds: bool) -> np.ndarray:
         env, rng = self.env, self.env.cfg.ray_range
@@ -139,32 +259,39 @@ class Explainer:
                 cx.append(tr.x + q * np.cos(tr.h))
                 cy.append(tr.y + q * np.sin(tr.h))
                 rad.append(np.full(tr.k, env.veh.body_radius))
+        if env.hazards.state[0] == ACTIVE:
+            cx.append(env.hazards.x), cy.append(env.hazards.y), rad.append(np.full(3, HZ_SEEN[env.hazards.kind[0]]))
         c = lidar_circles(env.x, env.y, env.yaw, env.ray_angles, np.concatenate(cx, 1), np.concatenate(cy, 1),
                           np.concatenate(rad), rng)
         return np.minimum(d, c)[0] / rng
 
 
 class Engine:
-    def __init__(self, drive_ckpt: str = DRIVE_CKPT, park_ckpt: str = PARK_CKPT, verbose: bool = False):
-        self.drive_ckpt, self.park_ckpt, self.verbose = drive_ckpt, park_ckpt, verbose
-        self._drive = self._park = self._pool = None
+    def __init__(self, verbose: bool = False):
+        self.verbose = verbose
+        self._drive, self._park, self._pool = {}, {}, None
 
     # ------------------------------------------------------------------------------------------ ressources
-    def drive(self):
-        if self._drive is None:
+    @staticmethod
+    def _path(table: dict, model: str) -> str:
+        """Point de contrôle demandé, ou l'ancien si le nouveau n'est pas sur cette machine."""
+        return table[model] if (ROOT / table[model]).exists() else table["old"]
+
+    def drive(self, model: str = "new"):
+        if model not in self._drive:
             from ..rl.ppo import Agent
-            agent, ck = Agent.load(ROOT / self.drive_ckpt)
+            agent, ck = Agent.load(ROOT / self._path(DRIVE_CKPT, model))
             kw = {k: v for k, v in ck["env_cfg"].items() if k in DriveConfig.__dataclass_fields__ and k != "num_envs"}
             kw.update(preview_dists=tuple(kw["preview_dists"]), **EVAL_OVERRIDES)
             kw.update(SCENARIOS["tout"], num_envs=1, max_episode_s=900.0)   # très dense : beaucoup d'attente aux feux
-            self._drive = agent, kw
-        return self._drive
+            self._drive[model] = agent, kw
+        return self._drive[model]
 
-    def park(self):
-        if self._park is None:
+    def park(self, model: str = "new"):
+        if model not in self._park:
             from ..rl.ppo import Agent
-            self._park = Agent.load(ROOT / self.park_ckpt)[0]
-        return self._park
+            self._park[model] = Agent.load(ROOT / self._path(PARK_CKPT, model))[0]
+        return self._park[model]
 
     def pool(self) -> MapPool:
         if self._pool is None:
@@ -186,36 +313,48 @@ class Engine:
         raise RuntimeError("aucun emplacement de stationnement sur ces cartes")
 
     # ------------------------------------------------------------------------------------------ épisodes
-    def run(self, opts: dict):
+    def run(self, opts: dict, control: Control | None = None):
         o = {**DEFAULTS, **{k: v for k, v in opts.items() if v is not None}}
         if o["mode"] not in MODES or o["kind"] not in TRAFFIC or o["maneuver"] not in TYPES \
-                or o["traffic"] not in (0, 1, 2) or o["crowd"] not in (0, 1, 2):
+                or o["traffic"] not in (0, 1, 2) or o["crowd"] not in (0, 1, 2) or o["surprises"] not in (0, 1, 2) \
+                or o["weather"] not in WEATHER or o["model"] not in DRIVE_CKPT:
             raise ValueError(f"options invalides : {opts}")
         seed = int(o["seed"]) if o["seed"] is not None else int(np.random.default_rng().integers(1, 100_000))
         o["seed"] = seed
         if o["mode"] == "parking":
-            data = export_episode(self.park(), TYPES.index(o["maneuver"]), seed, 1.0, self.park_ckpt,
-                                  occupancy=OCCUPANCY[o["traffic"]])
+            data = export_episode(self.park(o["model"]), TYPES.index(o["maneuver"]), seed, 1.0,
+                                  self._path(PARK_CKPT, o["model"]),
+                                  occupancy=OCCUPANCY[o["traffic"]], messy=1.0, row_ends=ROW_ENDS[o["traffic"]])
             yield {"type": "start", "data": {**data, "options": o}}
             yield {"type": "end", "reason": data["reason"], "return": data["return"]}
             return
-        yield from self._run_road(o)
+        yield from self._run_road(o, control or Control())
 
-    def _run_road(self, o: dict):
+    def _run_road(self, o: dict, ctl: Control):
         rng = np.random.default_rng(o["seed"])
         pool = self.pool()
-        agent, kw = self.drive()
+        agent, kw = self.drive(o["model"])
         k, site = self.pick(o, rng)
         m = int(pool.route_map[k])
         ped_prob, _, n_walk = CROWD[o["crowd"]]
-        env = LiveEnv(pool, DriveConfig(**{**kw, "ped_prob": ped_prob}), int(rng.integers(1 << 31)), k,
-                      o["traffic"], o["crowd"])
+        hz_prob, hz_gap, panic = SURPRISES[o["surprises"]]
+        grip, noise = WEATHER[o["weather"]]                              # imprévus aussi difficiles sur sol mouillé
+        live = dict(ped_prob=ped_prob, hazard_prob=hz_prob, hazard_gap=hz_gap, hazard_brake=(3.0, 8.0),
+                    hazard_hard=0.15, lead_panic=panic, obs_noise=noise,
+                    hazard_parked=PARKED_SHARE)
+        env = LiveEnv(pool, DriveConfig(**{**kw, **live}), int(rng.integers(1 << 31)), k,
+                      o["traffic"], o["crowd"], grip)
         self.env = env                                                     # pour les tests et les mesures
         repeat = int(env.cfg.action_repeat)
         env.cfg.action_repeat = 1                                          # une image par pas physique (0,1 s)
         obs = env.reset()
+        park = None
         if site is not None:
-            env.park_line = site.s + STOP_X[site.kind] + CAR_LEN / 2 + STOP_GAP
+            park = SiteParking(site.kind, OCCUPANCY[o["traffic"]], o["seed"], messy=1.0, row_ends=ROW_ENDS[o["traffic"]],
+                               far=2 * ROAD_HALF_WIDTH + EDGE[site.kind])            # vraie largeur de la rue
+            park.reset()
+            x_min, x_stop = self._stop_range(park, site.kind)
+            env.park_line = site.s + x_stop + CAR_LEN / 2 + STOP_GAP
         walkers = Strollers(pool.nets[m], n_walk, np.random.default_rng(o["seed"] + 1),
                             avoid=(lambda x, y: site.contains(x, y, 0.6)) if site else None)
         explain = Explainer(env, agent)
@@ -226,27 +365,28 @@ class Engine:
         if site is not None:
             world["decor"] = clear_decor(world["decor"], site)
             route = route[route[:, RS] <= env.park_line - STOP_GAP]
-        header = {"version": 2, "dt": env.cfg.dt, "policy": self.drive_ckpt, "scenario": "tout", "options": o,
+        header = {"version": 2, "dt": env.cfg.dt, "policy": self._path(DRIVE_CKPT, o["model"]), "scenario": "tout", "options": o,
                   "map": world, "route": R2(route[::4, [RX, RY]]),
                   "sense": {"angles": R2(env.ray_angles), "range": env.cfg.ray_range,
                             "preview": list(env.cfg.preview_dists)}}
-        park = None
         if site is not None:
-            park = SiteParking(site.kind, OCCUPANCY[o["traffic"]], o["seed"])
-            park.reset()
-            header["park_policy"] = self.park_ckpt
+            header["park_policy"] = self._path(PARK_CKPT, o["model"])
+            self.park_agent = self.park(o["model"])
             header["parking"] = _site_json(park, site)
 
         first, batch, reason, t = True, [], "timeout", 0
-        decision = (np.zeros((1, 2), np.float32), 0.0, [0.0, 0.0, 0.0])
-        handover = False
+        decision = (np.zeros((1, 2), np.float32), 0.0, [0.0] * 4)
+        handover, moved = False, 0.0
         while True:
             if t % repeat == 0:
                 decision = explain(obs)
             batch.append(rec.frame(decision))
-            if len(batch) >= (1 if first else 10):
+            if len(batch) >= (1 if first else ctl.batch):
                 yield {"type": "start", "data": {**header, "frames": batch}} if first else {"type": "frames", "frames": batch}
                 first, batch = False, []
+            ctl.sync(t * env.cfg.dt)
+            if (refused := ctl.trigger(env)):
+                yield {"type": "notice", "text": refused}
             obs, r, _, _, info = env.step(decision[0])
             rec.cum += float(r[0])
             t += 1
@@ -255,16 +395,34 @@ class Engine:
                 batch.append(rec.frame(decision))
                 break
             if site is not None and env.stop_ok[0] and env._stop_info(np.arange(1))[4][0] == env.park_line:
-                handover = True                                            # arrêt marqué devant les places
-                break
+                x = site.to_local(float(env.x[0]), float(env.y[0]), 0.0)[0]
+                if x >= x_min or moved > 12.0:
+                    handover = True                                        # arrêt marqué devant les places
+                    break
+                ahead = x_min + 0.8 - x                                    # arrêté trop court : avancer encore un peu
+                env.park_line += ahead
+                env.stop_ok[0] = False
+                moved += ahead
         if handover:
-            reason = yield from self._park_phase(env, park, site, rec, batch)
+            reason = yield from self._park_phase(env, park, site, rec, batch, ctl, t * env.cfg.dt)
             batch = []
         if batch:
             yield {"type": "frames", "frames": batch}
         yield {"type": "end", "reason": reason, "return": round(rec.cum, 2)}
 
-    def _park_phase(self, env: LiveEnv, park: SiteParking, site: Site, rec: "_Recorder", batch: list):
+    @staticmethod
+    def _stop_range(park: SiteParking, kind: int) -> tuple[float, float]:
+        """(position minimale, position visée) du centre de la voiture au moment du relais, le long de la rue.
+
+        En créneau, il faut être à hauteur de la voiture de devant ou plus loin : d'avant la place, l'agent de
+        stationnement ne sait pas partir (0 % de réussite, voir docs/rapport.md, section 5.8)."""
+        if kind != CRENEAU:
+            return -11.5, STOP_X[kind]
+        front = float(np.ptp(park.spot[0][:, 0])) / 2 + CAR_LEN / 2
+        return front + 0.3, front + 2.2
+
+    def _park_phase(self, env: LiveEnv, park: SiteParking, site: Site, rec: "_Recorder", batch: list,
+                    ctl: Control, now: float):
         """Attend que la voie soit libre, puis laisse l'agent de stationnement faire la manœuvre."""
         tr, g = env.traffic, env.traffic.graph
         own = g.lane_id[(site.road, site.from_node)]
@@ -274,28 +432,32 @@ class Engine:
         span = (g.pieces[opp].length - (mid + 15.0), g.pieces[opp].length - (mid - 17.0))
         x, y, yaw = float(env.x[0]), float(env.y[0]), float(env.yaw[0])
         obs = park.begin(*site.to_local(x, y, yaw), float(env.steer[0]))
-        still = (np.zeros((1, 2), np.float32), 0.0, [0.0, 0.0, 0.0])
+        still = (np.zeros((1, 2), np.float32), 0.0, [0.0] * 4)
         for i in range(250):                                               # au plus 25 s d'attente
+            now += env.cfg.dt
+            ctl.sync(now)
             env.tick_world(x, y, yaw, 0.0)
             batch.append(rec.frame(still, park, site, phase=1))
             if i >= 8 and tr.lane_clear(opp, *span) and tr.lane_clear(own, mid - 4.0, mid + 15.0):
                 break
-            if len(batch) >= 10:
+            if len(batch) >= ctl.batch:
                 yield {"type": "frames", "frames": list(batch)}
                 batch.clear()
         reason = "timeout"
         base = rec.cum
         for _ in range(park.max_steps + 1):
-            a = self.park()(obs)
+            now += env.cfg.dt
+            ctl.sync(now)
+            a = self.park_agent(obs)
             obs, r, _, _, info = park.step(a)
             rec.cum += float(r[0])
             x, y, yaw = site.to_world(float(park.x[0]), float(park.y[0]), float(park.yaw[0]))
             env.tick_world(x, y, yaw, float(park.v[0]))
-            batch.append(rec.frame((a, 0.0, [0.0, 0.0, 0.0]), park, site, phase=2))
+            batch.append(rec.frame((a, 0.0, [0.0] * 4), park, site, phase=2))
             if "done_idx" in info:
                 reason = park.reasons[int(info["ep_reason"][0])]
                 break
-            if len(batch) >= 10:
+            if len(batch) >= ctl.batch:
                 yield {"type": "frames", "frames": list(batch)}
                 batch.clear()
         self.park_return = rec.cum - base
@@ -330,6 +492,14 @@ class _Recorder:
             "l": np.where(self.is_light, st, -1).astype(int).tolist(),
             "r": round(self.cum, 2),
         }
+        hz = env.hazards
+        if hz.state[0] == ACTIVE and hz.x[0, 0] < 1e5:                     # [espèce, x, y, cap, vitesse, n°]
+            hx, hy = float(hz.x[0].mean()), float(hz.y[0].mean())
+            speed = float(np.hypot(hz.vx[0], hz.vy[0]))
+            cap = float(hz.h[0] + np.sign(hz.du[0]) * np.pi / 2)           # np.sign(0) = 0 : garée dans le sens de la route
+            out["hz"] = [int(hz.kind[0]), *R2([hx, hy, (cap + np.pi) % (2 * np.pi) - np.pi, speed]), int(hz.count[0])]
+        if env.cfg.hazard_prob > 0:
+            out["av"] = [int(hz.avoided[0]), int(hz.count[0])]
         if phase == 0:
             vref = float(env._route_at(e, env.ridx, RVADV)[0])
             snap = env.snapshot(0)
@@ -362,6 +532,9 @@ class _Recorder:
         if ahead[j] - env.s[0] - CAR_LEN < NO_EVENT:
             see["lead"] = [j, round(float(ahead[j] - env.s[0] - CAR_LEN), 1)]
         dist = np.where(pd.active[0], np.hypot(pd.x[0] - env.x[0], pd.y[0] - env.y[0]), np.inf)
+        act, hd, _, _, on_path = env.hazards.info(env)
+        if act[0]:
+            see["hz"] = [round(float(hd[0]), 1), int(on_path[0])]
         see["peds"] = [int(i) for i in np.argsort(dist)[:3] if dist[i] < 40.0]
         return see
 

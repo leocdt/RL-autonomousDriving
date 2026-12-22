@@ -6,6 +6,9 @@ extends CanvasLayer
 signal camera_picked(mode: int)
 signal perception_toggled
 signal menu_pressed
+signal sound_toggled
+signal event_pressed(what: String)
+signal seek_requested(time: float)
 
 const DecisionPanel = preload("res://scripts/decision_panel.gd")
 const CAMERAS := ["Poursuite", "Dessus", "Orbite", "Cinéma", "Conducteur"]
@@ -34,6 +37,13 @@ var banner_hint: Label
 var with_toolbar := false                  # course lancée depuis le menu : boutons cliquables
 var cam_buttons: Array = []
 var sight_button: Button
+var sound_button: Button
+var events_bar: VBoxContainer
+var timeline: Control                      # frise cliquable avec repères
+var marks: Array = []                      # [instant, couleur, nom]
+var span := 1.0                            # durée représentée par la frise (s)
+var frac := 0.0
+var mouse_x := -1.0
 var decision: DecisionPanel
 var decision_box: PanelContainer
 
@@ -203,10 +213,43 @@ func _build_toolbar() -> void:
 	sight_button = _tool_button("L  Décisions")
 	sight_button.pressed.connect(func(): perception_toggled.emit())
 	bar.add_child(sight_button)
+	sound_button = _tool_button("S  Son")
+	sound_button.pressed.connect(func(): sound_toggled.emit())
+	bar.add_child(sound_button)
 	var m := _tool_button("Menu")
 	m.toggle_mode = false
 	m.pressed.connect(func(): menu_pressed.emit())
 	bar.add_child(m)
+
+
+## Boutons pour provoquer un imprévu pendant la course (colonne à gauche, sous le panneau de décision).
+func set_events(on: bool, who: String) -> void:
+	if events_bar:
+		events_bar.queue_free()
+		events_bar = null
+	if not on:
+		return
+	events_bar = VBoxContainer.new()
+	events_bar.add_theme_constant_override("separation", 4)
+	events_bar.offset_left = 14
+	events_bar.offset_top = 346
+	add_child(events_bar)
+	var l := _label(14, Color(0.9, 0.92, 0.95))
+	l.text = "Provoquer"
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("outline_size", 5)
+	events_bar.add_child(l)
+	for e in [["E   Un %s surgit" % who, "crossing"], ["F   La voiture devant pile", "panic"], ["V   Voiture mal garée", "parked"], ["O   Feu orange", "amber"]]:
+		var b := _tool_button(e[0])
+		b.toggle_mode = false
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func(): event_pressed.emit(e[1]))
+		events_bar.add_child(b)
+
+
+func show_events(on: bool) -> void:
+	if events_bar:
+		events_bar.visible = on
 
 
 func _tool_button(txt: String) -> Button:
@@ -228,6 +271,11 @@ func _tool_button(txt: String) -> Button:
 	for c in ["font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, Color(0.03, 0.06, 0.1))
 	return b
+
+
+func mark_sound(on: bool) -> void:
+	if sound_button:
+		sound_button.set_pressed_no_signal(on)
 
 
 func mark_camera(mode: int) -> void:
@@ -337,7 +385,66 @@ func set_banner(text: String, good: bool) -> void:
 	banner_panel.reset_size()
 
 
+func add_mark(time: float, col: Color, label: String) -> void:
+	marks.append([time, col, label])
+
+
+## Frise cliquable : un repère par événement ; survoler pour lire, cliquer pour y aller.
+func set_timeline(on: bool) -> void:
+	if not on:
+		return
+	progress.visible = false
+	progress_bg.visible = false
+	timeline = Control.new()
+	timeline.anchor_right = 1
+	timeline.anchor_top = 1
+	timeline.anchor_bottom = 1
+	timeline.offset_top = -16
+	timeline.draw.connect(_draw_timeline)
+	timeline.gui_input.connect(_timeline_input)
+	timeline.mouse_exited.connect(func(): mouse_x = -1.0)
+	add_child(timeline)
+
+
+func _timeline_input(e: InputEvent) -> void:
+	if e is InputEventMouse:
+		mouse_x = e.position.x
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		var time: float = mouse_x / timeline.size.x * span
+		for m in marks:                                      # près d'un repère : une seconde avant l'événement
+			if absf(float(m[0]) / span * timeline.size.x - mouse_x) < 9.0:
+				time = float(m[0]) - 1.0
+		seek_requested.emit(time)
+		timeline.accept_event()
+
+
+func _draw_timeline() -> void:
+	var w := timeline.size.x
+	var h := timeline.size.y
+	timeline.draw_rect(Rect2(0, h - 5, w, 5), Color(0, 0, 0, 0.45))
+	timeline.draw_rect(Rect2(0, h - 5, w * frac, 5), Color(0.35, 0.7, 1.0, 0.95))
+	for m in marks:
+		var x: float = float(m[0]) / span * w
+		if x <= w + 1.0:
+			timeline.draw_circle(Vector2(x, h - 6), 5.0, Color(0, 0, 0, 0.7))
+			timeline.draw_circle(Vector2(x, h - 6), 3.8, m[1])
+			if mouse_x >= 0.0 and absf(x - mouse_x) < 9.0:
+				var f := ThemeDB.fallback_font
+				var tw := f.get_string_size(m[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+				var px := clampf(x - tw / 2.0, 6.0, w - tw - 6.0)
+				timeline.draw_rect(Rect2(px - 6, -18, tw + 12, 22), Color(0.04, 0.05, 0.07, 0.9))
+				timeline.draw_string(f, Vector2(px, -2), m[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+
+
+func set_span(seconds: float) -> void:
+	span = maxf(seconds, 0.1)
+
+
 func set_progress(f: float) -> void:
+	if timeline:
+		frac = clampf(f, 0.0, 1.0)
+		timeline.queue_redraw()
+		return
 	var w := get_viewport().get_visible_rect().size.x
 	progress.size = Vector2(w * clampf(f, 0.0, 1.0), 4)
 	progress.position = Vector2(0, get_viewport().get_visible_rect().size.y - 4)

@@ -65,28 +65,45 @@ puis `--init-from runs/bc/bc.pt`.
 ```
 ![Menu du launcher](docs/images/launcher_menu.png)
 
-On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule,
-la manœuvre, le moment de la journée et l'affichage des décisions. Le scénario est calculé par le modèle au
-moment du lancement, sur une carte de test ; il est joué tel quel, réussi ou non. Pendant la course :
-`1` à `5` caméras, `L` perception et décisions, `N` nouvelle course, `Échap` menu.
+On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule, les
+imprévus, la manœuvre, le moment, la météo, le modèle (nouveau ou d'avant le réentraînement) et l'affichage des
+décisions. Le modèle conduit **en direct**, sur une carte de test ; la course est montrée telle quelle, réussie ou
+non. « Démonstration » enchaîne des scénarios variés tout seul.
 
-- **Deux réseaux distincts.** La conduite (`rl_v10_s1/final_40M.pt`) et le stationnement (`park_v2`) sont
-  entraînés séparément. « Conduire, puis se garer » les enchaîne : le premier reçoit l'arrêt devant les places
+| Pendant la course | |
+|---|---|
+| `E` `F` `V` `O` | **provoquer** : un enfant ou un animal surgit, la voiture de devant pile, une voiture mal garée, feu orange |
+| `1` à `5` | caméras (5 : dans l'habitacle) |
+| `L` `S` `G` | décisions du modèle, son, ralenti automatique sur les imprévus |
+| `P` | garder la course pour la revoir depuis le menu |
+| `N` `R` `Échap` | nouvelle course, revoir, menu |
+
+- **Imprévus** (`sim/hazards.py`) : un enfant (ville) ou un animal (campagne) surgit au dernier moment, sans rien
+  qui l'annonce ; la voiture de devant pile ; une voiture mal garée déborde sur la voie. Les modèles ont été
+  réentraînés pour y réagir.
+- **Parkings réalistes** (`messy`) : voisins décalés ou de travers, places serrées, voiture devant, derrière, les deux
+  ou aucune, largeur de rue variable.
+- **Météo** : sous la pluie, 30 % d'adhérence en moins et capteurs brouillés ; dans le brouillard, capteurs imprécis.
+- **Deux réseaux distincts.** La conduite et le stationnement sont entraînés séparément. « Conduire, puis se garer » les enchaîne : le premier reçoit l'arrêt devant les places
   comme un stop, puis un superviseur scripté passe la main au second.
 - **Trafic complet et foule** (`src/autodrive/live/`) : voitures en face et aux carrefours, piétons nombreux.
-  L'agent n'a jamais vu cela à l'entraînement ; aux carrefours, les autres voitures lui laissent la priorité
+  À l'entraînement, l'agent n'a vu que des voitures devant lui et en face ; aux carrefours, les autres voitures lui laissent la priorité
   quand son feu n'est pas rouge.
 - **Décisions affichées** : rayons du lidar, éléments perçus, vitesse visée, volant, et l'effet réel de chaque
   cause (on redemande sa décision au réseau sans le feu, sans les piétons ou sans les voitures).
 
 ![Décisions du modèle en circulation très dense](docs/images/launcher_decisions.png)
 
-![Vue conducteur, dans l'habitacle](docs/images/launcher_conducteur.png)
+![Un chevreuil traverse : la voiture s'est arrêtée à temps](docs/images/launcher_animal.png)
+
+![Un enfant surgit sous la pluie](docs/images/launcher_pluie_enfant.png)
 
 ```bash
-./lancer.sh --lancer=enchaine,city,1,1,creneau,12                       # course directe, scénario n° 12
+./lancer.sh --lancer=enchaine,city,1,1,creneau,12,2 --weather=rain      # course directe, scénario n° 12
+.venv/bin/python scripts/hazard_eval.py runs/rl_v14_s1/final_14M.pt     # réaction aux imprévus
+.venv/bin/python scripts/parking_realism_eval.py runs/park_v5_s2/final_30M.pt
 .venv/bin/python scripts/eval_live.py route --traffic 2 --crowd 2       # taux de réussite de ces scénarios
-tools/godot --path viewer res://tests/launcher_test.tscn                # test de bout en bout du launcher
+tools/godot --disable-vsync --path viewer res://tests/launcher_test.tscn                # test de bout en bout du launcher
 ```
 
 ## Visualiseur 3D : rejouer un épisode enregistré
@@ -123,6 +140,7 @@ Touches : `Espace` pause, `←` `→` ±5 s, `+` `−` vitesse, `1` poursuite, `
 | `world/rules.py` | Feux (phases, orange, rouge intégral), stops, passages piétons |
 | `world/decor.py` | Décor procédural (immeubles, arbres, lampadaires), purement visuel |
 | `sim/pedestrians.py` | Piétons scriptés (attente, intention, traversée), règle d'équité des 3 s |
+| `sim/hazards.py` | Imprévus : enfant ou animal qui surgit, voiture mal garée (règles d'équité) |
 | `sim/traffic.py` | Trafic IDM qui respecte feux, stops et piétons |
 | `sim/parking_env.py` | Stationnement bataille, épi, créneau (géométrie exacte, marche arrière) |
 | `rl/bc.py` | Clonage comportemental de l'expert (expérience de comparaison, hors RL pur) |
@@ -156,4 +174,5 @@ dans `docs/rapport.md`, la recherche bibliographique dans `docs/recherche_rl.md`
 - [x] **Phase 2** : feux, stops, passages piétons et piétons, trafic IDM, expert à règles
 - [x] **Phase 3** : règles apprises en RL pur : 98,5 % ± 0,1 dans le scénario complet (3 graines), 100 % aux feux et stops
 - [x] **Phase 4** : visualiseur 3D (Godot 4, tout généré par code)
+- [x] **Phase 6** : launcher en direct, imprévus (98,7 % évités quand un freinage suffit), parkings réalistes, météo
 - [x] **Phase 5 (bonus)** : stationnement bataille 90 %, épi 99,7 %, créneau 93 % (PPO + curriculum inversé)

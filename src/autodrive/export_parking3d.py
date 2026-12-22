@@ -47,12 +47,14 @@ def _is_car(p: list[float]) -> bool:
     return abs(p[3] - CAR_L) < 0.3 and abs(p[4] - CAR_W) < 0.3
 
 
-def _layout(kind: int, spot: np.ndarray, goal) -> tuple[list, list, list]:
-    """Marquage au sol, places dessinées et emplacements de décor, d'après la géométrie de ParkingEnv."""
+def _layout(kind: int, spot: np.ndarray, goal, aisle: float | None = 7.0) -> tuple[list, list, list]:
+    """Marquage au sol, places dessinées et emplacements de décor, d'après la géométrie de ParkingEnv.
+
+    aisle : largeur de l'allée en bataille, ou None s'il n'y a pas de rangée en face."""
     lines, spots, slots = [], [], []         # slots : (cx, cy, cap, rang |k|) pour les voitures de décor
     if kind == BATAILLE:
         W, D = 2.6, 5.0
-        for y0, y1 in ((-D, 0.0), (7.0, 7.0 + D)):
+        for y0, y1 in ((-D, 0.0),) + (((aisle, aisle + D),) if aisle else ()):
             for j in range(-7, 8):
                 x = (j - 0.5) * W
                 lines.append([x, y0, x, y1])
@@ -90,7 +92,7 @@ def _layout(kind: int, spot: np.ndarray, goal) -> tuple[list, list, list]:
             lines.append([x, 3.0, min(x + 3.0, 24.0), 3.0])
             x += 8.0
         spots.append(spot.tolist())
-        x_out = gap / 2 + CAR_L * 2 + 1.0                             # au-delà des voitures simulées
+        x_out = gap / 2 + CAR_L * 2 + 1.9                             # au-delà des voitures simulées
         for side in (-1, 1):
             x = x_out + 1.2 + CAR_L / 2
             while x + CAR_L / 2 < 24.5:
@@ -99,7 +101,7 @@ def _layout(kind: int, spot: np.ndarray, goal) -> tuple[list, list, list]:
     return lines, spots, slots
 
 
-def _deco_cars(slots, traj: np.ndarray, rng, fill: float = 0.8) -> list:
+def _deco_cars(slots, traj: np.ndarray, rng, fill: float = 0.8, mess: float = 1.0) -> list:
     """Voitures garées de décor hors de la zone simulée, seulement là où la trajectoire ne passe jamais."""
     out = []
     ego = _box_corners(traj[:, 0], traj[:, 1], traj[:, 2], CAR_L + 1.0, CAR_W + 1.0) if len(traj) else None
@@ -114,7 +116,8 @@ def _deco_cars(slots, traj: np.ndarray, rng, fill: float = 0.8) -> list:
                     (ego[..., 1].max(1) > lo[1]) & (ego[..., 1].min(1) < hi[1]))
             if near.any():
                 continue
-        out.append(R2([cx + rng.normal(0, 0.06), cy + rng.normal(0, 0.06), hh + rng.normal(0, 0.02), CAR_L, CAR_W]))
+        out.append(R2([cx + rng.normal(0, 0.06 * mess), cy + rng.normal(0, 0.06 * mess), hh + rng.normal(0, 0.02 * mess),
+                       CAR_L, CAR_W]))
     return out
 
 
@@ -142,15 +145,19 @@ def record(env: ParkingEnv, policy, max_steps: int = 800) -> dict:
     return {"snap0": snap0, "frames": frames, "reason": reason, "return": round(cum, 2)}
 
 
-def export_episode(policy, kind: int, seed: int, difficulty: float, name: str, occupancy: float = 0.75) -> dict:
+def export_episode(policy, kind: int, seed: int, difficulty: float, name: str, occupancy: float = 0.75,
+                   messy: float = 0.0, row_ends=ParkingConfig.row_ends) -> dict:
     env = ParkingEnv(ParkingConfig(num_envs=1, difficulty=difficulty, near_start=0.0, types=(kind,),
-                                   occupancy=occupancy), seed=seed)
+                                   occupancy=occupancy, messy=messy, row_ends=row_ends,
+                                   from_behind=0.0), seed=seed)      # arrivée normale : à hauteur de la voiture de devant
     ep = record(env, policy)
     s0 = ep.pop("snap0")
     obstacles = [_rect_params(c) for c in s0["obstacles"]]
     cars = [R2(p) for p in obstacles if _is_car(p)]
     walls = [R2(p) for p in obstacles if not _is_car(p)]
-    lines, spots, slots = _layout(kind, s0["spot"], s0["goal"])
+    row = any(c[1] > 5.0 for c in cars)                       # bataille : une rangée de voitures en face ?
+    aisle = (float(env.bounds[0, 3]) - 6.0 if row else None) if messy else 7.0
+    lines, spots, slots = _layout(kind, s0["spot"], s0["goal"], aisle)
     traj = np.array([f["e"][:3] for f in ep["frames"]], float)
     rng = np.random.default_rng(seed + 101)
     return {
@@ -160,7 +167,7 @@ def export_episode(policy, kind: int, seed: int, difficulty: float, name: str, o
         "parking": {
             "kind": kind, "kind_name": TYPES[kind], "bounds": R2(env.bounds[0]),
             "goal": R2(s0["goal"]), "spot": R2(s0["spot"]),
-            "cars": cars, "walls": walls, "deco_cars": _deco_cars(slots, traj, rng, min(occupancy + 0.05, 1.0)),
+            "cars": cars, "walls": walls, "deco_cars": _deco_cars(slots, traj, rng, min(occupancy + 0.05, 1.0), 3.0 if messy else 1.0),
             "lines": R2(lines), "spots": R2(spots),
             "tol": {"long": env.cfg.tol_long, "lat": env.cfg.tol_lat, "yaw": env.cfg.tol_yaw},
             # lidar de l'agent : rayons depuis le centre de la voiture, angles relatifs au cap

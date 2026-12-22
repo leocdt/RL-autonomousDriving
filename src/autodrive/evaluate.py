@@ -22,13 +22,22 @@ TEST_SEEDS = "100000:100024"
 
 # Conditions normales d'évaluation : on neutralise les réglages propres au curriculum, que le checkpoint
 # enregistre dans l'état du palier en cours (départs devant les feux, épisodes courts, rouges raccourcis).
-EVAL_OVERRIDES = dict(event_start=0.0, event_cw=0.0, end_after_event=False, red_scale=1.0, obs_noise=0.0)
+EVAL_OVERRIDES = dict(event_start=0.0, event_cw=0.0, end_after_event=False, red_scale=1.0, obs_noise=0.0,
+                      hazard_prob=0.0, hazard_start=0.0, hazard_parked=0.0, wet_prob=0.0, lead_panic=0.0, oncoming=0.0, traffic_max=3)
 SCENARIOS = {
     "routes_vides": dict(lights=False, stop_signs=False, ped_prob=0.0, traffic_prob=0.0),
     "feux_stops": dict(lights=True, stop_signs=True, ped_prob=0.0, traffic_prob=0.0),
     "pietons": dict(lights=False, stop_signs=False, ped_prob=1.0, traffic_prob=0.0),
     "trafic": dict(lights=False, stop_signs=False, ped_prob=0.0, traffic_prob=1.0),
     "tout": dict(lights=True, stop_signs=True, ped_prob=1.0, traffic_prob=1.0),
+}
+# imprévus : hors de la suite standard, pour que les anciens résultats restent comparables
+HAZARD_SCENARIOS = {
+    "imprevus": dict(SCENARIOS["tout"], hazard_prob=1.0, hazard_hard=0.0, oncoming=0.7),   # freiner suffit
+    "imprevus_durs": dict(SCENARIOS["tout"], hazard_prob=1.0, hazard_hard=1.0, oncoming=0.7),  # freiner ne suffit pas
+    "mal_garee": dict(SCENARIOS["tout"], hazard_prob=1.0, hazard_parked=1.0, oncoming=0.7),   # il faut se décaler
+    "sol_glissant": dict(SCENARIOS["tout"], hazard_prob=1.0, hazard_hard=0.0, oncoming=0.7, wet_prob=1.0),
+    "devant_pile": dict(SCENARIOS["tout"], lead_panic=0.03, oncoming=0.7),
 }
 
 
@@ -37,7 +46,7 @@ def evaluate(env: DriveEnv, policy) -> dict:
     obs = env.reset()
     n = env.n
     finished = np.zeros(n, bool)
-    rec = {k: np.zeros(n) for k in ("return", "length", "progress", "speed", "stops", "dist")}
+    rec = {k: np.zeros(n) for k in ("return", "length", "progress", "speed", "stops", "dist", "hz", "hz_ok")}
     reason = np.zeros(n, int)
     while not finished.all():
         obs, r, term, trunc, info = env.step(policy(obs))
@@ -50,12 +59,13 @@ def evaluate(env: DriveEnv, policy) -> dict:
                     rec["progress"][i] = info["ep_progress"][j]
                     rec["speed"][i] = info["ep_mean_speed"][j]
                     rec["stops"][i] = info["ep_stops_passed"][j]
+                    rec["hz"][i], rec["hz_ok"][i] = info["ep_hazards"][j], info["ep_hazards_avoided"][j]
                     rec["dist"][i] = info["ep_mean_speed"][j] * info["ep_length"][j] * env.cfg.dt
                     reason[i] = info["ep_reason"][j]
     counts = Counter(REASONS[k] for k in reason)
     km = rec["dist"].sum() / 1000.0
     infractions = sum(counts[k] for k in ("red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit", "offroad",
-                                          "lane_departure", "wrong_way", "yellow_light"))
+                                          "lane_departure", "wrong_way", "yellow_light", "hazard_hit"))
     return {
         "km_driven": float(km),
         "infractions_per_100km": float(100.0 * infractions / max(km, 1e-6)),
@@ -66,6 +76,8 @@ def evaluate(env: DriveEnv, policy) -> dict:
         "mean_return": float(rec["return"].mean()),
         "mean_speed_kmh": float(rec["speed"].mean() * 3.6),
         "stop_lines_per_episode": float(rec["stops"].mean()),
+        "hazards": int(rec["hz"].sum()),
+        "hazards_avoided": float(rec["hz_ok"].sum() / max(rec["hz"].sum() - counts["timeout"], 1)),
     }
 
 

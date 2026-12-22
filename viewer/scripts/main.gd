@@ -20,11 +20,18 @@ const PedFactory = preload("res://scripts/ped_factory.gd")
 const SkyRig = preload("res://scripts/sky_rig.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Minimap = preload("res://scripts/minimap.gd")
+const AnimalFactory = preload("res://scripts/animal_factory.gd")
+const Rain = preload("res://scripts/rain.gd")
+const Report = preload("res://scripts/report.gd")
+const CarAudio = preload("res://scripts/car_audio.gd")
+
+static var sound_on := false             # gardé d'une course à l'autre (touche S)
 const Perception = preload("res://scripts/perception.gd")
 const Cockpit = preload("res://scripts/cockpit.gd")
 
 signal menu_requested                    # Échap, quand la course vient du launcher
 signal again_requested                   # N : nouvelle course avec les mêmes réglages
+signal event_requested(what: String)     # E, F, O : provoquer un imprévu dans la course en direct
 
 const CAR_COLORS := [Color(0.15, 0.32, 0.7), Color(0.92, 0.92, 0.9), Color(0.1, 0.1, 0.11), Color(0.55, 0.57, 0.6),
 		Color(0.2, 0.42, 0.3), Color(0.85, 0.55, 0.12), Color(0.45, 0.12, 0.14), Color(0.75, 0.76, 0.78),
@@ -34,7 +41,7 @@ const REASONS_FR := {"goal": "Arrivée à destination", "offroad": "Sortie de ro
 		"lane_departure": "Voie d'en face", "wrong_way": "Contresens", "stuck": "Bloqué",
 		"timeout": "Temps écoulé", "red_light": "Feu rouge grillé", "stop_sign": "Stop non marqué",
 		"ped_yield": "Refus de priorité à un piéton", "ped_hit": "Piéton percuté", "car_hit": "Accrochage",
-		"yellow_light": "Orange grillé", "parked": "Garé !", "collision": "Collision en se garant",
+		"hazard_hit": "Obstacle percuté", "yellow_light": "Orange grillé", "parked": "Garé !", "collision": "Collision en se garant",
 		"out_of_lot": "Sortie du parking"}
 const KIND_FR := {"bataille": "en bataille", "epi": "en épi", "creneau": "en créneau"}
 const LIGHT_FR := ["vert", "orange", "rouge"]
@@ -55,6 +62,21 @@ var head_rest := Vector2.ZERO            # regard au repos (--look=lacet,tangage
 var show_perception := false
 var show_route := true
 var goal_w: Array = []                   # place visée [x, y, cap] dans le repère du monde
+var hazard: Node3D                       # enfant ou animal qui surgit
+var hazard_key := ""
+var hazard_run := 0.0                    # distance parcourue par lui (animation)
+var hazard_avoided := 0
+var toast := ""                          # message bref (« Évité ! »)
+var toast_until := -1.0
+var toast_good := true
+var audio: CarAudio
+var report: Report                       # bilan de fin de course
+var marks_done := 0                      # images déjà examinées pour les repères de la frise
+var slowmo := true                       # ralenti automatique quand un imprévu surgit (touche G)
+var slow_until := -1.0
+var weather := "clear"
+var rain: Rain
+var trace_nodes: Array = []              # trace de la manœuvre, refaite au fil des images reçues
 var ped_cw := {}                         # piéton -> passage le plus proche (hauteur du trottoir)
 
 var quit_at_end := false
@@ -149,6 +171,8 @@ func _ready() -> void:
 			start_time = float(arg.substr(8))
 		elif arg.begins_with("--end="):
 			end_time = float(arg.substr(6))
+		elif arg == "--sound":
+			sound_on = true
 		elif arg.begins_with("--perception="):
 			perception_arg = int(arg.substr(13))
 		elif arg.begins_with("--hud="):
@@ -200,7 +224,14 @@ func _ready() -> void:
 	if scene == "parking" and not from_menu and not "--loop=0" in OS.get_cmdline_user_args():
 		loop = true
 	var countryside: bool = scene == "drive" and data["map"]["kind"] != "city"
-	var sky := SkyRig.setup(self, hour, countryside)
+	weather = str(data.get("options", {}).get("weather", "clear"))
+	for a in args:
+		if a.begins_with("--weather="):
+			weather = a.substr(10)
+	var sky := SkyRig.setup(self, hour, countryside, weather)
+	if weather == "rain":
+		rain = Rain.new(sky["night"])
+		add_child(rain)
 	night = sky["night"]
 	sky_env = sky["env"]
 	for a in OS.get_cmdline_user_args():
@@ -248,20 +279,82 @@ func _ready() -> void:
 func push_frames(more: Array) -> void:
 	frames.append_array(more)
 	_extend_path()
+	if scene == "drive" and not parking.is_empty() and int(frames[frames.size() - 1].get("ph", 0)) == 2:
+		_rebuild_trace()
+
+
+## Trace de la manœuvre de stationnement, dans le repère du monde.
+func _rebuild_trace() -> void:
+	var i := frames.size() - 1
+	while i > 0 and int(frames[i - 1].get("ph", 0)) == 2:
+		i -= 1
+	for n in trace_nodes:
+		n.queue_free()
+	var before := get_child_count()
+	trace_mats = ParkingBuilder.new().add_trace(self, frames, i, dt)
+	trace_nodes = get_children().slice(before)
+
+
+## Repères de la frise : imprévus, arrêts, freinages d'urgence, début du stationnement.
+func _scan_marks() -> void:
+	for i in range(marks_done, frames.size()):
+		var a: Dictionary = frames[i]
+		var b: Dictionary = frames[maxi(i - 1, 0)]
+		if a.has("hz") and (not b.has("hz") or int(b["hz"][5]) != int(a["hz"][5])):
+			hud.add_mark(i * dt, Color(1.0, 0.25, 0.7), _hazard_name(a["hz"]))
+		if int(a.get("ph", 0)) > 0 and int(b.get("ph", 0)) == 0 and i > 0:
+			hud.add_mark(i * dt, Color(0.3, 0.55, 1.0), "Stationnement")
+		if i > 4 and float(a["e"][4]) < 0.3 and float(b["e"][4]) >= 0.3 and a.get("see", {}).has("stop") and int(a.get("ph", 0)) == 0 \
+				and float(a["see"]["stop"][0]) < 9.0:
+			hud.add_mark(i * dt, Color(1.0, 0.35, 0.3) if int(a["see"]["stop"][1]) == 1 else Color(0.85, 0.5, 0.3), "Feu" if int(a["see"]["stop"][1]) == 1 else "Stop")
+	marks_done = frames.size()
+
+
+func _seek(time: float) -> void:
+	t = clampf(time, 0.0, end_time_s())
+	cine_until = -1.0
+	if finished:
+		playing = true
+
+
+func show_toast(text: String, good := true) -> void:
+	toast = text
+	toast_good = good
+	toast_until = t + 2.0 * maxf(speed, 1.0)
+
+
+func _provoke(what: String) -> void:
+	if not from_menu or scene != "drive":
+		return
+	if finished:
+		show_toast("La course est terminée", false)
+	elif view == "parking":
+		show_toast("Pas pendant le stationnement", false)
+	else:
+		event_requested.emit(what)
 
 
 func finish(reason: String, total: float) -> void:
 	data["reason"] = reason
 	data["return"] = total
 	finished = true
-	if scene == "drive" and not parking.is_empty():
-		for i in frames.size():
-			if int(frames[i].get("ph", 0)) == 2:             # trace de la manœuvre, dans le repère du monde
-				trace_mats = ParkingBuilder.new().add_trace(self, frames, i, dt)
-				break
 	if screenshot_time >= 0.0:
 		t = clampf(screenshot_time, 0.0, (frames.size() - 1) * dt)
 		_apply(t, 1.0 / 60.0, true)
+
+
+## Ralenti pendant les deux premières secondes d'un imprévu (vitesse de lecture normale seulement).
+func _slow_factor() -> float:
+	if not slowmo or not from_menu or speed != 1.0 or scene != "drive" or screenshot_path != "":
+		return 1.0
+	var i := clampi(int(t / dt), 0, frames.size() - 1)
+	if frames[i].has("hz") and int(frames[i]["hz"][0]) != 2:
+		var j := i
+		while j > 0 and i - j < 20 and frames[j - 1].has("hz"):
+			j -= 1
+		if i - j < 20:
+			return 0.4
+	return 1.0
 
 
 func end_time_s() -> float:
@@ -279,7 +372,9 @@ func _make_ego() -> void:
 	ego = CarFactory.make_car(EGO_COLOR, CarFactory.BERLINE, 0, true)
 	ego.name = "Ego"
 	add_child(ego)
-	if night > 0.3:
+	if rain:
+		ego.add_child(Rain.shelter())
+	if night > 0.3 or weather != "clear":                        # feux de croisement
 		for z in [-0.6, 0.6]:
 			var sl := SpotLight3D.new()
 			sl.position = Vector3(2.45, 0.72, z)
@@ -446,8 +541,14 @@ func _setup_hud() -> void:
 	hud.camera_picked.connect(_set_camera)
 	hud.perception_toggled.connect(_toggle_perception)
 	hud.menu_pressed.connect(func(): menu_requested.emit())
+	hud.sound_toggled.connect(_toggle_sound)
+	hud.mark_sound(sound_on)
+	hud.event_pressed.connect(_provoke)
+	hud.seek_requested.connect(_seek)
+	hud.set_timeline(from_menu)
+	hud.set_events(from_menu and scene == "drive", "animal" if data.get("map", {}).get("kind", "city") != "city" else "enfant")
 	if from_menu:
-		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · U interface · R revoir · N nouvelle course · Échap menu"
+		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · G ralenti · P garder la course · R revoir · N nouvelle · Échap menu"
 	if screenshot_path != "":
 		hud.help.visible = false
 	if scene == "drive":
@@ -482,6 +583,34 @@ func _set_camera(mode: int) -> void:
 	cam_mode = mode
 	cine_until = -1.0
 	hud.mark_camera(mode)
+
+
+## Garde la course (images déjà reçues) dans viewer/data/courses, pour la revoir depuis le menu.
+func _save_run() -> void:
+	if not from_menu:
+		return
+	var dir := "res://data/courses"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var o: Dictionary = data.get("options", {})
+	var now := Time.get_datetime_dict_from_system()
+	var what := {"route": "conduite", "parking": "parking", "enchaine": "conduite_puis_parking"}.get(o.get("mode", ""), "course") as String
+	var file := "%s/%04d-%02d-%02d_%02d-%02d_%s_n°_%d.json" % [dir, now["year"], now["month"], now["day"], now["hour"], now["minute"], what, int(o.get("seed", 0))]
+	data["frames"] = frames
+	data["hour"] = hour
+	if not finished:
+		data["reason"] = "timeout"
+		data["return"] = 0.0
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	if f == null:
+		show_toast("Enregistrement impossible", false)
+		return
+	f.store_string(JSON.stringify(data))
+	show_toast("Course gardée : à revoir depuis le menu")
+
+
+func _toggle_sound() -> void:
+	sound_on = not sound_on
+	hud.mark_sound(sound_on)
 
 
 func _toggle_perception() -> void:
@@ -519,6 +648,21 @@ func _unhandled_input(event: InputEvent) -> void:
 				show_route = not show_route
 			KEY_L:
 				_toggle_perception()
+			KEY_P:
+				_save_run()
+			KEY_S:
+				_toggle_sound()
+			KEY_G:
+				slowmo = not slowmo
+				show_toast("Ralenti automatique " + ("activé" if slowmo else "désactivé"))
+			KEY_E:
+				_provoke("crossing")
+			KEY_F:
+				_provoke("panic")
+			KEY_V:
+				_provoke("parked")
+			KEY_O:
+				_provoke("amber")
 			KEY_N:
 				if from_menu:
 					again_requested.emit()
@@ -566,8 +710,10 @@ func _process(delta: float) -> void:
 		quit_wait += delta                       # vidéo : quitter 1,5 s après la fin
 		if quit_wait > 1.5:
 			get_tree().quit()
+	if from_menu and scene == "drive" and marks_done < frames.size():
+		_scan_marks()
 	if playing:
-		t += delta * speed
+		t += delta * speed * _slow_factor()
 		if t >= end_time_s():
 			t = end_time_s()
 			if finished:                             # sinon : on attend la suite du calcul
@@ -634,6 +780,7 @@ func _apply(time: float, delta: float, snap: bool) -> void:
 		turn_side = turn
 		CarFactory.set_indicator(ego, turn, fmod(t, 0.7) < 0.38)
 		_apply_traffic(A, B, w, delta)
+		_apply_hazard(A, B, w, delta)
 		var states: Array = A["l"]
 		for id in lights:
 			if id < states.size() and int(states[id]) >= 0:
@@ -646,7 +793,18 @@ func _apply(time: float, delta: float, snap: bool) -> void:
 	if show_perception:
 		perception.update(A, ex, ey, yaw, v, i, view)
 	_update_cockpit(A, ex, ey, yaw, v, lerpf(ea[3], eb[3], w))
+	if sound_on and not backdrop:
+		if audio == null:
+			audio = CarAudio.new()
+			add_child(audio)
+		var i0 := maxi(i - 2, 0)
+		var decel := (absf(float(frames[i0]["e"][4])) - absf(float(eb[4]))) / maxf((j - i0) * dt, dt)
+		audio.update(v, decel, cam_mode == 4, rain != null, turn_side != 0 and fmod(t, 0.7) < 0.38, playing, speed, delta)
+	elif audio:
+		audio.silence()
 	_update_camera(ego.position, yaw, v, delta, snap, i)
+	if rain:
+		rain.follow(camera)
 	_update_hud(A, i, v)
 
 
@@ -668,7 +826,7 @@ func _update_cockpit(fr: Dictionary, ex: float, ey: float, yaw: float, v: float,
 	if inside:
 		cockpit.update({"speed": absf(v) * 3.6, "limit": roundi(float(fr["e"][5]) * 3.6), "reverse": v < -0.05,
 				"stopped": absf(v) < 0.05, "turn": turn_side, "blink": fmod(t, 0.7) < 0.38, "steer": steer,
-				"parking": view == "parking", "frame": fr, "pose": [ex, ey, yaw]})
+				"parking": view == "parking", "frame": fr, "pose": [ex, ey, yaw], "rain": rain != null, "time": t})
 
 
 ## Virage à venir sur l'itinéraire (clignotant) : -1 gauche, +1 droite, 0 tout droit.
@@ -745,6 +903,8 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 		seen[id] = true
 		if not peds.has(id):
 			peds[id] = PedFactory.make_ped(id)
+			if rain:
+				_give_umbrella(peds[id], id)
 			add_child(peds[id])
 			ped_phase[id] = float(id) * 1.3
 		var x: float = p[1]
@@ -766,6 +926,113 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 		if not seen.has(id):
 			peds[id].visible = false
 			ped_cw.erase(id)
+
+
+## Imprévu : un enfant (kind 0) ou un animal (kind 1) traverse en courant.
+func _apply_hazard(A: Dictionary, B: Dictionary, w: float, delta: float) -> void:
+	if not A.has("hz"):
+		if hazard:
+			hazard.visible = false
+		return
+	var h: Array = A["hz"]
+	var key := "%d-%d" % [int(h[0]), int(h[5])]
+	if key != hazard_key:                                # nouvel imprévu : nouvelle silhouette
+		if hazard:
+			hazard.queue_free()
+		hazard_key = key
+		hazard_run = 0.0
+		var n := int(h[5]) * 31 + int(data.get("options", {}).get("seed", 0))
+		if int(h[0]) == 2:                               # voiture mal garée, feux de détresse
+			hazard = CarFactory.make_car(CAR_COLORS[n % CAR_COLORS.size()], CarFactory.UTILITAIRE if n % 2 == 0 else CarFactory.BERLINE, n, true)
+		elif int(h[0]) == 0:
+			hazard = PedFactory.make_ped(_child_id(n))
+			if n % 5 < 2:                                # il court après son ballon
+				hazard.add_child(_make_ball())
+		else:
+			hazard = AnimalFactory.make_animal(n % 3, n)
+		add_child(hazard)
+	var x: float = h[1]
+	var y: float = h[2]
+	if B.has("hz") and int(B["hz"][5]) == int(h[5]):
+		x = lerpf(x, B["hz"][1], w)
+		y = lerpf(y, B["hz"][2], w)
+	hazard.visible = true
+	hazard.position = WorldBuilder.v3(x, y, 0.02)
+	hazard.rotation.y = float(h[3])
+	var v: float = h[4]
+	if playing:
+		hazard_run += v * delta * speed
+	if int(h[0]) == 2:
+		for m in hazard.get_meta("ind_mats"):
+			(m as StandardMaterial3D).emission_energy_multiplier = 7.0 if fmod(t, 0.8) < 0.4 else 0.0
+	elif int(h[0]) == 0:
+		PedFactory.animate_ped(hazard, hazard_run * 3.2, v > 0.1, t)
+		var ball := hazard.get_node_or_null("Ballon") as Node3D
+		if ball:
+			ball.position = Vector3(1.5 + 0.25 * sin(hazard_run * 0.9), 0.12 + 0.10 * absf(sin(hazard_run * 2.2)), 0.12)
+			ball.rotation.z = -hazard_run / 0.12
+	else:
+		AnimalFactory.animate(hazard, hazard_run * 1.6, v)
+
+
+func _make_ball() -> Node3D:
+	var b := Node3D.new()
+	b.name = "Ballon"
+	b.add_child(Props.sphere(0.12, Vector3.ZERO, Props.mat(Color(0.92, 0.92, 0.9), 0.5)))
+	for a in [0.0, PI / 2]:
+		var band := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.092
+		tm.outer_radius = 0.124
+		band.mesh = tm
+		band.rotation = Vector3(a, 0, 0)
+		band.material_override = Props.mat(Color(0.85, 0.12, 0.12), 0.5)
+		b.add_child(band)
+	return b
+
+
+## Parapluie tenu au-dessus de la tête (deux passants adultes sur trois quand il pleut).
+func _give_umbrella(ped: Node3D, id: int) -> void:
+	var d := PedFactory._design(id)
+	if d["kind"] == "child" or id % 3 == 0:
+		return
+	var h: float = d["H"]
+	var u := Node3D.new()
+	u.position = Vector3(0.10, 0, 0.12)
+	var cone := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 0.52
+	cm.height = 0.20
+	cm.radial_segments = 8
+	cm.rings = 1
+	cm.cap_bottom = false
+	cone.mesh = cm
+	cone.position.y = h + 0.24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = [Color(0.10, 0.11, 0.13), Color(0.62, 0.10, 0.13), Color(0.12, 0.25, 0.45), Color(0.85, 0.68, 0.16), Color(0.16, 0.36, 0.28)][id % 5]
+	mat.roughness = 0.75
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone.material_override = mat
+	u.add_child(cone)
+	u.add_child(Props.cylinder(0.008, 0.008, 1.05, Vector3(0, h + 0.34 - 0.52, 0), Props.mat(Color(0.2, 0.2, 0.21), 0.4, 0.6), 6))
+	ped.add_child(u)
+
+
+## Numéro de piéton dont l'apparence est celle d'un enfant.
+func _child_id(n: int) -> int:
+	var id := 5000 + n * 40
+	while PedFactory._design(id)["kind"] != "child":
+		id += 1
+	return id
+
+
+func _hazard_name(h: Array) -> String:
+	if int(h[0]) == 2:
+		return "Voiture mal garée"
+	if int(h[0]) == 0:
+		return "Enfant"
+	return (AnimalFactory.NAMES[(int(h[5]) * 31 + int(data.get("options", {}).get("seed", 0))) % 3] as String).capitalize()
 
 
 ## Hauteur du sol sous un piéton : trottoir (ville) ou chaussée.
@@ -874,11 +1141,15 @@ func _pick_cine_shot(i: int) -> void:
 		cine_pos = gc + Vector3(cos(ang) * r, rng.randf_range(1.4, 6.0), sin(ang) * r)
 		cine_until = t + 4.5
 		return
-	var ahead := int(rng.randf_range(2.0, 3.5) / dt)
-	var a := mini(i + ahead, frames.size() - 1)
-	var e: Array = frames[a]["e"]
+	var lead := rng.randf_range(2.0, 3.5)
+	var a := i + int(lead / dt)
+	var e: Array = frames[mini(a, frames.size() - 1)]["e"]
 	var p := Vector2(e[0], e[1])
 	var hd: float = e[2]
+	if a >= frames.size() and not finished:                      # en direct : on prolonge le long de l'itinéraire
+		var s: float = ego_s[i] + float(frames[i]["e"][4]) * lead
+		p = route_point(s)
+		hd = _route_heading(s)
 	var fw := Vector2(cos(hd), sin(hd))
 	var lf := Vector2(-fw.y, fw.x)
 	var crowded := cars.size() > 12                              # file d'en face : filmer du trottoir de droite, plus haut
@@ -923,12 +1194,22 @@ func _inside_building(q: Vector2, margin: float) -> bool:
 func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 	var e: Array = fr["e"]
 	var total := end_time_s()
-	hud.set_progress(t / maxf(total, 0.001))
+	if finished or ego_s.is_empty() or route_cum.is_empty():
+		hud.set_span(total)
+		hud.set_progress(t / maxf(total, 0.001))
+	else:                                                        # en direct : durée totale estimée d'après la distance
+		var done := clampf(ego_s[ego_s.size() - 1] / route_cum[route_cum.size() - 1], 0.02, 1.0)
+		var guess := maxf(total / done, total + 1.0)
+		guess = lerpf(hud.span, guess, 0.02) if hud.span > total else guess
+		hud.set_span(guess)
+		hud.set_progress(t / guess)
 	var pol := _policy_name()
 	var last := finished and i >= frames.size() - 1
-	var clock := "t = %4.1f s / %4.1f s   ×%s" % [t, total, _speed_txt()] if finished else "t = %4.1f s   ×%s   (calcul en cours)" % [t, _speed_txt()]
+	var clock := "t = %4.1f s / %4.1f s" % [t, total] if finished else "t = %4.1f s   en direct" % t
+	if speed != 1.0 or not from_menu:
+		clock += "   ×" + _speed_txt()
 	if data.has("options"):
-		clock = "scénario n° %d   " % int(data["options"]["seed"]) + clock
+		clock = "n° %d   " % int(data["options"]["seed"]) + clock
 	if show_perception:
 		hud.set_decision(fr, v, view)
 	hud.set_parking_mode(view == "parking")
@@ -952,7 +1233,7 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 				("marche arrière" if v < -0.05 else ("arrêt" if absf(v) < 0.05 else "marche avant")))
 	else:
 		hud.set_title(pol + "  ·  scénario « %s »" % data.get("scenario", "") if not from_menu else "Conduite  ·  " + pol,
-				clock + "   récompense %6.1f" % float(fr["r"]))
+				clock + "   récompense %6.1f" % float(fr["r"]) + ("   imprévus %d/%d" % [int(fr["av"][0]), int(fr["av"][1])] if fr.has("av") and int(fr["av"][1]) > 0 else ""))
 		var lim := roundi(float(e[5]) * 3.6)
 		hud.set_speed(v * 3.6, lim, v * 3.6 > lim + 3.0)
 		_hud_event(fr, i)
@@ -960,12 +1241,30 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		(m as ShaderMaterial).set_shader_parameter("now", t)
 	if spot_mat:
 		spot_mat.set_shader_parameter("done", 1.0 if (last and data["reason"] == "parked") else 0.0)
+	var av: Array = fr.get("av", [0, 0])
+	if int(av[0]) > hazard_avoided and playing:
+		show_toast("Évité !")
+	hazard_avoided = int(av[0])
 	if last:
 		var reason: String = data["reason"]
-		hud.set_banner(REASONS_FR.get(reason, reason), reason == "goal" or reason == "parked")
+		var what: String = REASONS_FR.get(reason, reason)
+		if reason == "hazard_hit" and fr.has("hz"):
+			what = _hazard_name(fr["hz"]) + " percuté"
+		hud.set_banner(what, reason == "goal" or reason == "parked")
 		hud.set_banner_hint("R : revoir   ·   N : nouvelle course   ·   Échap : menu" if from_menu else "")
+		if from_menu and scene == "drive" and report == null:
+			report = Report.new()
+			hud.add_child(report)
+			report.fill(frames, dt, data["map"]["kind"] == "city", what, reason == "goal" or reason == "parked")
+		if report:
+			report.visible = true
+		hud.show_events(false)
 	else:
-		hud.set_banner("", true)
+		if report:
+			report.visible = false
+		hud.show_events(not finished and view == "drive")
+		hud.set_banner(toast if t < toast_until and t > toast_until - 2.1 * maxf(speed, 1.0) else "", toast_good)
+		hud.set_banner_hint("")
 
 
 ## « dossier/fichier » du checkpoint (ex. bc_ppo/best.pt), ou le nom de la référence (expert…).
@@ -990,6 +1289,13 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 			found.append([ev, d])
 		if found.size() >= 2:
 			break
+	if fr.has("hz"):
+		var hd := Vector2(float(fr["hz"][1]) - float(fr["e"][0]), float(fr["hz"][2]) - float(fr["e"][1])).length() - 2.3
+		if int(fr["hz"][0]) == 2:
+			hud.set_event("Voiture mal garée  ·  %d m" % roundi(maxf(hd - 2.3, 0.0)), Color(1.0, 0.25, 0.7), "se décaler pour passer")
+		else:
+			hud.set_event("%s sur la route !  ·  %d m" % [_hazard_name(fr["hz"]), roundi(maxf(hd, 0.0))], Color(1.0, 0.25, 0.7), "freinage d'urgence ou évitement")
+		return
 	if not goal_w.is_empty():                            # places de stationnement au bout de l'itinéraire
 		var dp := route_cum[route_cum.size() - 1] - s
 		if dp < 60.0 and (found.is_empty() or float(found[0][1]) > dp):

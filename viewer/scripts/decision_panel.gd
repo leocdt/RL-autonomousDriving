@@ -8,18 +8,18 @@ const TRACK := Color(1, 1, 1, 0.13)
 const GO := Color(0.3, 0.95, 0.5)
 const BRAKE := Color(1.0, 0.42, 0.32)
 const WHEEL := Color(0.35, 0.7, 1.0)
-const CAUSES := ["Feu ou stop", "Piétons", "Voitures"]
-const CAUSE_COL := [Color(1.0, 0.35, 0.3), Color(1.0, 0.82, 0.25), Color(0.45, 0.7, 1.0)]
+const CAUSES := ["Feu ou stop", "Piétons", "Voitures", "Imprévu"]
+const CAUSE_COL := [Color(1.0, 0.35, 0.3), Color(1.0, 0.82, 0.25), Color(0.45, 0.7, 1.0), Color(1.0, 0.25, 0.7)]
 const W := 296.0
 
 var fr: Dictionary = {}
 var speed := 0.0
 var view := "drive"
-var shown := [0.0, 0.0, 0.0]            # effets affichés (lissés)
+var shown := [0.0, 0.0, 0.0, 0.0]       # effets affichés (lissés)
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(W, 206)
+	custom_minimum_size = Vector2(W, 234)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -28,11 +28,11 @@ func show_state(frame: Dictionary, v: float, what: String) -> void:
 	speed = v
 	if what != view:
 		view = what
-		custom_minimum_size.y = 206.0 if view == "drive" else 112.0
+		custom_minimum_size.y = 234.0 if view == "drive" else 112.0
 		(get_parent() as Control).reset_size()
 	var fx: Array = fr.get("fx", [0.0, 0.0, 0.0])
-	for k in 3:
-		shown[k] = lerpf(shown[k], maxf(float(fx[k]), 0.0), 0.2)
+	for k in mini(fx.size(), 4):
+		shown[k] = lerpf(shown[k], maxf(float(fx[k]), 0.0), 0.2 if k < 3 else 0.5)
 	queue_redraw()
 
 
@@ -75,7 +75,7 @@ func _draw() -> void:
 	_txt(Vector2(0, 68), "Volant", 14, DIM)
 	_gauge(76, -float(a[0]), WHEEL)
 	_txt(Vector2(0, 112), "Ce qui le fait ralentir", 14, DIM)
-	for k in 3:
+	for k in 4:
 		var y := 124.0 + 28.0 * k
 		var v: float = shown[k]
 		var on := v >= 1.0

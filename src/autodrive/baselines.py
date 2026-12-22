@@ -66,5 +66,8 @@ class RuleBasedDriver(PurePursuit):
         a = np.where(lead_ok, np.minimum(a, idm_accel(v, v0, ld[:, 0] * NO_EVENT, ld[:, 2] * 20.0)), a)
         a = np.where(must_stop, np.minimum(a, idm_accel(v, v0, d_stop + 1.0, v)), a)
         a = np.where(busy, np.minimum(a, idm_accel(v, v0, d_cw + 1.0, v)), a)
+        if "hazard" in sl:                                 # enfant ou animal sur le chemin : freinage d'urgence
+            hz = obs[:, sl["hazard"]]
+            a = np.where((hz[:, 0] > 0.5) & (hz[:, 5] > 0.5), -self.veh.max_brake, a)
         act[:, 1] = np.clip(np.where(a >= 0, a / self.veh.max_accel, a / self.veh.max_brake), -1, 1)
         return act

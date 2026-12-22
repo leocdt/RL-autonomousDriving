@@ -105,11 +105,12 @@ def _road_of(net, path, c, h) -> tuple[int, int]:
 class SiteParking(ParkingEnv):
     """`ParkingEnv` dont la scène est posée le long de la rue et dont le départ est la pose réelle de l'agent."""
 
-    def __init__(self, kind: int, occupancy: float, seed: int):
-        super().__init__(ParkingConfig(num_envs=1, difficulty=1.0, near_start=0.0, types=(kind,), occupancy=occupancy),
-                         seed=seed)
+    def __init__(self, kind: int, occupancy: float, seed: int, messy: float = 0.0, row_ends=ParkingConfig.row_ends,
+                 far: float | None = None):
+        super().__init__(ParkingConfig(num_envs=1, difficulty=1.0, near_start=0.0, types=(kind,), occupancy=occupancy,
+                                       messy=messy, row_ends=row_ends), seed=seed)
         kind, boxes, goal, spot, start, bounds = super()._scenario(0)
-        far = FAR[kind]
+        far = far or FAR[kind]
         boxes = [b for b in boxes if b[1] < 4.0] + [(0.0, far + 0.5, 0.0, 50.0, 1.0)]
         self._fixed = [kind, boxes, goal, spot, start, (bounds[0], bounds[1], bounds[2], far)]
         self.started = False

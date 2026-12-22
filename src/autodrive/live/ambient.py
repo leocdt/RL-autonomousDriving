@@ -19,10 +19,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..sim.hazards import ACTIVE, PARKED
 from ..sim.traffic import CAR_LEN, IDM_A, IDM_B, IDM_S0, IDM_T
 from ..world.pool import C_GID, MapPool
 from ..world.roadnet import curvature
-from ..world.routes import A_LAT_COMFORT, ROUTE_STEP, RS, RX, RY, connector, lane_polyline
+from ..world.routes import A_LAT_COMFORT, RH, ROUTE_STEP, RS, RX, RY, connector, lane_polyline
 from ..world.rules import LIGHT, STOP_SIGN, light_state
 
 f32 = np.float32
@@ -148,7 +149,7 @@ def _idm(v, v0, gap, dv):
 
 
 class _Car:
-    __slots__ = ("pc", "s", "v", "vfac", "nxt", "holds", "wait", "stop_ok", "follow", "stall", "full", "still")
+    __slots__ = ("pc", "s", "v", "vfac", "nxt", "holds", "wait", "stop_ok", "follow", "stall", "full", "still", "panic")
 
 
 class AmbientTraffic:
@@ -237,7 +238,7 @@ class AmbientTraffic:
         c.pc, c.s, c.follow = lane, s, follow
         c.vfac = float(rng.uniform(0.8, 1.05))
         c.v = min(p.v0 * c.vfac * float(rng.uniform(0.5, 0.9)), (2 * 1.5 * max(gap_ahead - 5.0, 0.0)) ** 0.5)
-        c.holds, c.wait, c.stop_ok, c.stall, c.full, c.still = -1, 0.0, False, 0.0, 0.0, 0.0
+        c.holds, c.wait, c.stop_ok, c.stall, c.full, c.still, c.panic = -1, 0.0, False, 0.0, 0.0, 0.0, 0.0
         c.nxt = self._choose(c, rng)
         self.cars[j] = c
         return True
@@ -307,6 +308,10 @@ class AmbientTraffic:
                     (g.pieces[c.pc].kind == LIGHT and int(light_state(*g.pieces[c.pc].light, lt)) == 2):
                 del self.turn[n]
 
+        h = env.hazards
+        hz = (float(h.x[0].mean()), float(h.y[0].mean())) if h.state[0] == ACTIVE and h.x[0, 0] < 1e5 else None
+        if hz is not None and h.kind[0] == PARKED:
+            hz = None                                               # elles se décalent (voir _publish)
         accel = {}
         for j, c in enumerate(self.cars):
             if c is None:
@@ -342,6 +347,18 @@ class AmbientTraffic:
                 d = self.block[c.pc] - front
                 if d > -1.0:
                     a = min(a, _idm(v, v0, max(d, 0.05), v))
+            if hz is not None:                                      # enfant ou animal sur leur chemin : elles pilent
+                dx, dy = hz[0] - self.x[0, j], hz[1] - self.y[0, j]
+                ch, sh = np.cos(self.h[0, j]), np.sin(self.h[0, j])
+                d, lat = ch * dx + sh * dy - HALF, abs(-sh * dx + ch * dy)
+                if -0.5 < d < 45.0 and lat < 3.2:
+                    a = min(a, -v * v / (2 * max(d - 1.5, 0.4)))
+            if env.cfg.lead_panic > 0:                              # arrêt brusque, juste devant l'agent
+                if c.panic <= 0 and self.on_path[j] and v > 4.0 and rng.random() < env.cfg.lead_panic * dt:
+                    c.panic = float(rng.uniform(2.0, 8.0))
+                if c.panic > 0:
+                    c.panic -= dt
+                    a = -6.5
             accel[j] = max(a, -8.0)
 
         for j, a in accel.items():
@@ -465,6 +482,9 @@ class AmbientTraffic:
         idx = [j for j, c in enumerate(self.cars) if c is not None]
         if not idx:
             return
+        hz = env.hazards
+        around = (float(hz.px[0] - np.sin(hz.h[0]) * hz.u[0]), float(hz.py[0] + np.cos(hz.h[0]) * hz.u[0])) \
+            if hz.state[0] == ACTIVE and hz.kind[0] == PARKED else None
         for j in idx:
             c = self.cars[j]
             p = g.pieces[c.pc]
@@ -472,6 +492,14 @@ class AmbientTraffic:
             self.x[0, j] = np.interp(c.s, p.s, p.pts[:, 0])
             self.y[0, j] = np.interp(c.s, p.s, p.pts[:, 1])
             self.h[0, j] = (np.interp(c.s, p.s, p.h) + np.pi) % (2 * np.pi) - np.pi
+            if around is not None and p.is_lane:                    # contourner une voiture mal garée sur leur voie
+                dx, dy = around[0] - self.x[0, j], around[1] - self.y[0, j]
+                ch, sh = np.cos(self.h[0, j]), np.sin(self.h[0, j])
+                lon, lat = ch * dx + sh * dy, -sh * dx + ch * dy
+                if abs(lon) < 16.0 and -3.0 < lat < 0.0:
+                    k = 0.5 + 0.5 * np.cos(np.pi * np.clip((abs(lon) - 5.5) / 10.5, 0.0, 1.0))
+                    self.x[0, j] -= sh * 1.35 * k
+                    self.y[0, j] += ch * 1.35 * k
             self.v[0, j] = c.v
         x, y, h = self.x[0], self.y[0], self.h[0]
         near = [j for j in idx if abs(x[j] - env.x[0]) < 75 and abs(y[j] - env.y[0]) < 75]
@@ -510,6 +538,22 @@ class AmbientTraffic:
                         d = off + s_cw - 1.5 - (c.s + HALF)
                         if gi == gid and -(CAR_LEN + 3.0) < d < 3.0 * c.v and not (d > 0 and c.v < 1.0):
                             pd.timer[0, m] = max(float(pd.timer[0, m]), 0.3)
+
+    def oncoming(self, env) -> tuple[float, float]:
+        """(distance pare-chocs à pare-chocs, vitesse) de la prochaine voiture sur la voie d'en face."""
+        i0 = int(env.ridx[0])
+        route = env.pool.route(int(env.route_k[0]))[i0:i0 + int(75 / ROUTE_STEP)]
+        best = (1e3, 0.0)
+        for j in np.nonzero(self.active[0])[0]:
+            if abs(self.x[0, j] - env.x[0]) > 75 or abs(self.y[0, j] - env.y[0]) > 75 or not len(route):
+                continue
+            k = int(((route[:, RX] - self.x[0, j]) ** 2 + (route[:, RY] - self.y[0, j]) ** 2).argmin())
+            c, s = np.cos(route[k, RH]), np.sin(route[k, RH])
+            lat = -s * (self.x[0, j] - route[k, RX]) + c * (self.y[0, j] - route[k, RY])
+            gap = float(route[k, RS] - env.s[0]) - CAR_LEN
+            if 2.2 < lat < 4.8 and np.cos(self.h[0, j] - route[k, RH]) < -0.7 and -CAR_LEN < gap < best[0]:
+                best = (gap, self.speed(j))
+        return best
 
     def speed(self, j: int) -> float:
         """Vitesse réelle (self.v est la vitesse perçue par l'agent, projetée sur son itinéraire)."""

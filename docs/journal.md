@@ -844,3 +844,31 @@ Ce que la mise au point a révélé :
   prioritaire au carrefour alors qu'il était derrière une autre voiture.
 - Un piéton scripté frôlait une voiture correctement arrêtée au ras du passage (corrigé).
 
+## 22/12, après-midi : imprévus, parkings réalistes, direct, météo
+Demande : des événements rares (enfant, animal qui surgit au dernier moment) auxquels le modèle doit vraiment réagir, et
+des voitures garées comme dans la vraie vie. Puis carte blanche jusqu'à 14 h.
+
+**Constat de départ.** v10 évite 32 à 40 % des imprévus, un conducteur qui ne les voit pas 34 % : il ne réagit pas.
+`park_v2` tombe de 93 à 31 % en créneau réaliste, et à 0 % sans voiture autour.
+
+**Ce qui a échoué ou piégé**
+- Entraîner sur des trajets complets : l'imprévu occupe moins de 5 % des décisions, presque aucun progrès en 1,2 M de
+  décisions. Remède : 90 % d'épisodes courts qui démarrent lancés juste avant l'événement (comme pour les feux).
+- L'enfant courait dans la portière d'une voiture déjà arrêtée, et c'était compté comme une faute. Il s'arrête désormais.
+- Autoriser le déport sans jamais mettre de voiture en face aurait appris à se jeter sur la voie opposée : voitures en
+  face ajoutées avant l'entraînement long.
+- Premiers cas « durs » pas durs du tout (100 % en pilant) : recalés sur un conducteur à la même cadence de décision.
+- Graine 3 de v14 : 51 % de blocages derrière la voiture mal garée au début (elle attendait), débloquée vers 2 M.
+- Lidar recalculé à chaque pas alors que l'agent décide tous les 4 pas : corrigé, simulation 2,6 fois plus rapide,
+  résultats identiques au bit près.
+
+**Choix à signaler.** `rl_v13` devait durer 20 M de décisions ; je l'ai arrêté à 11 M, quand il plafonnait vers 85 % à
+l'entraînement, pour enchaîner sur `rl_v14` (14 M) avant 14 h. Décision prise sans regarder les cartes de test. Le launcher
+utilise la graine 1 de v14 et la graine 2 de `park_v5` (la première terminée), choisies avant l'évaluation.
+
+Résultats : rapport, section 5.8.
+
+**Launcher** : calcul en direct (une seconde d'avance), imprévus provoqués au clavier, météo (pluie : adhérence 0,7),
+mode démonstration, courses gardées, bilan de fin de course, frise avec repères, ralenti automatique, son généré par code
+(non écouté : seul le signal a été vérifié), choix du modèle avant ou après réentraînement.
+

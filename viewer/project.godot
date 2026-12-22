@@ -18,10 +18,15 @@ window/size/viewport_height=720
 
 rendering_device/fallback_to_opengl3=true
 anti_aliasing/quality/msaa_3d=2
+environment/screen_space_reflection/half_size=true
 
 [shader_globals]
 
 night_factor={
+"type": "float",
+"value": 0.0
+}
+wetness={
 "type": "float",
 "value": 0.0
 }

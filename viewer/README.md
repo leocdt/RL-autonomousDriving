@@ -35,12 +35,13 @@ Sans `--episode`, le menu du launcher s'ouvre.
 ## Launcher
 
 `app.gd` lance `python -m autodrive.live` (dans `.venv`), lui envoie le scénario choisi par une connexion
-locale et affiche les images au fur et à mesure qu'elles sont calculées (environ 20 à 30 fois plus vite que le
-temps réel). Le scénario est joué tel quel, sans tri. Un échec du modèle est donc montré comme les réussites.
+locale et affiche les images au fur et à mesure. Le calcul ne garde qu'une seconde d'avance sur l'affichage :
+c'est ce qui permet de provoquer un imprévu en pleine course. Le scénario est joué tel quel, sans tri. Un échec du modèle est donc montré comme les réussites.
 
 | Argument (après `--`) | Rôle |
 |---|---|
-| `--lancer=mode,décor,circulation,foule,manœuvre,numéro` | course directe : `route`, `parking` ou `enchaine` ; `city` ou `countryside` ; 0 à 2 ; 0 à 2 ; `creneau`, `bataille` ou `epi` ; numéro de scénario (facultatif) |
+| `--lancer=mode,décor,circulation,foule,manœuvre,numéro` | course directe : `route`, `parking` ou `enchaine` ; `city` ou `countryside` ; 0 à 2 ; 0 à 2 ; `creneau`, `bataille` ou `epi` ; numéro de scénario et imprévus de 0 à 2 (facultatifs) |
+| `--weather=clear`, `rain` ou `fog` ; `--model=new` ou `old` ; `--sound` | météo, modèle, son activé |
 | `--perception=0` ou `1` | perception et décisions masquées ou affichées au départ |
 | `--menu-screenshot=img.png` | image du menu, puis quitte |
 
@@ -72,6 +73,9 @@ temps réel). Le scénario est joué tel quel, sans tri. Un échec du modèle es
 | `I` | itinéraire (trait bleu) |
 | `L` | perception et décisions de l'agent : lidar, éléments pris en compte, trajectoire commandée, panneau « ce qui le fait ralentir » (épisodes du launcher ; lidar seul pour les anciens épisodes de stationnement) |
 | `N` | launcher : nouvelle course avec les mêmes réglages |
+| `E` `F` `V` `O` | launcher : provoquer un enfant ou un animal, l'arrêt brusque de la voiture de devant, une voiture mal garée, un feu orange |
+| `G` `S` | ralenti automatique quand un imprévu surgit ; son |
+| `P` | launcher : garder la course (dans `viewer/data/courses/`, à revoir depuis le menu) |
 | `U` | masquer toute l'interface |
 | `R` | recommencer |
 | `H` | aide |
@@ -112,7 +116,9 @@ Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/ep
 - **En bas à droite** : mini-carte orientée dans le sens de la marche (routes, itinéraire restant, feux
   colorés, voitures, piétons, flèche rouge de l'agent).
 - **En haut au centre**, à la fin : raison de fin (arrivée, sortie de route, feu grillé, piéton percuté…).
-- **Frise bleue** en bas de l'écran : avancement dans l'épisode.
+- **Frise bleue** en bas de l'écran : avancement dans l'épisode. Dans le launcher, elle porte un repère par
+  événement (feu, stop, imprévu, stationnement) : survoler pour lire, cliquer pour y aller.
+- **Bilan** en fin de course (launcher) : distance, moyenne, arrêts, freinage le plus fort, imprévus évités, courbe.
 - **Stationnement** : rapport (D, R ou N), distance et écart d'angle à la place visée. La place est
   encadrée en jaune pulsé, puis en vert une fois la voiture garée. La trace de la manœuvre est bleue en
   marche avant et orange en marche arrière, vive pour la partie déjà parcourue. Les feux de recul de la
@@ -124,6 +130,10 @@ Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/ep
 |---|---|
 | `scripts/app.gd`, `launcher.gd`, `sim_link.gd` | point d'entrée, menu, lien avec la simulation Python |
 | `scripts/cockpit.gd`, `cluster_panel.gd`, `parking_screen.gd` | habitacle de la vue conducteur : planche de bord, volant, sièges, combiné d'instruments, écran central, rétroviseur |
+| `scripts/animal_factory.gd` | chevreuil, sanglier et renard, avec galop |
+| `scripts/rain.gd`, `shaders/windshield.gdshader` | pluie ; gouttes du pare-brise effacées par les essuie-glaces |
+| `scripts/car_audio.gd` | sons générés par code : moteur, roulement, pneus, pluie, clignotant |
+| `scripts/report.gd` | bilan de fin de course |
 | `scripts/perception.gd`, `decision_panel.gd` | ce que l'agent perçoit et décide (clés `lid`, `see`, `a`, `fx`) |
 | `scripts/main.gd` | chargement, rejeu interpolé, caméras (poursuite, dessus, orbite, cinéma), arguments |
 | `scripts/world_builder.gd` | sol, chaussée (asphalte procédural, traces d'usure), carrefours aux bordures arrondies, trottoirs dallés et bordures (ville), accotements et balises (campagne), marquages, passages piétons, lignes d'arrêt, « STOP » peint, feux, panneaux, lampadaires |
@@ -142,7 +152,7 @@ Performances mesurées (Radeon 680M intégrée, 1280×720, `--novsync --bench=5`
 sur le CPU) : environ 100 images/s en ville, 160 à la campagne (3 400 arbres), 105 la nuit, 108 sur un
 parking. La construction de la scène prend moins de 0,3 s. Launcher en ville, 1600×900, décisions affichées :
 environ 85 images/s en circulation légère, 70 en dense, 55 en très dense (55 voitures, 80 piétons), et 47 en
-très dense en vue conducteur (le rétroviseur redessine la scène).
+très dense en vue conducteur (le rétroviseur redessine la scène). Sous la pluie, en dense : 57, et 51 en vue conducteur.
 
 ## Formats JSON
 
@@ -187,7 +197,8 @@ points de l'itinéraire regardés) et, pour chaque image :
 ```text
 w: passants des trottoirs (même format que p ; décor, non perçus par l'agent)
 lid: distances du lidar ;  see: {stop [distance, type, feu], cw [distance, occupé], lead [id, écart], peds [ids]}
-a: [volant, vitesse visée, vitesse conseillée] (km/h) ;  fx: km/h perdus à cause du feu ou stop, des piétons, des voitures
+a: [volant, vitesse visée, vitesse conseillée] (km/h) ;  fx: km/h perdus à cause du feu ou stop, des piétons, des voitures, de l'imprévu
+hz: imprévu [0 enfant, 1 animal ou 2 voiture mal garée, x, y, cap, vitesse, n°] ;  av: [évités, rencontrés]
 ph: absent en conduite, 1 attente devant les places, 2 manœuvre (alors a = [volant, accélérateur], g, lid du stationnement)
 ```
 Une course « conduire puis se garer » contient aussi `parking` (scène en repère local) avec `origin [x, y, cap]`,

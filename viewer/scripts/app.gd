@@ -2,7 +2,7 @@ extends Node
 ## Point d'entrée. Sans argument : menu de lancement, puis conduite calculée à la demande par la
 ## simulation Python. Avec --episode=... : rejeu d'un fichier, comme avant.
 ##
-## --lancer=mode,decor,circulation,foule,manoeuvre,numero lance une course sans passer par le menu :
+## --lancer=mode,decor,circulation,foule,manoeuvre,numero[,imprevus] lance une course sans passer par le menu :
 ##   godot --path viewer -- --lancer=enchaine,city,1,1,creneau,12        (0 à 2 pour circulation et foule)
 ## --menu-screenshot=img.png enregistre une image du menu puis quitte.
 
@@ -17,6 +17,11 @@ var opts: Dictionary = {}
 var run_id := 0
 var pending := false                     # course demandée, premières images pas encore reçues
 var shot := ""
+var unpaced := false                     # calcul au plus vite, sans attendre l'affichage (captures, tests)
+var clock_wait := 0.0
+var demo := false                        # démonstration : les scénarios s'enchaînent
+var demo_wait := 0.0
+var demo_count := 0
 
 
 func _ready() -> void:
@@ -33,14 +38,27 @@ func _ready() -> void:
 			var wh := a.substr(7).split("x")
 			get_window().size = Vector2i(int(wh[0]), int(wh[1]))
 	get_window().title = "autodrive"
+	if not "--size=" in " ".join(OS.get_cmdline_user_args()):        # fenêtre confortable si l'écran le permet
+		var room := DisplayServer.screen_get_usable_rect(get_window().current_screen)
+		var want := Vector2i(mini(1600, int(room.size.x * 0.92)), mini(920, int(room.size.y * 0.92)))
+		if want.x > 1280 and want.y > 720:
+			get_window().size = want
+			get_window().position = room.position + (room.size - want) / 2
 	link = SimLink.new()
 	link.ready_to_run.connect(_on_ready)
 	link.message.connect(_on_message)
 	link.failed.connect(_on_failed)
 	add_child(link)
 	launcher = Launcher.new()
-	launcher.launch.connect(_run)
+	launcher.launch.connect(func(o: Dictionary):
+		demo = false
+		_run(o))
+	launcher.demo_requested.connect(_start_demo)
+	launcher.replay_requested.connect(_replay)
 	add_child(launcher)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--screenshot=") or a.begins_with("--bench="):
+			unpaced = true
 	if direct != "":
 		launcher.visible = false
 		_run(_parse(direct))
@@ -56,15 +74,19 @@ func _ready() -> void:
 
 func _parse(txt: String) -> Dictionary:
 	var o := launcher.options()
-	var keys := ["mode", "kind", "traffic", "crowd", "maneuver", "seed"]
+	var keys := ["mode", "kind", "traffic", "crowd", "maneuver", "seed", "surprises"]
 	var parts := txt.split(",")
 	for k in mini(parts.size(), keys.size()):
-		o[keys[k]] = int(parts[k]) if keys[k] in ["traffic", "crowd", "seed"] else parts[k]
+		o[keys[k]] = int(parts[k]) if keys[k] in ["traffic", "crowd", "seed", "surprises"] else parts[k]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--hour="):
 			o["hour"] = float(a.substr(7))
 		elif a.begins_with("--perception="):
 			o["perception"] = a.substr(13) != "0"
+		elif a.begins_with("--model="):
+			o["model"] = a.substr(8)
+		elif a.begins_with("--weather="):
+			o["weather"] = a.substr(10)
 		elif a.begins_with("--cam="):
 			o["cam"] = int(a.substr(6))
 	return o
@@ -105,7 +127,81 @@ func _run(o: Dictionary) -> void:
 
 func _send() -> void:
 	link.send({"cmd": "run", "id": run_id, "mode": opts["mode"], "kind": opts["kind"], "traffic": opts["traffic"],
-			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "seed": opts["seed"]})
+			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "surprises": opts["surprises"], "weather": opts["weather"], "model": opts["model"], "seed": opts["seed"], "unpaced": unpaced})
+
+
+## Le calcul garde une seconde d'avance sur ce qui est affiché : on lui envoie l'heure dix fois par seconde.
+func _process(delta: float) -> void:
+	if demo and viewer and not viewer.backdrop and not pending and viewer.finished and not viewer.playing:
+		demo_wait += delta
+		if demo_wait > 6.0:
+			_run(_demo_options())
+	if unpaced or viewer == null or viewer.backdrop or viewer.finished:
+		return
+	clock_wait -= delta
+	if clock_wait <= 0.0:
+		clock_wait = 0.1
+		link.send({"cmd": "clock", "t": viewer.t, "speed": viewer.speed})
+
+
+func _start_demo() -> void:
+	demo = true
+	demo_count = 0
+	_run(_demo_options())
+
+
+## Scénario suivant de la démonstration : on fait le tour des décors, météos, manœuvres et caméras.
+func _demo_options() -> Dictionary:
+	demo_wait = 0.0
+	var k := demo_count
+	demo_count += 1
+	var o := launcher.options()
+	o["mode"] = ["route", "enchaine", "route", "parking"][k % 4]
+	o["kind"] = ["city", "city", "countryside"][k % 3]
+	o["traffic"] = 1 + k % 2
+	o["crowd"] = 1 + (k / 2) % 2
+	o["surprises"] = 2 if o["mode"] == "route" else 1
+	o["maneuver"] = ["creneau", "bataille", "epi"][(k / 2) % 3]
+	o["hour"] = [15.0, 18.4, 22.0, 10.0][(k / 2) % 4]
+	o["weather"] = ["clear", "clear", "rain", "clear", "fog"][k % 5]
+	o["cam"] = 2 if o["mode"] == "parking" else [0, 4, 3][k % 3]
+	o["model"] = "new"
+	o["seed"] = null
+	return o
+
+
+## Revoit une course enregistrée.
+func _replay(file: String) -> void:
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if not d is Dictionary or not d.has("frames"):
+		launcher.set_status("Course illisible.")
+		return
+	demo = false
+	run_id += 1
+	pending = false
+	opts = launcher.options()
+	for key in d.get("options", {}):
+		opts[key] = d["options"][key]
+	for key in ["traffic", "crowd", "surprises"]:
+		opts[key] = int(opts[key])
+	_show({"data": d, "finished": true, "hour": float(d.get("hour", 15.0)), "cam": 2 if d.get("scene", "drive") == "parking" else 0,
+			"perception": launcher.options()["perception"], "from_menu": true})
+
+
+func _show(preset: Dictionary) -> void:
+	var v := _viewer(preset)
+	_swap(v)
+	v.menu_requested.connect(_back_to_menu)
+	v.again_requested.connect(_again)
+	v.event_requested.connect(_provoke)
+	v.hud.mark_camera(v.cam_mode)
+	launcher.visible = false
+	launcher.set_status("")
+
+
+func _provoke(what: String) -> void:
+	if not viewer.finished:
+		link.send({"cmd": "event", "what": what})
 
 
 func _on_ready() -> void:
@@ -122,18 +218,14 @@ func _on_message(msg: Dictionary) -> void:
 		"start":
 			pending = false
 			var cam: int = opts.get("cam", 2 if opts["mode"] == "parking" else 0)
-			if viewer and not viewer.backdrop:
+			if viewer and not viewer.backdrop and not demo:
 				cam = viewer.cam_mode                        # nouvelle course : garder la même caméra
-			var v := _viewer({"data": msg["data"], "finished": false, "hour": opts["hour"], "cam": cam,
+			_show({"data": msg["data"], "finished": false, "hour": opts["hour"], "cam": cam,
 					"perception": opts["perception"], "from_menu": true})
-			_swap(v)
-			v.menu_requested.connect(_back_to_menu)
-			v.again_requested.connect(_again)
-			v.hud.mark_camera(v.cam_mode)
-			launcher.visible = false
-			launcher.set_status("")
 		"frames":
 			viewer.push_frames(msg["frames"])
+		"notice":
+			viewer.show_toast(str(msg["text"]), false)
 		"end":
 			viewer.finish(msg["reason"], float(msg["return"]))
 		"error":
@@ -153,6 +245,8 @@ func _again() -> void:
 
 
 func _back_to_menu() -> void:
+	demo = false
+	launcher.refresh_saved()
 	run_id += 1                                              # ignore la suite de la course en cours
 	pending = false
 	link.send({"cmd": "stop"})

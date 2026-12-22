@@ -8,6 +8,7 @@ const WorldBuilder = preload("res://scripts/world_builder.gd")
 const LIGHT_COL := [Color(0.2, 0.95, 0.4), Color(1.0, 0.7, 0.1), Color(1.0, 0.2, 0.15)]
 const PED := Color(1.0, 0.82, 0.25)
 const CAR := Color(0.45, 0.7, 1.0)
+const HAZARD := Color(1.0, 0.25, 0.7)
 const HALF_CAR := 2.3
 
 var main: Node3D
@@ -148,6 +149,11 @@ func _draw_road(fr: Dictionary, ego: Vector2, yaw: float, v: float, i: int) -> v
 			var pos: Vector2 = where[int(id)]
 			_ring(pos, 0.62, 0.1, 0.2, _a(PED, 0.95))
 			_line(nose, pos, 0.05 + 0.1 * clampf(float(fx[1]) / 40.0, 0.0, 1.0), 0.3, _a(PED, 0.15), _a(PED, 0.9 if float(fx[1]) >= 1.0 else 0.45))
+	if fr.has("hz") and see.has("hz"):                            # enfant ou animal qui surgit
+		var hp := Vector2(fr["hz"][1], fr["hz"][2])
+		var hx: float = fx[3] if fx.size() > 3 else 0.0
+		_ring(hp, 0.95 if int(fr["hz"][0]) != 2 else 2.9, 0.16, 0.2, _a(HAZARD, 0.95))
+		_line(nose, hp, 0.10 + 0.16 * clampf(hx / 40.0, 0.0, 1.0), 0.3, _a(HAZARD, 0.25), _a(HAZARD, 0.95))
 	if see.has("lead"):
 		for car in fr["c"]:
 			if int(car[0]) == int(see["lead"][0]):

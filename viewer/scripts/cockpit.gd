@@ -33,6 +33,8 @@ var park_screen: ParkingScreen
 var mirror_vp: SubViewport
 var mirror_cam: Camera3D
 var ticks := 0
+var wipers: Array = []
+var glass_mat: ShaderMaterial
 
 
 func setup(viewer: Node3D, paint: Color) -> void:
@@ -184,9 +186,23 @@ func _outside() -> void:
 	# grille d'auvent et essuie-glaces au repos, au pied du pare-brise
 	_extrude(sts[BLACK], [Vector2(0.93, 0.972), Vector2(0.80, 0.985)], -0.74, 0.74, Vector2(0.85, 2.0))
 	_rbox(sts[BLACK], Vector3(0.855, 0.925, 0.0), Vector3(0.17, 0.09, 1.74), 0.02)       # bouche le jour sous l'auvent
-	for w in [[Vector3(0.90, 0.992, -0.62), Vector3(0.82, 1.012, 0.02)], [Vector3(0.90, 0.992, -0.02), Vector3(0.82, 1.012, 0.60)]]:
-		Props.st_cyl(sts[BLACK], w[0], w[1], 0.008, 0.005, 6)
-		Props.st_cyl(sts[BLACK], w[0] - Vector3(0, 0.02, 0), w[0] + Vector3(0, 0.014, 0), 0.016, 0.013, 10)
+	# balais : axe X le long du balai, tournant autour de la normale au pare-brise
+	var along := Vector3(0, 0, 1)
+	var slope := Vector3(-0.84, 0.43, 0).normalized()
+	for z in [-0.62, -0.02]:
+		var arm := Node3D.new()
+		arm.transform = Transform3D(Basis(along, slope, along.cross(slope)), Vector3(0.885, 1.0, z))
+		add_child(arm)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		Props.st_cyl(st, Vector3(0, 0, -0.014), Vector3(0, 0, 0.02), 0.015, 0.012, 10)
+		Props.st_cyl(st, Vector3.ZERO, Vector3(0.40, 0, 0.016), 0.007, 0.005, 6)
+		Props.st_box(st, Vector3(0.35, 0, 0.005), Vector3(0.60, 0.012, 0.014))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = _mat(Color(0.03, 0.03, 0.033), 0.6)
+		arm.add_child(mi)
+		wipers.append(mi)
 	for s in [-1.0, 1.0]:
 		var x: float = float(spec["side_f"]) - 0.1
 		var p := Vector3(x, body.belt(x) + 0.075, s * (body.half_width(x) + 0.13))
@@ -283,16 +299,14 @@ func _glass() -> void:
 			pts.append([Vector3(x, y, -z), Vector3(x, y, z), Color(0.10, 0.17, 0.24, 0.035 + 0.5 * tint)])
 		for q in [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]:
 			st.set_color(pts[q[0]][2])
+			st.set_uv(Vector2(q[1], float(i + q[0]) / n))
 			st.set_normal(Vector3(-0.5, -0.85, 0))
 			st.add_vertex(pts[q[0]][q[1]])
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = m
+	glass_mat = ShaderMaterial.new()
+	glass_mat.shader = load("res://shaders/windshield.gdshader")
+	mi.material_override = glass_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
@@ -588,8 +602,14 @@ func _mirror(viewer: Node3D) -> void:
 # ---------------------------------------------------------------------------------------------
 # mise à jour à chaque image affichée
 
-## st : {speed, limit, reverse, stopped, turn, blink, steer, parking, frame, pose}
+## st : {speed, limit, reverse, stopped, turn, blink, steer, parking, frame, pose, rain, time}
 func update(st: Dictionary) -> void:
+	var raining: bool = st["rain"]
+	glass_mat.set_shader_parameter("rain", 1.0 if raining else 0.0)
+	glass_mat.set_shader_parameter("clock", float(st["time"]))
+	var a := 1.55 * (0.5 - 0.5 * cos(TAU * fmod(float(st["time"]), 1.5) / 1.5)) if raining else 0.0
+	for w in wipers:
+		(w as Node3D).rotation.z = 0.03 + a
 	spin.rotation.z = float(st["steer"]) * WHEEL_RATIO
 	cluster.show_state(st)
 	var e: Array = st["pose"]

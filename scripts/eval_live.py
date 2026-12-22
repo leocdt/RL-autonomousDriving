@@ -30,7 +30,8 @@ def one(o):
             if f.get("ph") == 2 and first_park is None:
                 first_park = f
     return {**o, "reason": msg["reason"], "time": round(n * 0.1, 1), "handover": first_park is not None,
-            "gears": last.get("g", 0)}
+            "gears": last.get("g", 0),
+            "hazards": last.get("av", [0, 0])}
 
 
 if __name__ == "__main__":
@@ -40,20 +41,24 @@ if __name__ == "__main__":
     ap.add_argument("--traffic", type=int, default=1)
     ap.add_argument("--crowd", type=int, default=1)
     ap.add_argument("--maneuver", default="creneau")
+    ap.add_argument("--surprises", type=int, default=0)
+    ap.add_argument("--weather", default="clear")
+    ap.add_argument("--model", default="new")
     ap.add_argument("--episodes", type=int, default=60)
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--first", type=int, default=0)
     ap.add_argument("--out", default="")
     a = ap.parse_args()
-    todo = [dict(mode=a.mode, kind=a.kind, traffic=a.traffic, crowd=a.crowd, maneuver=a.maneuver, seed=s)
+    todo = [dict(mode=a.mode, kind=a.kind, traffic=a.traffic, crowd=a.crowd, maneuver=a.maneuver, surprises=a.surprises, weather=a.weather, model=a.model, seed=s)
             for s in range(a.first, a.first + a.episodes)]
     with get_context("spawn").Pool(a.jobs) as pool:
         res = pool.map(one, todo, chunksize=2)
     c = Counter(r["reason"] for r in res)
     ok = c["goal"] if a.mode == "route" else c["parked"]
-    print(f"{a.mode} {a.kind} trafic {a.traffic} foule {a.crowd} {a.maneuver if a.mode != 'route' else ''} : "
+    print(f"[{a.model}] {a.mode} {a.kind} trafic {a.traffic} foule {a.crowd} imprévus {a.surprises} {a.weather} {a.maneuver if a.mode != 'route' else ''} : "
           f"{ok}/{len(res)} = {ok / len(res):.1%} | " + ", ".join(f"{k} {v}" for k, v in c.most_common())
           + (f" | relais {sum(r['handover'] for r in res)}/{len(res)}" if a.mode == "enchaine" else "")
+          + (f" | imprévus évités {sum(r['hazards'][0] for r in res)}/{sum(r['hazards'][1] for r in res)}" if a.surprises else "")
           + f" | durée médiane {np.median([r['time'] for r in res]):.0f} s")
     print("  échecs (graines) :", {r["seed"]: r["reason"] for r in res if r["reason"] not in ("goal", "parked")})
     if a.out:

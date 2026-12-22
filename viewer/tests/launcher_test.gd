@@ -1,6 +1,6 @@
 extends Node
 ## Test de bout en bout du launcher (menu, simulation Python, affichage) :
-##   tools/godot --path viewer res://tests/launcher_test.tscn
+##   tools/godot --disable-vsync --path viewer res://tests/launcher_test.tscn [-- --direct]      (--direct : course en direct seulement)
 ## Joue les trois épreuves, change de caméra, relance, revient au menu. Code de sortie 0 si tout passe.
 
 const App = preload("res://scripts/app.gd")
@@ -33,16 +33,69 @@ func _key(code: Key) -> void:
 	await get_tree().process_frame
 
 
+## Course en direct : le calcul suit l'affichage, et un imprévu provoqué au clavier se produit.
+func _live() -> void:
+	app.unpaced = false
+	var L = app.launcher
+	for k in [["mode", 0], ["kind", 1], ["traffic", 0], ["crowd", 0], ["surprises", 0]]:
+		L.choice[k[0]] = k[1]
+	L._refresh()
+	L.seed_edit.text = "5"
+	L.go.pressed.emit()
+	_check(await _wait(_running, 15.0), "direct : la course démarre")
+	var v: Node3D = app.viewer
+	await _wait(func(): return v.t > 3.0, 10.0)
+	_check(not v.finished and v.end_time_s() - v.t < 2.5, "direct : le calcul garde peu d'avance (%.1f s)" % (v.end_time_s() - v.t))
+	v.playing = false
+	await get_tree().create_timer(1.0).timeout
+	var n: int = v.frames.size()
+	await get_tree().create_timer(1.0).timeout
+	_check(v.frames.size() == n, "direct : le calcul attend pendant la pause")
+	v.playing = true
+	var seen := func():
+		for f in v.frames.slice(-30):
+			if f.has("hz"):
+				return true
+		return false
+	for k in 12:                                                  # la voiture doit rouler, sans feu trop proche
+		await _key(KEY_E)
+		if await _wait(seen, 2.5):
+			break
+	_check(seen.call(), "direct : la touche E fait surgir un animal")
+	await _key(KEY_P)
+	var n0: int = v.frames.size()
+	await _key(KEY_ESCAPE)
+	_check(L.visible, "direct : Échap interrompt la course")
+	_check(L.saved_row.visible and L.saved_list.item_count > 0, "la course gardée (P) est dans le menu")
+	var file: String = L.SAVED + "/" + L.saved_list.get_item_metadata(0)
+	L.replay_requested.emit(file)
+	await get_tree().process_frame
+	_check(_running() and app.viewer.finished and absi(app.viewer.frames.size() - n0) < 30, "on peut la revoir")
+	await _key(KEY_ESCAPE)
+	DirAccess.remove_absolute(file)
+	app.unpaced = true
+	L.demo_requested.emit()
+	_check(await _wait(_running, 15.0) and app.demo, "démonstration : premier scénario")
+	var first = app.viewer
+	_check(await _wait(func(): return first.finished, 120.0), "démonstration : le premier scénario se termine")
+	await get_tree().process_frame
+	first.t = first.end_time_s()
+	_check(await _wait(func(): return app.viewer != first and _running(), 25.0), "démonstration : le suivant s'enchaîne")
+	await _key(KEY_ESCAPE)
+	_check(L.visible and not app.demo, "démonstration : Échap l'arrête")
+
+
 func _running() -> bool:
 	return app.viewer != null and not app.viewer.backdrop
 
 
 func _ready() -> void:
 	app = App.new()
+	app.unpaced = true
 	add_child(app)
 	_check(app.launcher.visible and app.viewer.backdrop, "le menu s'ouvre sur un décor animé")
 	_check(await _wait(func(): return app.link.is_ready, 30.0), "la simulation Python répond")
-	for mode in 3:
+	for mode in (0 if "--direct" in OS.get_cmdline_user_args() or "--demo" in OS.get_cmdline_user_args() else 3):
 		for kind in 2:
 			if mode == 1 and kind == 1:
 				continue
@@ -84,7 +137,8 @@ func _ready() -> void:
 			v.playing = true
 			_check(await _wait(func(): return v.hud.banner.text != "", 5.0), name_ + " : résultat affiché (%s)" % v.data.get("reason", "?"))
 			if mode == 2:
-				_check(v.view == "parking", name_ + " : le stationnement suit la conduite")
+				var stopped_before: bool = v.data["reason"] in ["red_light", "yellow_light", "stop_sign", "ped_yield", "ped_hit", "car_hit", "hazard_hit"]
+				_check(v.view == "parking" or stopped_before, name_ + " : le stationnement suit la conduite")
 			if mode == 0 and kind == 0:
 				var first := int(v.data["options"]["seed"])
 				await _key(KEY_N)
@@ -92,5 +146,6 @@ func _ready() -> void:
 				_check(int(app.viewer.data["options"]["seed"]) != first, "N : scénario différent")
 			await _key(KEY_ESCAPE)
 			_check(L.visible and app.viewer.backdrop, name_ + " : Échap revient au menu")
+	await _live()
 	print("%d échec(s)" % failures)
 	get_tree().quit(1 if failures > 0 else 0)

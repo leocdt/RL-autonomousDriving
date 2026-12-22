@@ -4,10 +4,13 @@
     python -m autodrive.live --out essai.json --mode enchaine --maneuver epi --seed 12    # sans Godot
 
 Protocole : une ligne JSON par message, sur une connexion TCP locale (127.0.0.1).
-Reçu : {"cmd": "run", "id": 3, "mode": ..., "kind": ..., "traffic": 0..2, "crowd": 0..2, "maneuver": ..., "seed": ...}
+Reçu : {"cmd": "run", "id": 3, "mode": ..., "kind": ..., "traffic": 0..2, "crowd": 0..2, "maneuver": ...,
+        "surprises": 0..2, "seed": ...}
+       {"cmd": "clock", "t": 12.3, "speed": 1}      instant affiché : le calcul garde 1 s d'avance
+       {"cmd": "event", "what": "crossing" | "panic" | "parked" | "amber"}      imprévu provoqué par l'utilisateur
        {"cmd": "stop"}
-Envoyé : {"type": "ready"}, puis pour chaque scénario start / frames / end (ou error), avec le même "id".
-Un nouveau message reçu pendant un calcul l'interrompt.
+Envoyé : {"type": "ready"}, puis pour chaque scénario start / frames / notice / end (ou error), avec le même "id".
+Un nouveau « run » ou un « stop » reçu pendant un calcul l'interrompt.
 """
 from __future__ import annotations
 
@@ -22,6 +25,10 @@ import traceback
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 
 
+class Interrupted(Exception):
+    pass
+
+
 def _dumps(msg: dict) -> str:
     return json.dumps(msg, separators=(",", ":"), ensure_ascii=False)
 
@@ -34,9 +41,6 @@ def serve(port: int):
     def send(msg: dict):
         sock.sendall(_dumps(msg).encode() + b"\n")
 
-    def pending() -> bool:
-        return b"\n" in buf or bool(select.select([sock], [], [], 0)[0])
-
     def receive() -> dict | None:
         nonlocal buf
         while b"\n" not in buf:
@@ -47,9 +51,22 @@ def serve(port: int):
         line, buf = buf.split(b"\n", 1)
         return json.loads(line)
 
+    held: list[dict] = []                            # message à traiter après l'interruption de la course
+
+    def poll() -> list[dict]:
+        """Commandes reçues pendant une course ; une demande de course ou d'arrêt l'interrompt."""
+        out = []
+        while b"\n" in buf or select.select([sock], [], [], 0)[0]:
+            msg = receive()
+            if msg is None or msg.get("cmd") in ("run", "stop"):
+                held.append(msg)
+                raise Interrupted
+            out.append(msg)
+        return out
+
     import torch
     torch.set_num_threads(1)
-    from .engine import Engine
+    from .engine import Control, Engine
     engine = Engine(verbose=True)
     try:
         engine.drive(), engine.park(), engine.pool()
@@ -58,18 +75,20 @@ def serve(port: int):
         send({"type": "error", "id": 0, "message": f"{type(err).__name__} : {err}"})
         return
     send({"type": "ready"})
-    while (req := receive()) is not None:
+    while (req := held.pop() if held else receive()) is not None:
         if req.get("cmd") != "run":
             continue
         rid = req.get("id", 0)
-        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "seed")}
-        for k in ("traffic", "crowd", "seed"):
+        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "model", "seed")}
+        for k in ("traffic", "crowd", "surprises", "seed"):
             opts[k] = int(opts[k]) if opts[k] is not None else None      # Godot envoie des nombres à virgule
         try:
-            for msg in engine.run(opts):
+            control = None if req.get("unpaced") else Control(poll)
+            for msg in engine.run(opts, control):
                 send({**msg, "id": rid})
-                if pending():
-                    break
+                poll() if control is None else None
+        except Interrupted:
+            continue
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception as err:
@@ -83,7 +102,7 @@ def to_file(args):
     from .engine import Engine
     data, frames = None, []
     for msg in Engine(verbose=True).run(dict(mode=args.mode, kind=args.kind, traffic=args.traffic, crowd=args.crowd,
-                                             maneuver=args.maneuver, seed=args.seed)):
+                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, model=args.model, seed=args.seed)):
         if msg["type"] == "start":
             data = msg["data"]
             frames = data["frames"]
@@ -106,6 +125,9 @@ def main():
     ap.add_argument("--traffic", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--crowd", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--maneuver", choices=TYPES, default="creneau")
+    ap.add_argument("--surprises", type=int, choices=[0, 1, 2], default=1)
+    ap.add_argument("--weather", choices=["clear", "rain", "fog"], default="clear")
+    ap.add_argument("--model", choices=["new", "old"], default="new")
     ap.add_argument("--seed", type=int)
     args = ap.parse_args()
     if args.connect:

@@ -8,6 +8,9 @@ Obstacles exacts (rectangles orientés) : collisions par le théorème des axes 
 intersection rayon/segment. Précision au centimètre, contrairement à la carte raster de la conduite.
 
 Difficulté réglable (0 = facile -> 1 = réaliste) : distance de départ, longueur du créneau, bruit de pose.
+
+Avec `messy`, le monde n'est plus idéal : voisins décalés, de travers ou qui débordent sur la place, place plus
+ou moins serrée, créneau avec une voiture devant, derrière, les deux ou aucune, rue plus ou moins large.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ TYPES = ["bataille", "epi", "creneau"]
 RUNNING, PARKED, COLLISION, OUT, TIMEOUT = range(5)
 REASONS = ["running", "parked", "collision", "out_of_lot", "timeout"]
 CAR_L, CAR_W = 4.6, 1.85
-M_OBS = 14                     # obstacles max par épisode (voitures garées, trottoirs, murs)
+M_OBS = 16                     # obstacles max par épisode (voitures garées, trottoirs, murs)
 
 
 @dataclass
@@ -34,6 +37,10 @@ class ParkingConfig:
     types: tuple[int, ...] = (BATAILLE, EPI, CRENEAU)
     difficulty: float = 0.0          # 0 -> 1 (le curriculum l'augmente)
     occupancy: float = 0.75          # proba qu'une place voisine soit occupée
+    messy: float = 0.0               # part d'épisodes « réalistes » (voisins mal garés, places et rues variables)
+    row_ends: tuple[float, float, float] = (0.55, 0.17, 0.16)   # créneau réaliste : voitures devant et derrière,
+                                     # devant seulement, derrière seulement (sinon : aucune)
+    from_behind: float = 0.15        # créneau réaliste : part de départs avant la place (il faut d'abord la dépasser)
     near_start: float = 0.6          # proba (x (1 - difficulté)) de partir déjà engagé dans la manœuvre
     bataille_reverse: bool = False   # bataille : seule l'entrée en marche arrière est acceptée (garé face à l'allée)
                                      # (curriculum « inversé » : on apprend la fin de la manœuvre d'abord)
@@ -119,6 +126,11 @@ class ParkingEnv:
         cfg, rng = self.cfg, self.rng
         d = cfg.difficulty
         kind = int(rng.choice(cfg.types))
+        if cfg.messy > 0 and rng.random() < cfg.messy:
+            kind, boxes, g, spot, start, bounds = self._messy_scenario(kind)
+            if rng.random() < cfg.near_start * (1.0 - d):
+                start = self._near_start(boxes, g, start, rng) or start
+            return kind, boxes, g, spot, start, bounds
         boxes = []                                           # (cx, cy, h, L, W)
 
         def parked(cx, cy, h):
@@ -181,6 +193,95 @@ class ParkingEnv:
         if rng.random() < cfg.near_start * (1.0 - d):
             start = self._near_start(boxes, (gx, gy, gyaw), start, rng) or start
         return kind, boxes, (gx, gy, gyaw), spot, start, bounds
+
+    def _messy_scenario(self, kind: int):
+        """Parking tel qu'on le trouve en vrai. Reste toujours faisable : au moins 27 cm de chaque côté en
+        bataille et en épi, 40 cm devant et derrière en créneau."""
+        cfg, rng = self.cfg, self.rng
+        mess = rng.uniform(0.2, 1.0)                          # soin des autres conducteurs, variable d'un parking à l'autre
+
+        def sloppy(lat, lon, yaw):
+            """Écarts d'une voiture mal garée : (latéral, longitudinal, angle)."""
+            g = np.clip(rng.normal(0, 1, 3), -2.2, 2.2) * mess
+            return lat * g[0], lon * g[1], yaw * g[2]
+
+        boxes = []
+        if kind == CRENEAU:
+            lane_y = -1.1
+            u = rng.random()                                  # voisins : les deux, devant, derrière, aucun
+            both, only_f, only_r = cfg.row_ends
+            front, rear = u < both + only_f, u < both or both + only_f <= u < both + only_f + only_r
+            gap = rng.uniform(5.4, 7.6)
+            for side, on in ((1, front), (-1, rear)):
+                if on:
+                    dy, _, dh = sloppy(0.11, 0.0, 0.045)
+                    c = _box_corners(np.array(0.0), np.array(0.0), np.array(dh), CAR_L, CAR_W)[:, 0]
+                    x = gap / 2 - c.min() if side > 0 else -gap / 2 - c.max()      # la longueur libre est exacte
+                    boxes.append((x, lane_y + dy, dh, CAR_L, CAR_W))
+                if rng.random() < cfg.occupancy:              # la suivante dans la file
+                    dy, dx, dh = sloppy(0.11, 0.3, 0.045)
+                    boxes.append((side * (gap / 2 + CAR_L * 1.5 + 1.3) + dx * side, lane_y + dy, dh, CAR_L, CAR_W))
+            far = rng.uniform(5.6, 9.0)
+            boxes.append((0.0, -3.2, 0.0, 50.0, 2.0))
+            boxes.append((0.0, far + 0.5, 0.0, 50.0, 1.0))
+            goal = (0.0, lane_y, 0.0)
+            spot = _box_corners(np.array(0.0), np.array(lane_y), np.array(0.0), gap, 2.2)
+            sx = gap / 2 + CAR_L / 2 + rng.uniform(0.0, 5.0)
+            if rng.random() < cfg.from_behind:
+                sx = -(gap / 2 + CAR_L / 2 + rng.uniform(0.5, 5.0))                # il arrive avant la place
+            start = (sx, rng.uniform(1.7, 2.9), rng.normal(0, 0.08))
+            return kind, boxes, goal, spot, start, (-25, -2.2, 25, far)
+
+        W, D = 2.6, 5.0
+        ang = np.pi / 2 if kind == BATAILLE else np.radians(60)
+        pitch = W / np.sin(ang)
+        h = np.pi / 2 if kind == BATAILLE else -ang
+        t = np.array([0.0, -1.0]) if kind == BATAILLE else np.array([np.cos(h), np.sin(h)])     # vers le fond de la place
+        nrm = np.array([-t[1], t[0]])                         # axe latéral de la place
+        ctr = t * D / 2
+        edge = {-1: -1e3, 1: 1e3}                             # bords intérieurs des deux voisines, sur l'axe latéral
+        for k in range(-3, 4):
+            if k == 0 or rng.random() >= cfg.occupancy:
+                continue
+            c0 = ctr + np.array([k * pitch, 0.0])
+            for _ in range(20):
+                a, b, dh = sloppy(0.27, 0.24, 0.055)
+                c = c0 + nrm * a + t * min(b, 0.3)            # peut dépasser dans l'allée, pas traverser le mur du fond
+                hh = h + dh + (np.pi if kind == BATAILLE and rng.random() < 0.5 else 0.0)
+                if abs(k) > 1:
+                    break
+                lat = (_box_corners(np.array(c[0]), np.array(c[1]), np.array(hh), CAR_L, CAR_W) - ctr) @ nrm
+                side = int(np.sign(lat.mean()))
+                e = lat.min() if side > 0 else lat.max()
+                other = edge[-side]
+                free = (e - max(other, -W)) if side > 0 else (min(other, W) - e)
+                if free > CAR_W + 0.55:
+                    edge[side] = e
+                    break
+            else:
+                continue
+            boxes.append((c[0], c[1], hh, CAR_L, CAR_W))
+        # on vise le milieu de l'espace libre quand une voisine déborde (35 cm de marge si possible)
+        room = edge[1] - edge[-1] - CAR_W
+        m = min(0.35, room / 2)
+        shift = float(np.clip(0.0, edge[-1] + CAR_W / 2 + m, edge[1] - CAR_W / 2 - m))
+        g = ctr + nrm * shift
+        gyaw = -np.pi / 2 if kind == BATAILLE else h
+        spot = _box_corners(np.array(ctr[0]), np.array(ctr[1]), np.array(h), D, W)
+        depth = D if kind == BATAILLE else D * np.sin(ang) + 0.7
+        boxes.append((0.0, -depth - 0.5, 0.0, 40.0, 1.0))
+        if kind == BATAILLE and rng.random() < 0.5:           # allée de parking : une rangée en face
+            aisle = rng.uniform(6.3, 8.0)
+            for k in range(-3, 4):
+                if rng.random() < cfg.occupancy:
+                    a, b, dh = sloppy(0.27, 0.24, 0.055)
+                    boxes.append((k * W + a, aisle + D / 2 + max(b, -0.3), np.pi / 2 + dh, CAR_L, CAR_W))
+            far = aisle + D + 0.5
+        else:                                                 # rue : un trottoir en face
+            far = rng.uniform(6.8, 10.0)
+        boxes.append((0.0, far + 0.5, 0.0, 40.0, 1.0))
+        start = (-rng.uniform(3.0, 12.0), rng.uniform(2.3, 4.5), rng.normal(0, 0.10))
+        return kind, boxes, (float(g[0]), float(g[1]), gyaw), spot, start, (-20, -depth - 1.0, 20, far + 0.5)
 
     def _near_start(self, boxes, goal, start, rng):
         """Pose de départ entre la cible et le départ normal, sans collision (tirage avec rejet)."""

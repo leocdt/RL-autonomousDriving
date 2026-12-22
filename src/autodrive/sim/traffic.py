@@ -40,6 +40,7 @@ class LeadTraffic:
         self.x = np.full((n, k), 1e6, f32)
         self.y = np.full((n, k), 1e6, f32)
         self.h = np.zeros((n, k), f32)
+        self.panic = np.zeros((n, k), f32)          # arrêt brusque en cours : temps restant (s)
 
     def clear(self, e):
         self.active[e] = False
@@ -68,6 +69,7 @@ class LeadTraffic:
         self.cw_ptr[e, j] = int(np.searchsorted(cws[:, C_S], s_new + CAR_LEN / 2)) if len(cws) else 0
         self.stop_ok[e, j] = False
         self.stop_wait[e, j] = 0.0
+        self.panic[e, j] = 0.0
         return True
 
     def spawn_initial(self, env, e_idx: np.ndarray, rng):
@@ -146,6 +148,12 @@ class LeadTraffic:
         gap_cw = env.cw_tbl[crow, C_S] - 1.5 - front - 1.0
         a = np.where(busy & (gap_cw > -1.0), np.minimum(a, idm_accel(self.v, v0, gap_cw, self.v)), a)
 
+        # 4) arrêt brusque (la voiture de devant pile, puis reste arrêtée un moment)
+        if env.cfg.lead_panic > 0:
+            start = act & (self.panic <= 0) & (env.rng.random((n, k)) < env.cfg.lead_panic * dt)
+            hold = env.rng.uniform(2.0, 14.0, (n, k))
+            self.panic = np.where(start, hold, np.maximum(self.panic - dt, 0.0)).astype(f32)
+            a = np.where(self.panic > 0, -6.5, a)
         a = np.clip(a, -9.0, IDM_A)
         self.v = np.where(act, np.maximum(self.v + a * dt, 0.0), 0.0).astype(f32)
         self.s = np.where(act, self.s + self.v * dt, self.s).astype(f32)
@@ -166,3 +174,66 @@ class LeadTraffic:
         self.x = np.where(self.active, p[..., RX], 1e6).astype(f32)
         self.y = np.where(self.active, p[..., RY], 1e6).astype(f32)
         self.h = p[..., RH].astype(f32)
+
+
+class Oncoming:
+    """Voitures en sens inverse, sur la voie d'en face (entraînement) : rouler à gauche a un risque.
+
+    Elles suivent l'itinéraire de l'agent à l'envers, disparaissent aux carrefours et freinent devant un
+    imprévu. L'agent les voit au lidar, plus deux entrées (bloc « hazard ») : proximité et vitesse.
+    """
+
+    def __init__(self, n: int, k: int = 3):
+        self.n, self.k = n, k
+        self.active = np.zeros((n, k), bool)
+        self.s = np.zeros((n, k), f32)
+        self.v = np.zeros((n, k), f32)
+        self.x = np.full((n, k), 1e6, f32)
+        self.y = np.full((n, k), 1e6, f32)
+        self.h = np.zeros((n, k), f32)
+        self.flow = np.zeros(n, f32)              # apparitions par seconde, propre à chaque épisode
+
+    def reset(self, env, e):
+        self.active[e] = False
+        self.x[e] = self.y[e] = 1e6
+        busy = env.rng.random(len(e)) < env.cfg.oncoming
+        self.flow[e] = np.where(busy, env.rng.uniform(0.1, 0.6, len(e)), 0.0)
+
+    def update(self, env, dt: float):
+        if env.cfg.oncoming <= 0:
+            return
+        rng, pool = env.rng, env.pool
+        for e in np.nonzero(rng.random(self.n) < self.flow * dt)[0]:
+            free = np.nonzero(~self.active[e])[0]
+            s = float(env.s[e]) + rng.uniform(45.0, 110.0)
+            if not len(free) or s > float(env.rtotal[e]) - 5.0 or np.any(self.active[e] & (np.abs(self.s[e] - s) < 15.0)):
+                continue
+            i = min(int(s / ROUTE_STEP), int(env.rlen[e]) - 1)
+            p = pool.route_flat[env.roff[e] + i]
+            if p[RJUNC] < 0.5:
+                self.active[e, free[0]], self.s[e, free[0]] = True, s
+                self.v[e, free[0]] = p[RVADV] * rng.uniform(0.6, 1.0)
+        if not self.active.any():
+            return
+        idx = np.clip((self.s / ROUTE_STEP).astype(np.int64), 0, env.rlen[:, None] - 1)
+        p = pool.route_flat[env.roff[:, None] + idx]
+        a = np.clip(0.6 * (0.9 * p[..., RVADV] - self.v), -2.0, 1.5)
+        hz = env.hazards
+        d = self.s - CAR_LEN / 2 - hz.s[:, None]                          # imprévu devant elles
+        stop = (hz.state[:, None] == 2) & (d > -1.0) & (d < 45.0)
+        a = np.where(stop, -self.v ** 2 / (2 * np.maximum(d - 2.0, 0.5)), a)
+        self.v = np.clip(self.v + np.maximum(a, -8.0) * dt, 0.0, 30.0).astype(f32)
+        self.s = (self.s - self.v * dt).astype(f32)
+        self.active &= (self.s > env.s[:, None] - 20.0) & (self.s > 1.0) & (p[..., RJUNC] < 0.5)
+        idx = np.clip((self.s / ROUTE_STEP).astype(np.int64), 0, env.rlen[:, None] - 1)
+        p = pool.route_flat[env.roff[:, None] + idx]
+        self.x = np.where(self.active, p[..., RX] - np.sin(p[..., RH]) * 3.5, 1e6).astype(f32)
+        self.y = np.where(self.active, p[..., RY] + np.cos(p[..., RH]) * 3.5, 1e6).astype(f32)
+        self.h = (p[..., RH] + np.pi).astype(f32)
+
+    def nearest(self, env):
+        """(distance pare-chocs à pare-chocs, vitesse) de la prochaine voiture d'en face ; 1e3 s'il n'y en a pas."""
+        gap = np.where(self.active & (self.s > env.s[:, None] - CAR_LEN), self.s - env.s[:, None] - CAR_LEN, 1e3)
+        j = gap.argmin(1)
+        r = np.arange(self.n)
+        return gap[r, j], np.where(gap[r, j] < 1e3, self.v[r, j], 0.0)

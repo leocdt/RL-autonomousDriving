@@ -12,3 +12,5 @@ tools/
 docs/*.pdf
 docs/IA_RL_slides
 docs/videos/
+# courses gardées depuis le launcher
+viewer/data/courses/

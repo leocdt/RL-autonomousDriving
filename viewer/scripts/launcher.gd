@@ -3,6 +3,10 @@ extends CanvasLayer
 ## journée et l'affichage des décisions du modèle.
 
 signal launch(opts: Dictionary)
+signal demo_requested
+signal replay_requested(file: String)
+
+const SAVED := "res://data/courses"
 
 const INK := Color(0.93, 0.95, 0.97)
 const DIM := Color(0.66, 0.71, 0.78)
@@ -18,19 +22,24 @@ const ROWS := [
 	["kind", "Décor", ["Ville", "Campagne"]],
 	["traffic", "Circulation", ["Légère", "Dense", "Très dense"]],
 	["crowd", "Piétons", ["Foule légère", "Dense", "Très dense"]],
+	["surprises", "Imprévus", ["Aucun", "Rares", "Fréquents"]],
 	["maneuver", "Stationnement", ["Créneau", "Bataille", "Épi"]],
 	["hour", "Moment", ["Jour", "Soir", "Nuit"]],
+	["weather", "Météo", ["Dégagé", "Pluie", "Brouillard"]],
+	["model", "Modèle", ["Nouveau", "Avant réentraînement"]],
 	["sight", "Décisions du modèle", ["Affichées", "Masquées"]],
 ]
 const VALUES := {"mode": ["route", "parking", "enchaine"], "kind": ["city", "countryside"],
-		"maneuver": ["creneau", "bataille", "epi"]}
+		"maneuver": ["creneau", "bataille", "epi"], "weather": ["clear", "rain", "fog"], "model": ["new", "old"]}
 
-var choice := {"mode": 0, "kind": 0, "traffic": 1, "crowd": 1, "maneuver": 0, "hour": 0, "sight": 0}
+var choice := {"mode": 0, "kind": 0, "traffic": 1, "crowd": 1, "surprises": 1, "maneuver": 0, "hour": 0, "weather": 0, "model": 0, "sight": 0}
 var rows := {}                           # clé -> {label, buttons}
 var seed_edit: LineEdit
 var go: Button
 var note: Label
 var status: Label
+var saved_row: HBoxContainer
+var saved_list: OptionButton
 
 
 func _ready() -> void:
@@ -45,22 +54,26 @@ func _ready() -> void:
 	sb.bg_color = PANEL
 	sb.content_margin_left = 40
 	sb.content_margin_right = 40
-	sb.content_margin_top = 34
-	sb.content_margin_bottom = 26
+	sb.content_margin_top = 26
+	sb.content_margin_bottom = 20
 	side.add_theme_stylebox_override("panel", sb)
 	side.anchor_bottom = 1.0
 	add_child(side)
 	var scroll := ScrollContainer.new()                      # petites fenêtres : tout reste accessible
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	side.add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	side.add_child(outer)
+	outer.add_child(scroll)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 13)
+	col.add_theme_constant_override("separation", 9)
 	col.custom_minimum_size.x = 590
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(col)
 
 	col.add_child(_label("autodrive", 38, INK))
-	var intro := _label("Chaque course est calculée au moment où tu la lances, sur une carte jamais vue.", 16, DIM)
+	var intro := _label("Le modèle conduit en direct, sur une carte qu'il n'a jamais vue.", 16, DIM)
 	col.add_child(intro)
 	col.add_child(_gap(6))
 	for r in ROWS:
@@ -73,7 +86,7 @@ func _ready() -> void:
 
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 18)
-	col.add_child(foot)
+	outer.add_child(foot)                                    # toujours visible, même dans une petite fenêtre
 	go = Button.new()
 	go.text = "Lancer"
 	go.custom_minimum_size = Vector2(190, 50)
@@ -83,11 +96,36 @@ func _ready() -> void:
 		go.add_theme_color_override(c, ON_ACCENT)
 	go.pressed.connect(_launch)
 	foot.add_child(go)
+	var demo := _side_button("Démonstration")
+	demo.custom_minimum_size = Vector2(160, 50)
+	demo.tooltip_text = "Enchaîne des scénarios variés, jusqu'à ce que tu appuies sur Échap"
+	demo.pressed.connect(func():
+		if not go.disabled:
+			demo_requested.emit())
+	foot.add_child(demo)
 	status = _label("", 15, DIM)
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	foot.add_child(status)
+	saved_row = HBoxContainer.new()
+	saved_row.add_theme_constant_override("separation", 6)
+	var sl := _label("Courses gardées", 16, INK)
+	sl.custom_minimum_size.x = 168
+	saved_row.add_child(sl)
+	saved_list = OptionButton.new()
+	saved_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	saved_list.custom_minimum_size.y = 35
+	saved_list.fit_to_longest_item = false
+	saved_list.clip_text = true
+	saved_list.add_theme_font_size_override("font_size", 15)
+	_style(saved_list, CELL, CELL_HOVER, CELL, 8)
+	saved_row.add_child(saved_list)
+	var open := _side_button("Revoir")
+	open.pressed.connect(func(): replay_requested.emit(SAVED + "/" + saved_list.get_item_metadata(saved_list.selected)))
+	saved_row.add_child(open)
+	outer.add_child(saved_row)
+	refresh_saved()
 	_refresh()
 	go.grab_focus()
 
@@ -98,6 +136,29 @@ func _label(txt: String, size_px: int, col: Color) -> Label:
 	l.add_theme_font_size_override("font_size", size_px)
 	l.add_theme_color_override("font_color", col)
 	return l
+
+
+func _side_button(txt: String) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(90, 35)
+	b.add_theme_font_size_override("font_size", 16)
+	_style(b, CELL, CELL_HOVER, ACCENT, 8)
+	b.add_theme_color_override("font_color", INK)
+	return b
+
+
+## Courses enregistrées pendant le visionnage (touche P), la plus récente d'abord.
+func refresh_saved() -> void:
+	var files := Array(DirAccess.get_files_at(SAVED)).filter(func(f): return f.ends_with(".json")) if DirAccess.dir_exists_absolute(SAVED) else []
+	files.sort()
+	files.reverse()
+	saved_list.clear()
+	for f in files:
+		var parts: PackedStringArray = (f as String).trim_suffix(".json").split("_", true, 2)
+		saved_list.add_item("%s à %s  ·  %s" % [parts[0], parts[1].replace("-", " h "), parts[2].replace("_", " ")] if parts.size() == 3 else f)
+		saved_list.set_item_metadata(saved_list.item_count - 1, f)
+	saved_row.visible = not files.is_empty()
 
 
 func _gap(h: float) -> Control:
@@ -136,7 +197,7 @@ func _row(key: String, title: String, options: Array) -> Control:
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = choice[key] == k
-		b.custom_minimum_size = Vector2(0, 38)
+		b.custom_minimum_size = Vector2(0, 35)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_stretch_ratio = 1.7 if (options[k] as String).length() > 14 else 1.0
 		b.clip_text = true
@@ -198,17 +259,26 @@ func _refresh() -> void:
 	var lot: bool = choice["mode"] == 1
 	_enable("kind", not lot)
 	_enable("crowd", not lot)
+	_enable("surprises", not lot)
 	_enable("maneuver", choice["mode"] != 0)
 	if lot:
 		_rename("traffic", "Places occupées", ["Peu", "La plupart", "Presque toutes"])
 	else:
 		_rename("traffic", "Circulation", ["Légère", "Dense", "Très dense"])
-	if lot:
+	if choice["model"] == 1:
+		note.text = "Ancien modèle, qui n'a jamais appris les imprévus ni les parkings mal rangés. Avec le même numéro de scénario, la comparaison est directe."
+	elif lot:
 		note.text = "Un second modèle, entraîné séparément, gare la voiture sur un parking."
+	elif choice["weather"] == 1:
+		note.text = "Pluie : 30 % d'adhérence en moins et capteurs un peu brouillés. Le modèle sait que la route glisse."
+	elif choice["weather"] == 2:
+		note.text = "Brouillard : les distances perçues par le modèle deviennent imprécises (erreurs de 1 à 2 m)."
 	elif choice["mode"] == 2:
 		note.text = "Le modèle de conduite roule et s'arrête devant les places, puis passe la main au modèle de stationnement. Plus la rue est chargée, plus il y a de voitures garées."
 	elif choice["kind"] == 1:
-		note.text = "À la campagne, les passages piétons sont rares : on croise peu de monde."
+		note.text = "À la campagne, on croise peu de piétons. Imprévus : un chevreuil, un sanglier ou un renard traverse, une voiture mal garée déborde, ou celle de devant pile."
+	elif choice["surprises"] > 0:
+		note.text = "Imprévus : un enfant surgit sans regarder, une voiture mal garée déborde, ou la voiture de devant pile. Tu peux aussi les provoquer pendant la course."
 	else:
 		note.text = ""
 
@@ -220,7 +290,7 @@ func set_status(txt: String, busy := false) -> void:
 
 
 func options() -> Dictionary:
-	var o := {"traffic": choice["traffic"], "crowd": choice["crowd"], "hour": HOURS[choice["hour"]],
+	var o := {"traffic": choice["traffic"], "crowd": choice["crowd"], "surprises": choice["surprises"], "hour": HOURS[choice["hour"]],
 			"perception": choice["sight"] == 0, "seed": null}
 	for k in VALUES:
 		o[k] = VALUES[k][choice[k]]
