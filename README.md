@@ -44,7 +44,7 @@ python3 -m venv .venv
 .venv/bin/python -m autodrive.train ... --resume runs/rl_final/latest.pt
 
 # évaluer sur des cartes jamais vues (5 scénarios : routes vides, feux/stops, piétons, trafic, tout)
-.venv/bin/python -m autodrive.evaluate runs/rl_v10_s1/final_24M.pt
+.venv/bin/python -m autodrive.evaluate runs/rl_v10_s1/final_40M.pt
 .venv/bin/python -m autodrive.evaluate --baseline expert          # ou --baseline pursuit
 .venv/bin/python -m autodrive.evaluate_parking runs/park_v2/latest.pt --episodes 1000
 
@@ -65,7 +65,7 @@ végétation, cycle jour/nuit. Détails, touches et options : [`viewer/README.md
 
 ```bash
 # exporter un épisode de conduite (carte + trajectoires) ou de stationnement
-.venv/bin/python -m autodrive.export3d runs/rl_v10_s1/final_24M.pt --kind city --require-goal --out viewer/data/rl_city.json
+.venv/bin/python -m autodrive.export3d runs/rl_v10_s1/final_40M.pt --kind city --require-goal --out viewer/data/rl_city.json
 .venv/bin/python -m autodrive.export_parking3d --kind creneau        # bataille | epi | creneau
 # le rejouer
 tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_demo_city.json
