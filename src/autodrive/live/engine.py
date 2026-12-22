@@ -92,6 +92,7 @@ class LiveEnv(DriveEnv):
         hz, v, rng = self.hazards, float(self.v[0]), self.rng
         if hz.state[0] == ACTIVE or v < 2.0:
             return False
+        hz.planned_u[0] = np.nan
         a = float(rng.uniform(4.0, 7.5))
         s = float(self.s[0]) + CAR_LEN / 2 + float(hz.trigger_distance(v, a * self.grip_of(0))) + 0.05
         tr = self.traffic
@@ -104,10 +105,11 @@ class LiveEnv(DriveEnv):
     def provoke_parked(self) -> bool:
         """Une voiture mal garée apparaît plus loin sur l'itinéraire, hors carrefour."""
         hz = self.hazards
-        if hz.state[0] == ACTIVE:
+        if hz.state[0] == ACTIVE or (hz.state[0] == ARMED and hz.kind[0] == PARKED and hz.s[0] - self.s[0] < 130.0):
             return False
-        hz._arm(self, 0, float(self.s[0]) + 62.0)
-        if hz.state[0] != ARMED or hz.s[0] > self.s[0] + 130.0:
+        hz.planned_u[0] = np.nan
+        hz._arm(self, 0, float(self.s[0]) + 75.0)
+        if hz.state[0] != ARMED or hz.s[0] > self.s[0] + 145.0:
             return False
         hz.kind[0] = PARKED
         return True
@@ -125,6 +127,16 @@ class LiveEnv(DriveEnv):
             return False
         self.light_clock[0] += (g1 - (self.light_clock[0] + off) % cyc) % cyc + 1e-3
         return True
+
+    def parked_ahead(self) -> tuple[float, float] | None:
+        """Centre de la prochaine voiture mal garée, dès qu'elle est prévue (bien avant que l'agent la perçoive)."""
+        hz = self.hazards
+        if hz.kind[0] != PARKED or hz.state[0] not in (ARMED, ACTIVE):
+            return None
+        if hz.state[0] == ARMED and not np.isfinite(hz.planned_u[0]):
+            hz.planned_u[0] = self.rng.uniform(-1.55, -1.0)
+        u = float(hz.planned_u[0] if hz.state[0] == ARMED else hz.u[0])
+        return float(hz.px[0] - np.sin(hz.h[0]) * u), float(hz.py[0] + np.cos(hz.h[0]) * u)
 
     def _step_once(self, action):
         reward, reason = super()._step_once(action)
@@ -198,7 +210,7 @@ class Control:
             tr.cars[j].panic = 4.0
             return None
         if what == "parked":
-            return None if env.provoke_parked() else "Impossible ici : pas de place un peu plus loin"
+            return "Une voiture mal garée t'attend plus loin" if env.provoke_parked() else "Impossible ici : pas de place plus loin"
         if what == "amber":
             return None if env.provoke_amber() else "Aucun feu vert à moins de 90 m"
         return None
@@ -498,6 +510,8 @@ class _Recorder:
             speed = float(np.hypot(hz.vx[0], hz.vy[0]))
             cap = float(hz.h[0] + np.sign(hz.du[0]) * np.pi / 2)           # np.sign(0) = 0 : garée dans le sens de la route
             out["hz"] = [int(hz.kind[0]), *R2([hx, hy, (cap + np.pi) % (2 * np.pi) - np.pi, speed]), int(hz.count[0])]
+        elif (p := env.parked_ahead()) and hz.s[0] - env.s[0] < 180.0:      # au loin, pas encore perçue
+            out["hz"] = [PARKED, *R2([p[0], p[1], (hz.h[0] + np.pi) % (2 * np.pi) - np.pi, 0.0]), int(hz.count[0]) + 1]
         if env.cfg.hazard_prob > 0:
             out["av"] = [int(hz.avoided[0]), int(hz.count[0])]
         if phase == 0:

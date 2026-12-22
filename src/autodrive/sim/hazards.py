@@ -53,6 +53,7 @@ class Hazards:
         self.x = np.full((n, 3), 1e6, f32)
         self.y = np.full((n, 3), 1e6, f32)
         self.vx, self.vy = z(), z()
+        self.planned_u = np.full(n, np.nan, f32)                      # voiture mal garée déjà visible au loin (launcher)
         self.count, self.avoided, self.hard = z(np.int64), z(np.int64), z(bool)
 
     def reset(self, env, e):
@@ -115,7 +116,9 @@ class Hazards:
         rng = env.rng
         kind = int(self.kind[i])
         if kind == PARKED:
-            self.u[i], self.du[i] = rng.uniform(-1.55, -1.0), 0.0
+            u = rng.uniform(-1.55, -1.0)
+            self.u[i], self.du[i] = (self.planned_u[i] if np.isfinite(self.planned_u[i]) else u), 0.0
+            self.planned_u[i] = np.nan
             self.freeze_u[i], self.freeze_t[i], self.back[i] = 1e3, 0.0, False
             self.state[i] = ACTIVE
             self.count[i] += 1
@@ -151,7 +154,8 @@ class Hazards:
             for i in np.nonzero(due)[0]:
                 lead = tr.active[i] & (tr.s[i] > env.s[i]) & (tr.s[i] < self.s[i] + 9.0)
                 slow = env.v[i] < 3.0 and self.kind[i] != PARKED
-                if slow or d[i] < 2.0 or lead.any():     # à l'arrêt, ou une voiture masque la scène : plus loin
+                seen = np.isfinite(self.planned_u[i])            # déjà visible : elle reste là
+                if (slow or d[i] < 2.0 or lead.any()) and not seen:     # à l'arrêt, ou une voiture masque la scène : plus loin
                     self._arm(env, int(i), float(self.s[i]) + env.rng.uniform(15.0, 50.0))
                 else:
                     self._start(env, int(i), float(d[i]))

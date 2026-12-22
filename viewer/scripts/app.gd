@@ -225,7 +225,7 @@ func _on_message(msg: Dictionary) -> void:
 		"frames":
 			viewer.push_frames(msg["frames"])
 		"notice":
-			viewer.show_toast(str(msg["text"]), false)
+			viewer.show_toast(str(msg["text"]), "t'attend" in str(msg["text"]))
 		"end":
 			viewer.finish(msg["reason"], float(msg["return"]))
 		"error":

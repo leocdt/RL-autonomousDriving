@@ -482,9 +482,7 @@ class AmbientTraffic:
         idx = [j for j, c in enumerate(self.cars) if c is not None]
         if not idx:
             return
-        hz = env.hazards
-        around = (float(hz.px[0] - np.sin(hz.h[0]) * hz.u[0]), float(hz.py[0] + np.cos(hz.h[0]) * hz.u[0])) \
-            if hz.state[0] == ACTIVE and hz.kind[0] == PARKED else None
+        around = env.parked_ahead() if hasattr(env, "hazards") else None
         for j in idx:
             c = self.cars[j]
             p = g.pieces[c.pc]

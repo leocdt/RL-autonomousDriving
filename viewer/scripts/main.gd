@@ -1291,11 +1291,12 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 			break
 	if fr.has("hz"):
 		var hd := Vector2(float(fr["hz"][1]) - float(fr["e"][0]), float(fr["hz"][2]) - float(fr["e"][1])).length() - 2.3
-		if int(fr["hz"][0]) == 2:
+		if int(fr["hz"][0]) == 2 and hd < 60.0:
 			hud.set_event("Voiture mal garée  ·  %d m" % roundi(maxf(hd - 2.3, 0.0)), Color(1.0, 0.25, 0.7), "se décaler pour passer")
-		else:
+			return
+		elif int(fr["hz"][0]) != 2:
 			hud.set_event("%s sur la route !  ·  %d m" % [_hazard_name(fr["hz"]), roundi(maxf(hd, 0.0))], Color(1.0, 0.25, 0.7), "freinage d'urgence ou évitement")
-		return
+			return
 	if not goal_w.is_empty():                            # places de stationnement au bout de l'itinéraire
 		var dp := route_cum[route_cum.size() - 1] - s
 		if dp < 60.0 and (found.is_empty() or float(found[0][1]) > dp):
