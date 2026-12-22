@@ -91,7 +91,82 @@ func _st() -> SurfaceTool:
 	return st
 
 
-func build(P: Dictionary, night_f := 0.0, frames: Array = [], dt_s := 0.1) -> Node3D:
+## Places posées le long d'une rue de la carte : la bande d'asphalte à droite de la chaussée, un trottoir
+## (créneau) ou une haie au fond. Repère local : bord droit de la chaussée, axe x dans le sens de la marche.
+func _street_strip(P: Dictionary, kind: String) -> void:
+	var z: Array = P["strip"]
+	var x0: float = z[0]
+	var x1: float = z[1]
+	var depth: float = z[2]
+	var edge: float = z[3]
+	var asphalt := _st()
+	_rect(asphalt, (x0 + x1) / 2, (edge - depth) / 2, 0.0, x1 - x0, depth + edge, 0.0)
+	var rsm := ShaderMaterial.new()
+	rsm.shader = load("res://shaders/road.gdshader")
+	rsm.set_shader_parameter("base_color", Color(0.25, 0.25, 0.27))
+	_mesh(asphalt, rsm)
+	var curb_top := _st()
+	var curb_side := _st()
+	var top := _st()
+	for x in [x0, x1]:                                            # bordures aux deux bouts
+		_block(curb_top, curb_side, x, (edge - depth) / 2 - 0.1, PI / 2, depth + edge - 0.2, 0.25, 0.14)
+	var w := 2.5 if kind == "creneau" else 1.0
+	_block(curb_top, curb_side, (x0 + x1) / 2, -depth - w / 2, 0.0, x1 - x0 + 0.25, w, 0.14)
+	_rect(top, (x0 + x1) / 2, -depth - w / 2 - 0.1, 0.0, x1 - x0 - 0.1, w - 0.35, 0.144)
+	var cm := Props.mat(Color(0.78, 0.77, 0.74), 0.85)
+	_mesh(curb_top, cm)
+	_mesh(curb_side, cm)
+	if kind == "creneau":
+		var swm := ShaderMaterial.new()
+		swm.shader = load("res://shaders/sidewalk.gdshader")
+		_mesh(top, swm)
+		return
+	_mesh(top, Props.mat(Color(0.3, 0.45, 0.2), 0.95))
+	var hs := _st()
+	var n := int((x1 - x0) / 2.4)
+	for k in n:
+		var hh := rng.randf_range(0.8, 1.0)
+		Props.st_box(hs, v3(x0 + (k + 0.5) * (x1 - x0) / n, -depth - 0.55, 0.14 + hh / 2.0), Vector3((x1 - x0) / n - 0.12, hh, 0.6))
+	_mesh(hs, Props.mat(Color(0.18, 0.36, 0.15), 0.95), true)
+
+
+## Trace de la manœuvre à partir de l'image i0 (avant / arrière), révélée au fil du temps (shader trace).
+func add_trace(parent: Node3D, frames: Array, i0: int, dt_s: float) -> Array:
+	dt = dt_s
+	root = parent
+	var fwd := _st()
+	var rev := _st()
+	for i in range(i0, frames.size() - 1):
+		var e0: Array = frames[i]["e"]
+		var e1: Array = frames[i + 1]["e"]
+		var p0 := Vector2(e0[0], e0[1])
+		var p1 := Vector2(e1[0], e1[1])
+		if p0.distance_to(p1) < 0.005:
+			continue
+		var st := rev if float(e1[4]) < 0.0 else fwd
+		var d := (p1 - p0).normalized()
+		var n := Vector2(-d.y, d.x) * 0.05
+		var t0 := Vector2(i * dt, 0)
+		var t1 := Vector2((i + 1) * dt, 0)
+		var a0 := v3(p0.x + n.x, p0.y + n.y, 0.05)
+		var a1 := v3(p1.x + n.x, p1.y + n.y, 0.05)
+		var b1 := v3(p1.x - n.x, p1.y - n.y, 0.05)
+		var b0 := v3(p0.x - n.x, p0.y - n.y, 0.05)
+		_tri(st, a0, a1, b1, t0, t1, t1)
+		_tri(st, a0, b1, b0, t0, t1, t0)
+	var mats: Array = []
+	for pair in [[fwd, Color(0.3, 0.65, 1.0), "TraceFwd"], [rev, Color(1.0, 0.6, 0.15), "TraceRev"]]:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/trace.gdshader")
+		m.set_shader_parameter("col", pair[1])
+		mats.append(m)
+		var mi := _mesh(pair[0], m)
+		mi.name = pair[2]
+	return mats
+
+
+## embedded : la scène est posée dans une rue de la carte (ni sol, ni décor, ni côté opposé).
+func build(P: Dictionary, night_f := 0.0, frames: Array = [], dt_s := 0.1, embedded := false) -> Node3D:
 	dt = dt_s
 	root = Node3D.new()
 	root.name = "Parking"
@@ -104,6 +179,105 @@ func build(P: Dictionary, night_f := 0.0, frames: Array = [], dt_s := 0.1) -> No
 	var xmax: float = b[2]
 	var ymax: float = b[3]
 
+	if embedded:
+		_street_strip(P, kind)
+	else:
+		_surroundings(P, kind, xmin, ymin, xmax, ymax)
+
+	# --- marquage au sol
+	var paint := _st()
+	for ln in P["lines"]:
+		var a := Vector2(ln[0], ln[1])
+		var bb := Vector2(ln[2], ln[3])
+		var d := bb - a
+		if d.length() < 0.01:
+			continue
+		var mid := (a + bb) / 2.0
+		_rect(paint, mid.x, mid.y, d.angle(), d.length(), 0.12, 0.012)
+	var pmat := Props.mat(Color(0.93, 0.93, 0.9), 0.6)
+	_mesh(paint, pmat)
+	# pictogramme « P » peint dans l'allée
+	var lbl := Label3D.new()
+	lbl.text = "P"
+	lbl.font_size = 160
+	lbl.pixel_size = 0.01
+	lbl.modulate = Color(0.93, 0.93, 0.9, 0.9)
+	lbl.shaded = true
+	lbl.double_sided = false
+	lbl.rotation = Vector3(-PI / 2, -PI / 2, 0)
+	if kind == "creneau":
+		lbl.position = v3(float(P["goal"][0]), float(P["goal"][1]), 0.014)
+		lbl.rotation = Vector3(-PI / 2, 0, 0)
+	else:
+		lbl.position = v3(-14.0, 3.5, 0.014)
+	if kind == "creneau" or not embedded:
+		root.add_child(lbl)
+
+	# --- place visée : cadre lumineux pulsé + flèche de sens
+	spot_mat = ShaderMaterial.new()
+	spot_mat.shader = load("res://shaders/spot.gdshader")
+	var spot: Array = P["spot"]
+	var sst := _st()
+	var pts: Array = []
+	for c in spot:
+		pts.append(Vector2(c[0], c[1]))
+	var ctr: Vector2 = (pts[0] + pts[1] + pts[2] + pts[3]) / 4.0
+	for k in 4:
+		var a: Vector2 = pts[k]
+		var bb: Vector2 = pts[(k + 1) % 4]
+		var ai := a.lerp(ctr, 0.14 / maxf(a.distance_to(ctr), 0.01))
+		var bi := bb.lerp(ctr, 0.14 / maxf(bb.distance_to(ctr), 0.01))
+		var o := Vector2(1.0, 1.0)
+		var inn := Vector2(0.0, 1.0)
+		_tri(sst, v3(a.x, a.y, 0.02), v3(bb.x, bb.y, 0.02), v3(bi.x, bi.y, 0.02), o, o, inn)
+		_tri(sst, v3(a.x, a.y, 0.02), v3(bi.x, bi.y, 0.02), v3(ai.x, ai.y, 0.02), o, inn, inn)
+	var f0 := Vector2.ZERO                                        # remplissage translucide
+	_tri(sst, v3(pts[0].x, pts[0].y, 0.016), v3(pts[1].x, pts[1].y, 0.016), v3(pts[2].x, pts[2].y, 0.016), f0, f0, f0)
+	_tri(sst, v3(pts[0].x, pts[0].y, 0.016), v3(pts[2].x, pts[2].y, 0.016), v3(pts[3].x, pts[3].y, 0.016), f0, f0, f0)
+	var spot_mi := _mesh(sst, spot_mat)
+	spot_mi.name = "Spot"
+	var g: Array = P["goal"]
+	var gh: float = g[2]
+	var fw := Vector2(cos(gh), sin(gh))
+	var lf := Vector2(-fw.y, fw.x)
+	var gc := Vector2(g[0], g[1])
+	var arrow := _st()
+	var one := Vector2(1.0, 1.0)
+	var tri := [gc + fw * 1.1, gc + fw * 0.2 + lf * 0.55, gc + fw * 0.2 - lf * 0.55]
+	_tri(arrow, v3(tri[0].x, tri[0].y, 0.022), v3(tri[1].x, tri[1].y, 0.022), v3(tri[2].x, tri[2].y, 0.022), one, one, one)
+	var sh := [gc + fw * 0.25 + lf * 0.18, gc - fw * 0.9 + lf * 0.18, gc - fw * 0.9 - lf * 0.18, gc + fw * 0.25 - lf * 0.18]
+	var shv: Array = []
+	for q in sh:
+		shv.append(v3(q.x, q.y, 0.022))
+	_tri(arrow, shv[0], shv[1], shv[2], one, one, one)
+	_tri(arrow, shv[0], shv[2], shv[3], one, one, one)
+	_mesh(arrow, spot_mat)
+
+	if frames.size() > 1:
+		trace_mats = add_trace(root, frames, 0, dt)
+
+	# --- voitures garées (obstacles de la simulation, puis décor)
+	var models_sim := [CarFactory.BERLINE, CarFactory.SUV, CarFactory.UTILITAIRE, CarFactory.BERLINE]
+	var all_cars: Array = []
+	for c in P["cars"]:
+		all_cars.append([c, true])
+	for c in P.get("deco_cars", []):
+		all_cars.append([c, false])
+	for k in all_cars.size():
+		var c: Array = all_cars[k][0]
+		var sim: bool = all_cars[k][1]
+		var model: int = models_sim[rng.randi() % models_sim.size()] if sim else CarFactory.pick_model(rng.randi())
+		var car := CarFactory.make_car(PARKED_COLORS[rng.randi() % PARKED_COLORS.size()], model, k, false, true)
+		car.position = v3(c[0], c[1], 0)
+		car.rotation.y = float(c[2])
+		root.add_child(car)
+
+	root.set_meta("spot_mat", spot_mat)
+	return root
+
+
+## Sol, terre-pleins, trottoirs et décor autour d'un parking isolé.
+func _surroundings(P: Dictionary, kind: String, xmin: float, ymin: float, xmax: float, ymax: float) -> void:
 	# --- sol : herbe autour, asphalte sur la zone du parking / de la rue
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -212,128 +386,12 @@ func build(P: Dictionary, night_f := 0.0, frames: Array = [], dt_s := 0.1) -> No
 		var hm := Props.mat(Color(0.18, 0.36, 0.15), 0.95)
 		_mesh(hs, hm, true)
 
-	# --- marquage au sol
-	var paint := _st()
-	for ln in P["lines"]:
-		var a := Vector2(ln[0], ln[1])
-		var bb := Vector2(ln[2], ln[3])
-		var d := bb - a
-		if d.length() < 0.01:
-			continue
-		var mid := (a + bb) / 2.0
-		_rect(paint, mid.x, mid.y, d.angle(), d.length(), 0.12, 0.012)
-	var pmat := Props.mat(Color(0.93, 0.93, 0.9), 0.6)
-	_mesh(paint, pmat)
-	# pictogramme « P » peint dans l'allée
-	var lbl := Label3D.new()
-	lbl.text = "P"
-	lbl.font_size = 160
-	lbl.pixel_size = 0.01
-	lbl.modulate = Color(0.93, 0.93, 0.9, 0.9)
-	lbl.shaded = true
-	lbl.double_sided = false
-	lbl.rotation = Vector3(-PI / 2, -PI / 2, 0)
-	if kind == "creneau":
-		lbl.position = v3(float(P["goal"][0]), float(P["goal"][1]), 0.014)
-		lbl.rotation = Vector3(-PI / 2, 0, 0)
-	else:
-		lbl.position = v3(-14.0, 3.5, 0.014)
-	root.add_child(lbl)
-
-	# --- place visée : cadre lumineux pulsé + flèche de sens
-	spot_mat = ShaderMaterial.new()
-	spot_mat.shader = load("res://shaders/spot.gdshader")
-	var spot: Array = P["spot"]
-	var sst := _st()
-	var pts: Array = []
-	for c in spot:
-		pts.append(Vector2(c[0], c[1]))
-	var ctr: Vector2 = (pts[0] + pts[1] + pts[2] + pts[3]) / 4.0
-	for k in 4:
-		var a: Vector2 = pts[k]
-		var bb: Vector2 = pts[(k + 1) % 4]
-		var ai := a.lerp(ctr, 0.14 / maxf(a.distance_to(ctr), 0.01))
-		var bi := bb.lerp(ctr, 0.14 / maxf(bb.distance_to(ctr), 0.01))
-		var o := Vector2(1.0, 1.0)
-		var inn := Vector2(0.0, 1.0)
-		_tri(sst, v3(a.x, a.y, 0.02), v3(bb.x, bb.y, 0.02), v3(bi.x, bi.y, 0.02), o, o, inn)
-		_tri(sst, v3(a.x, a.y, 0.02), v3(bi.x, bi.y, 0.02), v3(ai.x, ai.y, 0.02), o, inn, inn)
-	var f0 := Vector2.ZERO                                        # remplissage translucide
-	_tri(sst, v3(pts[0].x, pts[0].y, 0.016), v3(pts[1].x, pts[1].y, 0.016), v3(pts[2].x, pts[2].y, 0.016), f0, f0, f0)
-	_tri(sst, v3(pts[0].x, pts[0].y, 0.016), v3(pts[2].x, pts[2].y, 0.016), v3(pts[3].x, pts[3].y, 0.016), f0, f0, f0)
-	var spot_mi := _mesh(sst, spot_mat)
-	spot_mi.name = "Spot"
-	var g: Array = P["goal"]
-	var gh: float = g[2]
-	var fw := Vector2(cos(gh), sin(gh))
-	var lf := Vector2(-fw.y, fw.x)
-	var gc := Vector2(g[0], g[1])
-	var arrow := _st()
-	var one := Vector2(1.0, 1.0)
-	var tri := [gc + fw * 1.1, gc + fw * 0.2 + lf * 0.55, gc + fw * 0.2 - lf * 0.55]
-	_tri(arrow, v3(tri[0].x, tri[0].y, 0.022), v3(tri[1].x, tri[1].y, 0.022), v3(tri[2].x, tri[2].y, 0.022), one, one, one)
-	var sh := [gc + fw * 0.25 + lf * 0.18, gc - fw * 0.9 + lf * 0.18, gc - fw * 0.9 - lf * 0.18, gc + fw * 0.25 - lf * 0.18]
-	var shv: Array = []
-	for q in sh:
-		shv.append(v3(q.x, q.y, 0.022))
-	_tri(arrow, shv[0], shv[1], shv[2], one, one, one)
-	_tri(arrow, shv[0], shv[2], shv[3], one, one, one)
-	_mesh(arrow, spot_mat)
-
-	# --- trace de la manœuvre (avant / arrière), révélée au fil du temps (shader trace)
-	if frames.size() > 1:
-		var fwd := _st()
-		var rev := _st()
-		for i in frames.size() - 1:
-			var e0: Array = frames[i]["e"]
-			var e1: Array = frames[i + 1]["e"]
-			var p0 := Vector2(e0[0], e0[1])
-			var p1 := Vector2(e1[0], e1[1])
-			if p0.distance_to(p1) < 0.005:
-				continue
-			var st := rev if float(e1[4]) < 0.0 else fwd
-			var d := (p1 - p0).normalized()
-			var n := Vector2(-d.y, d.x) * 0.05
-			var t0 := Vector2(i * dt, 0)
-			var t1 := Vector2((i + 1) * dt, 0)
-			var a0 := v3(p0.x + n.x, p0.y + n.y, 0.03)
-			var a1 := v3(p1.x + n.x, p1.y + n.y, 0.03)
-			var b1 := v3(p1.x - n.x, p1.y - n.y, 0.03)
-			var b0 := v3(p0.x - n.x, p0.y - n.y, 0.03)
-			_tri(st, a0, a1, b1, t0, t1, t1)
-			_tri(st, a0, b1, b0, t0, t1, t0)
-		for pair in [[fwd, Color(0.3, 0.65, 1.0), "TraceFwd"], [rev, Color(1.0, 0.6, 0.15), "TraceRev"]]:
-			var m := ShaderMaterial.new()
-			m.shader = load("res://shaders/trace.gdshader")
-			m.set_shader_parameter("col", pair[1])
-			trace_mats.append(m)
-			var mi := _mesh(pair[0], m)
-			mi.name = pair[2]
-
-	# --- voitures garées (obstacles de la simulation, puis décor)
-	var models_sim := [CarFactory.BERLINE, CarFactory.SUV, CarFactory.UTILITAIRE, CarFactory.BERLINE]
-	var all_cars: Array = []
-	for c in P["cars"]:
-		all_cars.append([c, true])
-	for c in P.get("deco_cars", []):
-		all_cars.append([c, false])
-	for k in all_cars.size():
-		var c: Array = all_cars[k][0]
-		var sim: bool = all_cars[k][1]
-		var model: int = models_sim[rng.randi() % models_sim.size()] if sim else CarFactory.pick_model(rng.randi())
-		var car := CarFactory.make_car(PARKED_COLORS[rng.randi() % PARKED_COLORS.size()], model, k, false, true)
-		car.position = v3(c[0], c[1], 0)
-		car.rotation.y = float(c[2])
-		root.add_child(car)
-
 	# --- décor
 	if not bld.is_empty():
 		var road := [[-200.0, (ymin + ymax) / 2.0], [200.0, (ymin + ymax) / 2.0]]
 		Buildings.build(root, bld, true, [{"pts": road}])
 	Vegetation.build(root, trees, true)
 	_lamps(lamps)
-	root.set_meta("spot_mat", spot_mat)
-	return root
 
 
 func _lamps(items: Array) -> void:

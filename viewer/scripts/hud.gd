@@ -3,6 +3,12 @@ extends CanvasLayer
 ## (feu avec pastille de couleur, stop, passage piéton) et sa distance, raison de fin, frise de
 ## progression, aide. Variante stationnement : rapport D/R, distance et écart d'angle à la place.
 
+signal camera_picked(mode: int)
+signal perception_toggled
+signal menu_pressed
+
+const DecisionPanel = preload("res://scripts/decision_panel.gd")
+const CAMERAS := ["Poursuite", "Dessus", "Orbite", "Cinéma", "Conducteur"]
 const BG := Color(0.04, 0.05, 0.07, 0.66)
 const DIM := Color(0.72, 0.76, 0.82)
 
@@ -24,6 +30,12 @@ var help: Label
 var progress: ColorRect
 var progress_bg: ColorRect
 var bottom_panel: PanelContainer
+var banner_hint: Label
+var with_toolbar := false                  # course lancée depuis le menu : boutons cliquables
+var cam_buttons: Array = []
+var sight_button: Button
+var decision: DecisionPanel
+var decision_box: PanelContainer
 
 
 func _panel(pos_anchor: Vector2, offset := Vector2.ZERO) -> PanelContainer:
@@ -120,9 +132,16 @@ func _ready() -> void:
 
 	# --- bandeau de fin (haut centre)
 	banner_panel = _panel(Vector2(0.5, 0.0), Vector2(0, 70))
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 2)
+	banner_panel.add_child(bv)
 	banner = _label(28)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner_panel.add_child(banner)
+	bv.add_child(banner)
+	banner_hint = _label(14, DIM)
+	banner_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_hint.visible = false
+	bv.add_child(banner_hint)
 	banner_panel.visible = false
 
 	# --- frise de progression (tout en bas)
@@ -156,6 +175,96 @@ func _ready() -> void:
 	help.offset_bottom = -10
 	help.text = "Espace pause · ← → ±5 s · + − vitesse · 1 poursuite · 2 dessus · 3 orbite · 4 cinéma · 5 conducteur · M carte · I itinéraire · L lidar · R début · H aide"
 	add_child(help)
+
+	# --- décisions du réseau et boutons (haut droit)
+	if with_toolbar:
+		_build_toolbar()
+	decision_box = _panel(Vector2(1, 0), Vector2(-14, 62 if with_toolbar else 12))
+	decision = DecisionPanel.new()
+	decision_box.add_child(decision)
+	decision_box.visible = false
+
+
+func _build_toolbar() -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 4)
+	bar.anchor_left = 1
+	bar.anchor_right = 1
+	bar.offset_left = -14
+	bar.offset_right = -14
+	bar.offset_top = 12
+	bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	add_child(bar)
+	for k in CAMERAS.size():
+		var b := _tool_button("%d  %s" % [k + 1, CAMERAS[k]])
+		b.pressed.connect(func(): camera_picked.emit(k))
+		bar.add_child(b)
+		cam_buttons.append(b)
+	sight_button = _tool_button("L  Décisions")
+	sight_button.pressed.connect(func(): perception_toggled.emit())
+	bar.add_child(sight_button)
+	var m := _tool_button("Menu")
+	m.toggle_mode = false
+	m.pressed.connect(func(): menu_pressed.emit())
+	bar.add_child(m)
+
+
+func _tool_button(txt: String) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE                  # Espace et les flèches restent au visualiseur
+	b.add_theme_font_size_override("font_size", 14)
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(8)
+		sb.content_margin_left = 11
+		sb.content_margin_right = 11
+		sb.content_margin_top = 7
+		sb.content_margin_bottom = 7
+		sb.bg_color = Color(0.35, 0.7, 1.0, 0.95) if st.ends_with("pressed") else (Color(0.16, 0.19, 0.24, 0.85) if st == "hover" else BG)
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", Color(0.9, 0.92, 0.95))
+	for c in ["font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, Color(0.03, 0.06, 0.1))
+	return b
+
+
+func mark_camera(mode: int) -> void:
+	for k in cam_buttons.size():
+		(cam_buttons[k] as Button).set_pressed_no_signal(k == mode)
+
+
+func show_decision(on: bool) -> void:
+	decision_box.visible = on
+	if sight_button:
+		sight_button.set_pressed_no_signal(on)
+
+
+## Vue conducteur : le panneau de décision passe à gauche pour ne pas cacher le rétroviseur.
+func set_cockpit(on: bool) -> void:
+	var x := 0.0 if on else 1.0
+	decision_box.anchor_left = x
+	decision_box.anchor_right = x
+	decision_box.grow_horizontal = Control.GROW_DIRECTION_END if on else Control.GROW_DIRECTION_BEGIN
+	decision_box.offset_left = 14 if on else -14
+	decision_box.offset_right = decision_box.offset_left
+	decision_box.offset_top = 82 if on else (62 if with_toolbar else 12)
+	decision_box.offset_bottom = decision_box.offset_top
+	decision_box.reset_size()
+
+
+func set_decision(fr: Dictionary, v: float, view: String) -> void:
+	decision_box.visible = fr.has("a")
+	if fr.has("a"):
+		decision.show_state(fr, v, view)
+
+
+func set_banner_hint(text: String) -> void:
+	if banner_hint.text != text:
+		banner_hint.text = text
+		banner_hint.visible = text != ""
+		banner_panel.reset_size()
 
 
 func _draw_limit() -> void:
@@ -199,6 +308,8 @@ func set_speed(v_kmh: float, limit_kmh: int, over := false) -> void:
 
 
 func set_parking_mode(on: bool) -> void:
+	if (limit_kind == "parking") == on:
+		return
 	limit_kind = "parking" if on else "limit"
 	gear_lbl.visible = on
 	limit_ctrl.queue_redraw()

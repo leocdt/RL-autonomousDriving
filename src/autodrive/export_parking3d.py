@@ -10,7 +10,7 @@ voiture à chaque pas (dt = 0,1 s). Le visualiseur ne contient aucune logique : 
 Format (JSON, "version": 1, "scene": "parking") :
     dt, policy, scenario (type), reason, return, route (trajectoire [x, y] sous-échantillonnée),
     frames[{e: [x, y, cap, braquage, v, v_max], r: récompense cumulée, g: changements de sens,
-            lid: distances du lidar (m)}],
+            a: action de la politique [volant, accélération], lid: distances du lidar (m)}],
     parking{kind, kind_name, bounds [xmin, ymin, xmax, ymax], goal [x, y, cap], spot (4 coins),
             cars [[cx, cy, cap, L, W]] (obstacles de la simulation), walls [[cx, cy, cap, L, W]],
             deco_cars [[cx, cy, cap, L, W]] (décor hors zone simulée, jamais touché par la trajectoire),
@@ -99,12 +99,12 @@ def _layout(kind: int, spot: np.ndarray, goal) -> tuple[list, list, list]:
     return lines, spots, slots
 
 
-def _deco_cars(slots, traj: np.ndarray, rng) -> list:
+def _deco_cars(slots, traj: np.ndarray, rng, fill: float = 0.8) -> list:
     """Voitures garées de décor hors de la zone simulée, seulement là où la trajectoire ne passe jamais."""
     out = []
     ego = _box_corners(traj[:, 0], traj[:, 1], traj[:, 2], CAR_L + 1.0, CAR_W + 1.0) if len(traj) else None
     for cx, cy, h, _ in slots:
-        if rng.random() > 0.8:
+        if rng.random() > fill:
             continue
         hh = h + (np.pi if (rng.random() < 0.5 and abs(np.sin(h)) > 0.99) else 0.0)
         c = _box_corners(np.array(cx), np.array(cy), np.array(hh), CAR_L, CAR_W)
@@ -125,24 +125,26 @@ def record(env: ParkingEnv, policy, max_steps: int = 800) -> dict:
     frames, cum, reason = [], 0.0, "timeout"
     cfg = env.cfg
 
-    def frame(s):
+    def frame(s, a):
         return {"e": R2([s["x"], s["y"], s["yaw"], s["steer"], s["v"], cfg.max_speed]),
-                "r": round(cum, 2), "g": int(env.n_gear[0]),
+                "r": round(cum, 2), "g": int(env.n_gear[0]), "a": R2(a),
                 "lid": np.round(np.asarray(s["lidar"], float), 2).tolist()}
 
-    frames.append(frame(snap0))
+    frames.append(frame(snap0, (0.0, 0.0)))
     for _ in range(max_steps):
-        obs, r, term, trunc, info = env.step(policy(obs))
+        action = policy(obs)
+        obs, r, term, trunc, info = env.step(action)
         cum += float(r[0])
-        frames.append(frame(env.snapshot(0)))
+        frames.append(frame(env.snapshot(0), action[0]))
         if "done_idx" in info and 0 in info["done_idx"]:
             reason = env.reasons[int(info["ep_reason"][list(info["done_idx"]).index(0)])]
             break
     return {"snap0": snap0, "frames": frames, "reason": reason, "return": round(cum, 2)}
 
 
-def export_episode(policy, kind: int, seed: int, difficulty: float, name: str) -> dict:
-    env = ParkingEnv(ParkingConfig(num_envs=1, difficulty=difficulty, near_start=0.0, types=(kind,)), seed=seed)
+def export_episode(policy, kind: int, seed: int, difficulty: float, name: str, occupancy: float = 0.75) -> dict:
+    env = ParkingEnv(ParkingConfig(num_envs=1, difficulty=difficulty, near_start=0.0, types=(kind,),
+                                   occupancy=occupancy), seed=seed)
     ep = record(env, policy)
     s0 = ep.pop("snap0")
     obstacles = [_rect_params(c) for c in s0["obstacles"]]
@@ -158,7 +160,7 @@ def export_episode(policy, kind: int, seed: int, difficulty: float, name: str) -
         "parking": {
             "kind": kind, "kind_name": TYPES[kind], "bounds": R2(env.bounds[0]),
             "goal": R2(s0["goal"]), "spot": R2(s0["spot"]),
-            "cars": cars, "walls": walls, "deco_cars": _deco_cars(slots, traj, rng),
+            "cars": cars, "walls": walls, "deco_cars": _deco_cars(slots, traj, rng, min(occupancy + 0.05, 1.0)),
             "lines": R2(lines), "spots": R2(spots),
             "tol": {"long": env.cfg.tol_long, "lat": env.cfg.tol_lat, "yaw": env.cfg.tol_yaw},
             # lidar de l'agent : rayons depuis le centre de la voiture, angles relatifs au cap

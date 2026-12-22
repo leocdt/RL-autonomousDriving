@@ -1,0 +1,386 @@
+"""Fait conduire les politiques entraînées dans un scénario choisi par l'utilisateur, image par image.
+
+Trois modes : « route » (politique de conduite), « parking » (politique de stationnement) et « enchaine »
+(les deux à la suite). Ce sont deux réseaux différents, entraînés séparément : en mode enchaîné, un petit
+superviseur scripté demande l'arrêt devant les places (l'agent de conduite le reçoit comme un stop),
+attend que la voie soit libre, puis donne la main à l'agent de stationnement.
+
+`Engine.run(opts)` est un générateur de messages : `start` (carte, premières images), `frames`, `end`.
+Le premier scénario tiré est joué tel quel, réussi ou non : aucun tri des épisodes.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from ..evaluate import EVAL_OVERRIDES, SCENARIOS
+from ..export3d import R2, export_map
+from ..export_parking3d import _is_car, _layout, _rect_params, export_episode
+from ..sim.drive_env import (CAR_LEN, GOAL, NO_EVENT, REASONS, RUNNING, DriveConfig, DriveEnv)
+from ..sim.lidar import lidar_circles, lidar_static
+from ..sim.parking_env import TYPES
+from ..sim.pedestrians import CROSSING, PED_RADIUS
+from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_H, E_S, MapPool
+from ..world.routes import RS, RVADV, RX, RY
+from ..world.rules import LIGHT, STOP_SIGN, light_state
+from .ambient import AmbientTraffic
+from .crowd import CrowdPeds, Strollers
+from .site import DEPTH, EDGE, STOP_X, STRIP_X, Site, SiteParking, clear_decor, find_sites
+
+ROOT = Path(__file__).resolve().parents[3]
+DRIVE_CKPT = "runs/rl_v10_s1/final_40M.pt"
+PARK_CKPT = "runs/park_v2/latest.pt"
+TEST_SEEDS = range(100000, 100024)                 # cartes jamais vues à l'entraînement
+
+MODES = ("route", "parking", "enchaine")
+LEVELS = ("legere", "dense", "tres_dense")
+# voitures simulées autour de l'agent, et rayon de la zone simulée (m)
+TRAFFIC = {"city": ((10, 28, 55), 150.0), "countryside": ((5, 13, 26), 330.0)}
+# piétons : proba qu'un passage soit fréquenté, nombre par passage, passants sur les trottoirs
+CROWD = ((0.5, (1, 2), 10), (0.9, (2, 5), 30), (1.0, (5, 9), 60))
+OCCUPANCY = (0.4, 0.75, 0.95)                      # parking : proba qu'une place voisine soit occupée
+STOP_GAP = 5.9                                     # distance à laquelle l'agent marque l'arrêt avant un stop (mesurée, 4 à 8 m)
+DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "seed": None}
+
+
+class LiveEnv(DriveEnv):
+    """`DriveEnv` pour une seule voiture, avec trafic complet, foule et itinéraire imposé."""
+
+    def __init__(self, pool, cfg: DriveConfig, seed: int, route: int, traffic: int, crowd: int):
+        super().__init__(pool, cfg, seed)
+        self.route_forced = route
+        kind = pool.nets[pool.route_map[route]].kind
+        counts, radius = TRAFFIC[kind]
+        self.traffic = AmbientTraffic(counts[traffic], radius)
+        self.peds = CrowdPeds(CROWD[crowd][1])
+        self.peds.bind(self.cw_tbl)
+        self.park_line: float | None = None        # abscisse de l'arrêt demandé devant les places
+        self.over = False
+
+    def _pick_routes(self, k):
+        return np.full(k, self.route_forced, np.int64)
+
+    def _reset_envs(self, e):
+        if not self.over:                          # à la fin de l'épisode, on garde la dernière pose
+            super()._reset_envs(e)
+
+    def _step_once(self, action):
+        reward, reason = super()._step_once(action)
+        self.over = bool(reason[0] != RUNNING)
+        return reward, reason
+
+    def _cw_info(self, e):
+        valid, d, busy, n_busy, s_cw = super()._cw_info(e)
+        return valid, d, busy, np.minimum(n_busy, 2), s_cw      # l'agent n'a jamais vu plus de 2 piétons engagés
+
+    def _stop_info(self, e):
+        valid, d, kind, light, s_line = super()._stop_info(e)
+        if self.park_line is not None and self.park_line < s_line[0]:
+            d = np.full_like(d, self.park_line - (self.s[0] + CAR_LEN / 2))
+            return np.ones(1, bool), d, np.full(1, STOP_SIGN), np.zeros(1, np.int64), np.full(1, self.park_line)
+        return valid, d, kind, light, s_line
+
+    def tick_world(self, x, y, yaw, v):
+        """Le monde continue (feux, trafic, piétons) pendant que l'agent manœuvre ailleurs."""
+        dt = self.cfg.dt
+        self.x[:], self.y[:], self.yaw[:], self.v[:] = x, y, yaw, abs(v)
+        self._track(np.arange(1))
+        self.light_clock += dt
+        rows = np.where(self.peds.busy, self.peds.cw, -1)
+        self.traffic.update(self, dt, self.light_clock, rows)
+        tr = self.traffic
+        front = np.concatenate([self.s[:, None], tr.s], 1) + CAR_LEN / 2
+        self.peds.update(dt, self.cw_tbl, front, np.concatenate([self.v[:, None], tr.v], 1),
+                         np.concatenate([np.ones((1, 1), bool), tr.active], 1), self.s, self.rng)
+        self.traffic.maybe_respawn(self, self.rng, dt)
+
+
+class Explainer:
+    """Pourquoi l'agent ralentit : on lui repose la question sans le feu, sans les piétons, sans les voitures.
+
+    L'écart entre les vitesses visées avec et sans un élément mesure son effet réel sur la décision.
+    """
+
+    def __init__(self, env: LiveEnv, agent):
+        self.env, self.agent, self.sl = env, agent, env.obs_slices
+
+    def target_kmh(self, a_long: np.ndarray) -> np.ndarray:
+        cfg = self.env.cfg
+        frac = np.clip((a_long + 1.0 - cfg.stop_zone) / (2.0 - cfg.stop_zone), 0.0, 1.0)
+        vref = float(self.env._route_at(np.arange(1), self.env.ridx, RVADV)[0])
+        return frac * cfg.speed_scale * vref * 3.6
+
+    def __call__(self, obs: np.ndarray):
+        env, sl = self.env, self.sl
+        o = np.repeat(obs, 4, 0)
+        near = sl["near"].start if "near" in sl else None
+        o[1, sl["stop"]] = [1, 0, 0, 0, 0, 0, 0]                          # sans feu ni stop
+        o[2, sl["cw"].start + 1:sl["cw"].stop] = 0                        # sans piétons (le passage reste)
+        o[2, sl["peds"]] = 0
+        o[2, sl["lidar"]] = self._lidar(cars=True, peds=False)
+        o[3, sl["lead"]] = [1, 0, 0, 0]                                   # sans autres voitures
+        o[3, sl["lidar"]] = self._lidar(cars=False, peds=True)
+        if near is not None:
+            o[1, near], o[3, near + 2] = 0, 0
+        a = self.agent(o)
+        v = self.target_kmh(a[:, 1])
+        return a[:1], float(v[0]), [round(float(x - v[0]), 1) for x in v[1:]]
+
+    def _lidar(self, cars: bool, peds: bool) -> np.ndarray:
+        env, rng = self.env, self.env.cfg.ray_range
+        d = lidar_static(env.view, env.x, env.y, env.yaw, env.ray_angles, rng)
+        cx, cy, rad = [], [], []
+        if peds:
+            cx, cy, rad = [env.peds.x], [env.peds.y], [np.full(env.peds.m, PED_RADIUS)]
+        if cars:
+            tr = env.traffic
+            for q in env.veh.body_offsets:
+                cx.append(tr.x + q * np.cos(tr.h))
+                cy.append(tr.y + q * np.sin(tr.h))
+                rad.append(np.full(tr.k, env.veh.body_radius))
+        c = lidar_circles(env.x, env.y, env.yaw, env.ray_angles, np.concatenate(cx, 1), np.concatenate(cy, 1),
+                          np.concatenate(rad), rng)
+        return np.minimum(d, c)[0] / rng
+
+
+class Engine:
+    def __init__(self, drive_ckpt: str = DRIVE_CKPT, park_ckpt: str = PARK_CKPT, verbose: bool = False):
+        self.drive_ckpt, self.park_ckpt, self.verbose = drive_ckpt, park_ckpt, verbose
+        self._drive = self._park = self._pool = None
+
+    # ------------------------------------------------------------------------------------------ ressources
+    def drive(self):
+        if self._drive is None:
+            from ..rl.ppo import Agent
+            agent, ck = Agent.load(ROOT / self.drive_ckpt)
+            kw = {k: v for k, v in ck["env_cfg"].items() if k in DriveConfig.__dataclass_fields__ and k != "num_envs"}
+            kw.update(preview_dists=tuple(kw["preview_dists"]), **EVAL_OVERRIDES)
+            kw.update(SCENARIOS["tout"], num_envs=1, max_episode_s=900.0)   # très dense : beaucoup d'attente aux feux
+            self._drive = agent, kw
+        return self._drive
+
+    def park(self):
+        if self._park is None:
+            from ..rl.ppo import Agent
+            self._park = Agent.load(ROOT / self.park_ckpt)[0]
+        return self._park
+
+    def pool(self) -> MapPool:
+        if self._pool is None:
+            self._pool = MapPool.build(TEST_SEEDS, routes_per_map=16, verbose=self.verbose)
+        return self._pool
+
+    # ------------------------------------------------------------------------------------------ choix du scénario
+    def pick(self, opts: dict, rng) -> tuple[int, Site | None]:
+        """Itinéraire (et emplacement de stationnement) : tirage au hasard parmi ceux qui conviennent."""
+        pool = self.pool()
+        ks = [k for k in range(pool.n_routes) if pool.nets[pool.route_map[k]].kind == opts["kind"]
+              and pool.stop_cnt[k] + pool.cw_cnt[k] >= (3 if opts["kind"] == "city" else 1)]
+        if opts["mode"] != "enchaine":
+            return int(rng.choice(ks)), None
+        for k in rng.permutation(ks):
+            sites = [q for q in find_sites(pool, int(k), TYPES.index(opts["maneuver"])) if q.s < 700]
+            if sites:
+                return int(k), sites[int(rng.integers(len(sites)))]
+        raise RuntimeError("aucun emplacement de stationnement sur ces cartes")
+
+    # ------------------------------------------------------------------------------------------ épisodes
+    def run(self, opts: dict):
+        o = {**DEFAULTS, **{k: v for k, v in opts.items() if v is not None}}
+        if o["mode"] not in MODES or o["kind"] not in TRAFFIC or o["maneuver"] not in TYPES \
+                or o["traffic"] not in (0, 1, 2) or o["crowd"] not in (0, 1, 2):
+            raise ValueError(f"options invalides : {opts}")
+        seed = int(o["seed"]) if o["seed"] is not None else int(np.random.default_rng().integers(1, 100_000))
+        o["seed"] = seed
+        if o["mode"] == "parking":
+            data = export_episode(self.park(), TYPES.index(o["maneuver"]), seed, 1.0, self.park_ckpt,
+                                  occupancy=OCCUPANCY[o["traffic"]])
+            yield {"type": "start", "data": {**data, "options": o}}
+            yield {"type": "end", "reason": data["reason"], "return": data["return"]}
+            return
+        yield from self._run_road(o)
+
+    def _run_road(self, o: dict):
+        rng = np.random.default_rng(o["seed"])
+        pool = self.pool()
+        agent, kw = self.drive()
+        k, site = self.pick(o, rng)
+        m = int(pool.route_map[k])
+        ped_prob, _, n_walk = CROWD[o["crowd"]]
+        env = LiveEnv(pool, DriveConfig(**{**kw, "ped_prob": ped_prob}), int(rng.integers(1 << 31)), k,
+                      o["traffic"], o["crowd"])
+        self.env = env                                                     # pour les tests et les mesures
+        repeat = int(env.cfg.action_repeat)
+        env.cfg.action_repeat = 1                                          # une image par pas physique (0,1 s)
+        obs = env.reset()
+        if site is not None:
+            env.park_line = site.s + STOP_X[site.kind] + CAR_LEN / 2 + STOP_GAP
+        walkers = Strollers(pool.nets[m], n_walk, np.random.default_rng(o["seed"] + 1),
+                            avoid=(lambda x, y: site.contains(x, y, 0.6)) if site else None)
+        explain = Explainer(env, agent)
+        rec = _Recorder(env, m, walkers)
+
+        world = export_map(pool, m)
+        route = pool.route(k)
+        if site is not None:
+            world["decor"] = clear_decor(world["decor"], site)
+            route = route[route[:, RS] <= env.park_line - STOP_GAP]
+        header = {"version": 2, "dt": env.cfg.dt, "policy": self.drive_ckpt, "scenario": "tout", "options": o,
+                  "map": world, "route": R2(route[::4, [RX, RY]]),
+                  "sense": {"angles": R2(env.ray_angles), "range": env.cfg.ray_range,
+                            "preview": list(env.cfg.preview_dists)}}
+        park = None
+        if site is not None:
+            park = SiteParking(site.kind, OCCUPANCY[o["traffic"]], o["seed"])
+            park.reset()
+            header["park_policy"] = self.park_ckpt
+            header["parking"] = _site_json(park, site)
+
+        first, batch, reason, t = True, [], "timeout", 0
+        decision = (np.zeros((1, 2), np.float32), 0.0, [0.0, 0.0, 0.0])
+        handover = False
+        while True:
+            if t % repeat == 0:
+                decision = explain(obs)
+            batch.append(rec.frame(decision))
+            if len(batch) >= (1 if first else 10):
+                yield {"type": "start", "data": {**header, "frames": batch}} if first else {"type": "frames", "frames": batch}
+                first, batch = False, []
+            obs, r, _, _, info = env.step(decision[0])
+            rec.cum += float(r[0])
+            t += 1
+            if "done_idx" in info:
+                reason = REASONS[int(info["ep_reason"][0])]
+                batch.append(rec.frame(decision))
+                break
+            if site is not None and env.stop_ok[0] and env._stop_info(np.arange(1))[4][0] == env.park_line:
+                handover = True                                            # arrêt marqué devant les places
+                break
+        if handover:
+            reason = yield from self._park_phase(env, park, site, rec, batch)
+            batch = []
+        if batch:
+            yield {"type": "frames", "frames": batch}
+        yield {"type": "end", "reason": reason, "return": round(rec.cum, 2)}
+
+    def _park_phase(self, env: LiveEnv, park: SiteParking, site: Site, rec: "_Recorder", batch: list):
+        """Attend que la voie soit libre, puis laisse l'agent de stationnement faire la manœuvre."""
+        tr, g = env.traffic, env.traffic.graph
+        own = g.lane_id[(site.road, site.from_node)]
+        opp = g.lane_id[(site.road, env.pool.nets[rec.m].roads[site.road].other(site.from_node))]
+        mid = site.s - dict(tr.route)[own]
+        tr.block = {own: mid - 17.0, opp: g.pieces[opp].length - (mid + 15.0)}
+        span = (g.pieces[opp].length - (mid + 15.0), g.pieces[opp].length - (mid - 17.0))
+        x, y, yaw = float(env.x[0]), float(env.y[0]), float(env.yaw[0])
+        obs = park.begin(*site.to_local(x, y, yaw), float(env.steer[0]))
+        still = (np.zeros((1, 2), np.float32), 0.0, [0.0, 0.0, 0.0])
+        for i in range(250):                                               # au plus 25 s d'attente
+            env.tick_world(x, y, yaw, 0.0)
+            batch.append(rec.frame(still, park, site, phase=1))
+            if i >= 8 and tr.lane_clear(opp, *span) and tr.lane_clear(own, mid - 4.0, mid + 15.0):
+                break
+            if len(batch) >= 10:
+                yield {"type": "frames", "frames": list(batch)}
+                batch.clear()
+        reason = "timeout"
+        base = rec.cum
+        for _ in range(park.max_steps + 1):
+            a = self.park()(obs)
+            obs, r, _, _, info = park.step(a)
+            rec.cum += float(r[0])
+            x, y, yaw = site.to_world(float(park.x[0]), float(park.y[0]), float(park.yaw[0]))
+            env.tick_world(x, y, yaw, float(park.v[0]))
+            batch.append(rec.frame((a, 0.0, [0.0, 0.0, 0.0]), park, site, phase=2))
+            if "done_idx" in info:
+                reason = park.reasons[int(info["ep_reason"][0])]
+                break
+            if len(batch) >= 10:
+                yield {"type": "frames", "frames": list(batch)}
+                batch.clear()
+        self.park_return = rec.cum - base
+        yield {"type": "frames", "frames": list(batch)}
+        batch.clear()
+        return reason
+
+
+class _Recorder:
+    """État du monde à un instant, au format des images de `export3d` (plus perception et décision)."""
+
+    def __init__(self, env: LiveEnv, m: int, walkers: Strollers):
+        pool = env.pool
+        self.env, self.m, self.walkers, self.cum = env, m, walkers, 0.0
+        a0, n = pool.appr_off[m], len(pool.rules[m].approaches)
+        self.appr = env.appr_tbl[a0:a0 + n]
+        self.is_light = pool.appr_tbl[a0:a0 + n, 0].astype(int) == LIGHT
+
+    def frame(self, decision, park=None, site=None, phase: int = 0) -> dict:
+        env, a = self.env, self.appr
+        action, target, effect = decision
+        st = light_state(a[:, A_CYCLE], a[:, A_OFFSET], a[:, A_G0], a[:, A_G1], env.light_clock[0])
+        pd, tr = env.peds, env.traffic
+        ped_h = np.arctan2(pd.dir[0] * np.cos(env.cw_tbl[pd.cw[0], C_H]), -pd.dir[0] * np.sin(env.cw_tbl[pd.cw[0], C_H]))
+        e = np.arange(1)
+        x, y = float(env.x[0]), float(env.y[0])
+        out = {
+            "c": [[int(j), *R2([tr.x[0, j], tr.y[0, j], tr.h[0, j], tr.speed(j)])] for j in np.nonzero(tr.active[0])[0]],
+            "p": [[int(j), *R2([pd.x[0, j], pd.y[0, j], ped_h[j]]), int(pd.state[0, j] == CROSSING), int(pd.busy[0, j])]
+                  for j in np.nonzero(pd.active[0])[0]],
+            "w": self.walkers.step(x, y, env.cfg.dt, 45.0 if self.cum or env.t[0] else 8.0),
+            "l": np.where(self.is_light, st, -1).astype(int).tolist(),
+            "r": round(self.cum, 2),
+        }
+        if phase == 0:
+            vref = float(env._route_at(e, env.ridx, RVADV)[0])
+            snap = env.snapshot(0)
+            out["e"] = R2([x, y, snap["yaw"], snap["steer"], snap["v"], snap["vlim"]])
+            out["a"] = [round(float(action[0, 0]), 2), round(target, 1), round(vref * 3.6, 1)]
+            out["fx"] = effect
+            out["lid"] = np.round(env.lidar[0].astype(float), 1).tolist()
+            out["see"] = self._perceived(e)
+        else:
+            wx, wy, wh = site.to_world(float(park.x[0]), float(park.y[0]), float(park.yaw[0]))
+            out["e"] = R2([wx, wy, wh, park.steer[0], park.v[0], park.cfg.max_speed])
+            out["ph"], out["g"] = phase, int(park.n_gear[0])
+            out["a"] = [round(float(action[0, 0]), 2), round(float(action[0, 1]), 2)]
+            out["lid"] = np.round(park.lidar[0].astype(float), 2).tolist()
+        return out
+
+    def _perceived(self, e) -> dict:
+        """Éléments que l'agent reçoit en entrée à cet instant (pour les dessiner)."""
+        env = self.env
+        valid, d, kind, light, _ = env._stop_info(e)
+        see = {}
+        if valid[0] and d[0] < NO_EVENT:
+            see["stop"] = [round(float(d[0]), 1), int(kind[0]), int(light[0])]
+        cv, cd, busy, _, _ = env._cw_info(e)
+        if cv[0] and cd[0] < NO_EVENT:
+            see["cw"] = [round(float(cd[0]), 1), int(busy[0])]
+        tr, pd = env.traffic, env.peds
+        ahead = np.where(tr.active[0] & (tr.s[0] > env.s[0]), tr.s[0], np.inf)
+        j = int(ahead.argmin())
+        if ahead[j] - env.s[0] - CAR_LEN < NO_EVENT:
+            see["lead"] = [j, round(float(ahead[j] - env.s[0] - CAR_LEN), 1)]
+        dist = np.where(pd.active[0], np.hypot(pd.x[0] - env.x[0], pd.y[0] - env.y[0]), np.inf)
+        see["peds"] = [int(i) for i in np.argsort(dist)[:3] if dist[i] < 40.0]
+        return see
+
+
+def _site_json(park: SiteParking, site: Site) -> dict:
+    """Scène de stationnement (repère local de la rue), au format de `export_parking3d`."""
+    snap = park.snapshot(0)
+    boxes = [_rect_params(c) for c in snap["obstacles"]]
+    lines, spots, _ = _layout(site.kind, snap["spot"], snap["goal"])
+    xm = STRIP_X
+    keep = [[max(min(a, xm), -xm), b, max(min(c, xm), -xm), d] for a, b, c, d in lines
+            if b < 1.0 and d < 1.0 and min(a, c) < xm and max(a, c) > -xm]
+    gx, gy, gh = site.to_world(*snap["goal"])
+    return {
+        "kind": site.kind, "kind_name": TYPES[site.kind], "bounds": R2(park.bounds[0]), "goal": R2(snap["goal"]),
+        "goal_world": R2([gx, gy, gh]), "origin": [round(site.ox, 3), round(site.oy, 3), round(site.h, 4)],
+        "strip": [-xm, xm, DEPTH[site.kind], EDGE[site.kind]], "spot": R2(snap["spot"]),
+        "cars": [R2(b) for b in boxes if _is_car(b)], "walls": [], "deco_cars": [],
+        "lines": R2(keep), "spots": [q for q in R2(spots) if abs(q[0][0]) < xm and q[0][1] < 1.0],
+        "tol": {"long": park.cfg.tol_long, "lat": park.cfg.tol_lat, "yaw": park.cfg.tol_yaw},
+        "lidar": {"angles": R2(park.ray_angles), "range": park.cfg.ray_range},
+    }

@@ -174,7 +174,7 @@ class DriveEnv:
         self.n_stops_passed = z(np.int64)
         self.peds = Pedestrians(n)
         self.peds.bind(self.cw_tbl)
-        self.traffic = LeadTraffic(n)
+        self.traffic = LeadTraffic(n, max(3, cfg.traffic_max))   # un emplacement par véhicule simultané
 
         K = len(cfg.preview_dists)
         sizes = [("ego", 4), ("speed", 3), ("track", 3), ("preview_xy", 2 * K), ("preview_v", K),
@@ -196,10 +196,13 @@ class DriveEnv:
         self._reset_envs(all_idx)
         return self._observe(all_idx)
 
+    def _pick_routes(self, k: int) -> np.ndarray:
+        return self.rng.integers(0, self.pool.n_routes, k)
+
     def _reset_envs(self, e: np.ndarray):
         k = len(e)
         p, rng = self.pool, self.rng
-        routes = rng.integers(0, p.n_routes, k)
+        routes = self._pick_routes(k)
         self.route_k[e] = routes
         self.roff[e] = p.route_off[routes]
         self.rlen[e] = p.route_len[routes]

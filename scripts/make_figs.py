@@ -356,18 +356,21 @@ def stress(path):
 s_v10_24 = stress("rl_v10_s1/final_24M_stress_x4.json")       # nominal, trafic dense, bruit ×4
 s_v12_1, s_v12_4 = stress("rl_v12_noise/final_24M_stress_x1.json"), stress("rl_v12_noise/final_24M_stress_x4.json")
 s_v10_40_1, s_v10_40_4 = stress("rl_v10_s1/final_40M_stress_x1.json"), stress("rl_v10_s1/final_40M_stress_x4.json")
-if all(s is not None for s in (s_v10_24, s_v12_1, s_v12_4, s_v10_40_1, s_v10_40_4)):
+# trafic : fichiers séparés (les « trafic_dense » des fichiers *_x1 / *_x4 étaient plafonnés à 3 véhicules)
+t_v10_24, t_v12, t_v10_40 = (stress(f"{m}_stress_trafic.json") for m in
+                             ("rl_v10_s1/final_24M", "rl_v12_noise/final_24M", "rl_v10_s1/final_40M"))
+if all(s is not None for s in (s_v10_24, s_v12_1, s_v12_4, s_v10_40_1, s_v10_40_4, t_v10_24, t_v12, t_v10_40)):
     def sr(d, k):
         return 100 * d[k]["success_rate"]
-    conds = ["Nominal", "Trafic dense\n(5 véhicules au plus)", "Perception bruitée ×1", "Perception bruitée ×4"]
+    conds = ["Nominal", "Trafic très dense\n(8 véhicules au plus)", "Perception bruitée ×1", "Perception bruitée ×4"]
     series = [
         ("v10 graine 1, 23,8 M (sans bruit à l'entraînement)", C[0],
-         [sr(s_v10_24, "nominal"), sr(s_v10_24, "trafic_dense"), None, sr(s_v10_24, "perception_bruitee")]),
+         [sr(s_v10_24, "nominal"), sr(t_v10_24, "trafic_tres_dense"), None, sr(s_v10_24, "perception_bruitee")]),
         ("v12, 23,8 M (bruit ×1 à l'entraînement)", C[1],
-         [sr(s_v12_1, "nominal"), sr(s_v12_1, "trafic_dense"), sr(s_v12_1, "perception_bruitee"),
+         [sr(s_v12_1, "nominal"), sr(t_v12, "trafic_tres_dense"), sr(s_v12_1, "perception_bruitee"),
           sr(s_v12_4, "perception_bruitee")]),
         ("v10 graine 1, 40 M (modèle final)", C[2],
-         [sr(s_v10_40_1, "nominal"), sr(s_v10_40_1, "trafic_dense"), sr(s_v10_40_1, "perception_bruitee"),
+         [sr(s_v10_40_1, "nominal"), sr(t_v10_40, "trafic_tres_dense"), sr(s_v10_40_1, "perception_bruitee"),
           sr(s_v10_40_4, "perception_bruitee")]),
     ]
     fig, ax = plt.subplots(figsize=(10, 4.6))

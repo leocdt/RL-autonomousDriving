@@ -5,6 +5,8 @@ extends Control
 const SIZE := 230.0
 const SCALE := 0.95                  # pixels par mètre
 
+var extent := Vector2(SIZE, SIZE)    # taille du dessin et échelle : l'écran central de l'habitacle les change
+var zoom := SCALE
 var roads: Array = []                # PackedVector2Array (coordonnées écran avant transformation)
 var route := PackedVector2Array()
 var signals: Array = []              # [pos écran, id, kind]
@@ -38,8 +40,8 @@ func setup(map: Dictionary, route_pts: Array) -> void:
 		route.append(s(p[0], p[1]))
 	for sg in map["signals"]:
 		signals.append([s(sg["x"], sg["y"]), int(sg["id"]), int(sg["kind"])])
-	custom_minimum_size = Vector2(SIZE, SIZE)
-	size = Vector2(SIZE, SIZE)
+	custom_minimum_size = extent
+	size = extent
 	clip_contents = true
 
 
@@ -71,9 +73,9 @@ func _draw() -> void:
 	var c := size / 2.0
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.1, 0.12, 0.78))
 	var ang := -PI / 2.0 + ego_yaw
-	var xf := Transform2D(ang, Vector2(SCALE, SCALE), 0.0, c) * Transform2D(0.0, -ego_pos)
+	var xf := Transform2D(ang, Vector2(zoom, zoom), 0.0, c) * Transform2D(0.0, -ego_pos)
 	draw_set_transform_matrix(xf)
-	var view := SIZE / SCALE * 0.75
+	var view := maxf(extent.x, extent.y) / zoom * 0.75
 	var vis: Array = []
 	for pl in roads:
 		if pl.size() < 2:
@@ -117,6 +119,6 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	# cadre et nord
 	draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.25), false, 1.5)
-	var np := c + Vector2(0, -1).rotated(ang) * (SIZE / 2.0 - 14.0)
+	var np := c + Vector2(0, -1).rotated(ang) * (minf(extent.x, extent.y) / 2.0 - 14.0)
 	draw_circle(np, 9.0, Color(0, 0, 0, 0.55))
 	draw_string(ThemeDB.fallback_font, np + Vector2(-5, 5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.9))

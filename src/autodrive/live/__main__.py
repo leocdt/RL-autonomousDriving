@@ -1,0 +1,120 @@
+"""Processus de calcul du launcher : reçoit un scénario, fait conduire le modèle, envoie les images.
+
+    python -m autodrive.live --connect 54321                     # lancé par le visualiseur Godot
+    python -m autodrive.live --out essai.json --mode enchaine --maneuver epi --seed 12    # sans Godot
+
+Protocole : une ligne JSON par message, sur une connexion TCP locale (127.0.0.1).
+Reçu : {"cmd": "run", "id": 3, "mode": ..., "kind": ..., "traffic": 0..2, "crowd": 0..2, "maneuver": ..., "seed": ...}
+       {"cmd": "stop"}
+Envoyé : {"type": "ready"}, puis pour chaque scénario start / frames / end (ou error), avec le même "id".
+Un nouveau message reçu pendant un calcul l'interrompt.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import select
+import socket
+import sys
+import traceback
+
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+
+
+def _dumps(msg: dict) -> str:
+    return json.dumps(msg, separators=(",", ":"), ensure_ascii=False)
+
+
+def serve(port: int):
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    sock.settimeout(None)
+    buf = b""
+
+    def send(msg: dict):
+        sock.sendall(_dumps(msg).encode() + b"\n")
+
+    def pending() -> bool:
+        return b"\n" in buf or bool(select.select([sock], [], [], 0)[0])
+
+    def receive() -> dict | None:
+        nonlocal buf
+        while b"\n" not in buf:
+            chunk = sock.recv(65536)
+            if not chunk:
+                return None                          # le visualiseur est fermé
+            buf += chunk
+        line, buf = buf.split(b"\n", 1)
+        return json.loads(line)
+
+    import torch
+    torch.set_num_threads(1)
+    from .engine import Engine
+    engine = Engine(verbose=True)
+    try:
+        engine.drive(), engine.park(), engine.pool()
+    except Exception as err:                         # modèle absent, cache illisible...
+        traceback.print_exc()
+        send({"type": "error", "id": 0, "message": f"{type(err).__name__} : {err}"})
+        return
+    send({"type": "ready"})
+    while (req := receive()) is not None:
+        if req.get("cmd") != "run":
+            continue
+        rid = req.get("id", 0)
+        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "seed")}
+        for k in ("traffic", "crowd", "seed"):
+            opts[k] = int(opts[k]) if opts[k] is not None else None      # Godot envoie des nombres à virgule
+        try:
+            for msg in engine.run(opts):
+                send({**msg, "id": rid})
+                if pending():
+                    break
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as err:
+            traceback.print_exc()
+            send({"type": "error", "id": rid, "message": f"{type(err).__name__} : {err}"})
+
+
+def to_file(args):
+    import torch
+    torch.set_num_threads(1)
+    from .engine import Engine
+    data, frames = None, []
+    for msg in Engine(verbose=True).run(dict(mode=args.mode, kind=args.kind, traffic=args.traffic, crowd=args.crowd,
+                                             maneuver=args.maneuver, seed=args.seed)):
+        if msg["type"] == "start":
+            data = msg["data"]
+            frames = data["frames"]
+        elif msg["type"] == "frames":
+            frames.extend(msg["frames"])
+        else:
+            data.update(reason=msg["reason"], **{"return": msg["return"]})
+    with open(args.out, "w") as f:
+        f.write(_dumps(data))
+    print(f"{args.out} : scénario n° {data['options']['seed']}, {len(frames)} images, fin = {data['reason']}")
+
+
+def main():
+    from ..sim.parking_env import TYPES
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--connect", type=int, default=0, help="port local du visualiseur")
+    ap.add_argument("--out", default="", help="écrire un épisode JSON au lieu de servir le visualiseur")
+    ap.add_argument("--mode", choices=["route", "parking", "enchaine"], default="route")
+    ap.add_argument("--kind", choices=["city", "countryside"], default="city")
+    ap.add_argument("--traffic", type=int, choices=[0, 1, 2], default=1)
+    ap.add_argument("--crowd", type=int, choices=[0, 1, 2], default=1)
+    ap.add_argument("--maneuver", choices=TYPES, default="creneau")
+    ap.add_argument("--seed", type=int)
+    args = ap.parse_args()
+    if args.connect:
+        serve(args.connect)
+    elif args.out:
+        to_file(args)
+    else:
+        ap.error("donner --connect ou --out")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

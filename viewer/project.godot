@@ -1,12 +1,12 @@
-; Visualiseur 3D du projet autodrive (Godot 4).
+; Launcher et visualiseur 3D du projet autodrive (Godot 4).
 ; Lancer : tools/godot --path viewer            (ou ouvrir ce dossier dans l'éditeur Godot)
 
 config_version=5
 
 [application]
 
-config/name="autodrive — visualiseur 3D"
-run/main_scene="res://main.tscn"
+config/name="autodrive"
+run/main_scene="res://app.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [display]

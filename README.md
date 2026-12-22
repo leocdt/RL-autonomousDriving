@@ -58,7 +58,38 @@ Les paramètres de l'environnement se changent sans toucher au code : `--env w_l
 L'expérience de comparaison par imitation (hors cadre « RL pur ») reste disponible : `python -m autodrive.rl.bc`
 puis `--init-from runs/bc/bc.pt`.
 
-## Visualiseur 3D (Godot 4)
+## Launcher 3D : regarder le modèle conduire
+
+```bash
+./lancer.sh
+```
+![Menu du launcher](docs/images/launcher_menu.png)
+
+On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule,
+la manœuvre, le moment de la journée et l'affichage des décisions. Le scénario est calculé par le modèle au
+moment du lancement, sur une carte de test ; il est joué tel quel, réussi ou non. Pendant la course :
+`1` à `5` caméras, `L` perception et décisions, `N` nouvelle course, `Échap` menu.
+
+- **Deux réseaux distincts.** La conduite (`rl_v10_s1/final_40M.pt`) et le stationnement (`park_v2`) sont
+  entraînés séparément. « Conduire, puis se garer » les enchaîne : le premier reçoit l'arrêt devant les places
+  comme un stop, puis un superviseur scripté passe la main au second.
+- **Trafic complet et foule** (`src/autodrive/live/`) : voitures en face et aux carrefours, piétons nombreux.
+  L'agent n'a jamais vu cela à l'entraînement ; aux carrefours, les autres voitures lui laissent la priorité
+  quand son feu n'est pas rouge.
+- **Décisions affichées** : rayons du lidar, éléments perçus, vitesse visée, volant, et l'effet réel de chaque
+  cause (on redemande sa décision au réseau sans le feu, sans les piétons ou sans les voitures).
+
+![Décisions du modèle en circulation très dense](docs/images/launcher_decisions.png)
+
+![Vue conducteur, dans l'habitacle](docs/images/launcher_conducteur.png)
+
+```bash
+./lancer.sh --lancer=enchaine,city,1,1,creneau,12                       # course directe, scénario n° 12
+.venv/bin/python scripts/eval_live.py route --traffic 2 --crowd 2       # taux de réussite de ces scénarios
+tools/godot --path viewer res://tests/launcher_test.tscn                # test de bout en bout du launcher
+```
+
+## Visualiseur 3D : rejouer un épisode enregistré
 
 Tout est généré par code : 5 modèles de voitures, piétons animés, feux sur potence, immeubles variés,
 végétation, cycle jour/nuit. Détails, touches et options : [`viewer/README.md`](viewer/README.md).
@@ -99,10 +130,11 @@ Touches : `Espace` pause, `←` `→` ±5 s, `+` `−` vitesse, `1` poursuite, `
 | `baselines.py` | Pure pursuit et expert à règles (pure pursuit + IDM) |
 | `viz/topdown.py`, `viz/parking_view.py` | Galerie de cartes, GIF d'épisodes vus de dessus |
 | `export3d.py` + `viewer/` | Export JSON et visualiseur 3D Godot |
+| `live/` | Launcher : trafic complet, foule, places le long des rues, enchaînement des deux politiques |
 
 ## Formulation RL (conduite)
 
-- **Observation** (99 valeurs) : vitesse, braquage, actions précédentes ; limite et vitesse conseillée ;
+- **Observation** (102 valeurs) : vitesse, braquage, actions précédentes ; limite et vitesse conseillée ;
   écart à la voie ; aperçu de l'itinéraire (9 points) ; lidar 32 rayons (bords, piétons, véhicules) ;
   prochaine ligne d'arrêt (distance, feu vert/orange/rouge, stop marqué ou non) ; prochain passage
   piéton (distance, occupé) ; 3 piétons les plus proches ; véhicule devant (écart, vitesses).
@@ -122,6 +154,6 @@ dans `docs/rapport.md`, la recherche bibliographique dans `docs/recherche_rl.md`
 
 - [x] **Phase 1** : simulation, génération procédurale, PPO, suivi d'itinéraire
 - [x] **Phase 2** : feux, stops, passages piétons et piétons, trafic IDM, expert à règles
-- [x] **Phase 3** : règles apprises en RL pur : 97,7 % ± 1,0 dans le scénario complet (3 graines), 100 % aux feux et stops
+- [x] **Phase 3** : règles apprises en RL pur : 98,5 % ± 0,1 dans le scénario complet (3 graines), 100 % aux feux et stops
 - [x] **Phase 4** : visualiseur 3D (Godot 4, tout généré par code)
 - [x] **Phase 5 (bonus)** : stationnement bataille 90 %, épi 99,7 %, créneau 93 % (PPO + curriculum inversé)

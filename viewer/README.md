@@ -1,4 +1,7 @@
-# Visualiseur 3D (Godot 4)
+# Launcher et visualiseur 3D (Godot 4)
+
+Sans argument (`./lancer.sh` à la racine), un **menu** permet de choisir une épreuve : le modèle la joue
+aussitôt (voir « Launcher » plus bas). Avec `--episode=...`, le visualiseur rejoue un fichier.
 
 Rejoue en 3D les épisodes calculés par la simulation Python : conduite en ville ou à la campagne
 (`export3d.py`) et stationnement en bataille, en épi ou en créneau (`export_parking3d.py`).
@@ -27,7 +30,22 @@ tools/godot --path viewer -- --episode=$PWD/viewer/data/parking_creneau.json
 tools/godot -e --path viewer        # ouvrir le projet dans l'éditeur Godot
 ```
 
-Sans `--episode`, le visualiseur ouvre `viewer/data/episode.json`.
+Sans `--episode`, le menu du launcher s'ouvre.
+
+## Launcher
+
+`app.gd` lance `python -m autodrive.live` (dans `.venv`), lui envoie le scénario choisi par une connexion
+locale et affiche les images au fur et à mesure qu'elles sont calculées (environ 20 à 30 fois plus vite que le
+temps réel). Le scénario est joué tel quel, sans tri. Un échec du modèle est donc montré comme les réussites.
+
+| Argument (après `--`) | Rôle |
+|---|---|
+| `--lancer=mode,décor,circulation,foule,manœuvre,numéro` | course directe : `route`, `parking` ou `enchaine` ; `city` ou `countryside` ; 0 à 2 ; 0 à 2 ; `creneau`, `bataille` ou `epi` ; numéro de scénario (facultatif) |
+| `--perception=0` ou `1` | perception et décisions masquées ou affichées au départ |
+| `--menu-screenshot=img.png` | image du menu, puis quitte |
+
+`--time`, `--screenshot`, `--cam`, `--hour`, `--size`, `--bench` et `--write-movie` fonctionnent aussi avec
+`--lancer`. Sans Godot : `python -m autodrive.live --out episode.json --mode enchaine --maneuver epi`.
 
 ## Galerie
 
@@ -49,15 +67,16 @@ Sans `--episode`, le visualiseur ouvre `viewer/data/episode.json`.
 | `2` | vue de dessus |
 | `3`, ou glisser à la souris | orbite (molette : zoom) ; en stationnement, centrée sur la place |
 | `4` | caméra cinéma : plans fixes au bord de la route, choisis là où la voiture va passer, qui changent toutes les 5 à 7 s (zoom ajusté à la distance) |
-| `5` | caméra embarquée, à la place du conducteur |
+| `5` | assis à la place du conducteur, dans l'habitacle : volant relié au braquage, compteur, plan ou vue de dessus sur l'écran central, reflet dans le rétroviseur. Glisser la souris pour regarder autour, relâcher pour revenir |
 | `M` | mini-carte |
 | `I` | itinéraire (trait bleu) |
-| `L` | rayons du lidar de l'agent (stationnement) : verts au loin, rouges près d'un obstacle |
+| `L` | perception et décisions de l'agent : lidar, éléments pris en compte, trajectoire commandée, panneau « ce qui le fait ralentir » (épisodes du launcher ; lidar seul pour les anciens épisodes de stationnement) |
+| `N` | launcher : nouvelle course avec les mêmes réglages |
 | `U` | masquer toute l'interface |
 | `R` | recommencer |
 | `H` | aide |
 | `F2` | capture d'écran (dans le dossier utilisateur Godot, chemin affiché dans la console) |
-| `Échap` | quitter |
+| `Échap` | launcher : retour au menu ; sinon quitter |
 
 ## Arguments (après `--`)
 
@@ -66,6 +85,7 @@ Sans `--episode`, le visualiseur ouvre `viewer/data/episode.json`.
 | `--episode=/chemin.json` | épisode à rejouer (chemin absolu ou `res://…`) |
 | `--hour=16.5` | heure de la journée, de 0 à 24 : position du soleil, couleurs du ciel, ombres. La nuit (environ 21 h à 5 h 30) : fenêtres et vitrines allumées, lampadaires, phares, étoiles |
 | `--cam=0..4` | caméra au départ : 0 poursuite, 1 dessus, 2 orbite, 3 cinéma, 4 conducteur |
+| `--look=lacet,tangage` | direction du regard en vue conducteur (radians, gauche et haut positifs) |
 | `--orbit=lacet,tangage,distance` | réglage de la caméra orbite (radians, radians, mètres) |
 | `--target=x,y[,h]` | centre de la caméra orbite fixé en un point de la carte (coordonnées de la simulation) |
 | `--speed=1` | vitesse de lecture initiale |
@@ -102,6 +122,9 @@ Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/ep
 
 | Fichier | Contenu |
 |---|---|
+| `scripts/app.gd`, `launcher.gd`, `sim_link.gd` | point d'entrée, menu, lien avec la simulation Python |
+| `scripts/cockpit.gd`, `cluster_panel.gd`, `parking_screen.gd` | habitacle de la vue conducteur : planche de bord, volant, sièges, combiné d'instruments, écran central, rétroviseur |
+| `scripts/perception.gd`, `decision_panel.gd` | ce que l'agent perçoit et décide (clés `lid`, `see`, `a`, `fx`) |
 | `scripts/main.gd` | chargement, rejeu interpolé, caméras (poursuite, dessus, orbite, cinéma), arguments |
 | `scripts/world_builder.gd` | sol, chaussée (asphalte procédural, traces d'usure), carrefours aux bordures arrondies, trottoirs dallés et bordures (ville), accotements et balises (campagne), marquages, passages piétons, lignes d'arrêt, « STOP » peint, feux, panneaux, lampadaires |
 | `scripts/buildings.gd` + `shaders/building*.gdshader(inc)` | ville : immeubles haussmanniens (balcons filants, corniche, toit mansardé et lucarnes), modernes (attique en retrait), en brique, maisons de ville, tours de bureaux (mur-rideau), toits-terrasses (acrotère, édicules, clims) ; rez-de-chaussée commerçants (vitrines, enseignes, stores rayés, portes cochères), commerces sur les deux façades des immeubles d'angle. Campagne : maisons à toit à deux pans ou à croupes (volets, jardinières, cheminée, garage), granges en bardage (toit en tôle, grande porte), silos, bottes de foin, clôtures et abris de jardin. Géométrie fusionnée par tuiles de 128 m, un seul shader à 26 styles de surface (fenêtres, tuiles, zinc, tôle…), fenêtres allumées la nuit |
@@ -112,11 +135,14 @@ Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/ep
 | `scripts/parking_builder.gd` | scène de stationnement : asphalte, marquage des places, terre-pleins plantés de haies ou trottoirs, voitures garées, place visée, trace, décor |
 | `scripts/sky_rig.gd` + `shaders/sky.gdshader` | ciel procédural (dégradé, halo solaire, nuages, étoiles), soleil selon l'heure, brouillard, tonemapping AgX, SSAO, bloom |
 | `scripts/hud.gd`, `scripts/minimap.gd` | interface et mini-carte |
+| `tests/launcher_test.tscn` | test de bout en bout du launcher (code de sortie 0 si tout passe) |
 | `tests/*.tscn` | scènes de test (voitures, piétons, bâtiments) : `tools/godot --path viewer res://tests/car_test.tscn` |
 
 Performances mesurées (Radeon 680M intégrée, 1280×720, `--novsync --bench=5`, entraînements en cours
 sur le CPU) : environ 100 images/s en ville, 160 à la campagne (3 400 arbres), 105 la nuit, 108 sur un
-parking. La construction de la scène prend moins de 0,3 s.
+parking. La construction de la scène prend moins de 0,3 s. Launcher en ville, 1600×900, décisions affichées :
+environ 85 images/s en circulation légère, 70 en dense, 55 en très dense (55 voitures, 80 piétons), et 47 en
+très dense en vue conducteur (le rétroviseur redessine la scène).
 
 ## Formats JSON
 
@@ -152,6 +178,20 @@ parking{ kind (0 bataille, 1 épi, 2 créneau), kind_name, bounds, goal [x, y, c
          lines [[x1, y1, x2, y2]]          marquage au sol, spots (places dessinées), tol (tolérances),
          lidar {angles (rad, relatifs au cap, depuis le centre de la voiture), range (m)} }
 ```
+
+### Course du launcher (`autodrive.live`, `"version": 2`)
+
+Format « conduite », avec en plus `options` (réglages, numéro de scénario), `sense` (angles et portée du lidar,
+points de l'itinéraire regardés) et, pour chaque image :
+
+```text
+w: passants des trottoirs (même format que p ; décor, non perçus par l'agent)
+lid: distances du lidar ;  see: {stop [distance, type, feu], cw [distance, occupé], lead [id, écart], peds [ids]}
+a: [volant, vitesse visée, vitesse conseillée] (km/h) ;  fx: km/h perdus à cause du feu ou stop, des piétons, des voitures
+ph: absent en conduite, 1 attente devant les places, 2 manœuvre (alors a = [volant, accélérateur], g, lid du stationnement)
+```
+Une course « conduire puis se garer » contient aussi `parking` (scène en repère local) avec `origin [x, y, cap]`,
+`strip [x0, x1, profondeur, écart à la chaussée]` et `goal_world`.
 
 Sans clé `"scene"`, le fichier est lu comme un épisode de conduite : les anciens exports restent lisibles.
 

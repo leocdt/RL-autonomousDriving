@@ -1,11 +1,12 @@
 extends Node3D
-## Visualiseur : rejoue un épisode exporté par `python -m autodrive.export3d` (conduite) ou
-## `python -m autodrive.export_parking3d` (stationnement, "scene": "parking"). Aucune logique de
-## conduite ici : on interpole simplement les états enregistrés.
+## Visualiseur : affiche un épisode exporté par `python -m autodrive.export3d` (conduite) ou
+## `python -m autodrive.export_parking3d` (stationnement, "scene": "parking"), ou calculé à la demande
+## pour le launcher (app.gd) : les images arrivent alors au fil du calcul (push_frames, finish).
+## Aucune logique de conduite ici : on interpole simplement les états reçus.
 ##
 ## Touches : Espace pause | ← → ±5 s | + − vitesse | 1 poursuite | 2 dessus | 3 orbite (souris) |
-##           4 cinéma | M mini-carte | I itinéraire | L lidar | U interface | R recommencer | H aide |
-##           F2 capture | Échap quitter
+##           4 cinéma | M mini-carte | I itinéraire | L perception et décisions | U interface |
+##           R recommencer | H aide | F2 capture | N nouvelle course (launcher) | Échap menu ou quitter
 ## Arguments : godot --path viewer -- --episode=/chemin/episode.json [--hour=16.5] [--cam=0..3]
 ##             [--screenshot=img.png --time=12.5] [--size=1600x900] [--speed=1] [--loop=0|1]
 ##             [--orbit=lacet,tangage,distance] [--target=x,y[,h]] [--hud=0] [--minimap=0]
@@ -19,6 +20,11 @@ const PedFactory = preload("res://scripts/ped_factory.gd")
 const SkyRig = preload("res://scripts/sky_rig.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Minimap = preload("res://scripts/minimap.gd")
+const Perception = preload("res://scripts/perception.gd")
+const Cockpit = preload("res://scripts/cockpit.gd")
+
+signal menu_requested                    # Échap, quand la course vient du launcher
+signal again_requested                   # N : nouvelle course avec les mêmes réglages
 
 const CAR_COLORS := [Color(0.15, 0.32, 0.7), Color(0.92, 0.92, 0.9), Color(0.1, 0.1, 0.11), Color(0.55, 0.57, 0.6),
 		Color(0.2, 0.42, 0.3), Color(0.85, 0.55, 0.12), Color(0.45, 0.12, 0.14), Color(0.75, 0.76, 0.78),
@@ -28,10 +34,28 @@ const REASONS_FR := {"goal": "Arrivée à destination", "offroad": "Sortie de ro
 		"lane_departure": "Voie d'en face", "wrong_way": "Contresens", "stuck": "Bloqué",
 		"timeout": "Temps écoulé", "red_light": "Feu rouge grillé", "stop_sign": "Stop non marqué",
 		"ped_yield": "Refus de priorité à un piéton", "ped_hit": "Piéton percuté", "car_hit": "Accrochage",
-		"parked": "Garé !", "collision": "Collision", "out_of_lot": "Sortie du parking"}
+		"yellow_light": "Orange grillé", "parked": "Garé !", "collision": "Collision en se garant",
+		"out_of_lot": "Sortie du parking"}
 const KIND_FR := {"bataille": "en bataille", "epi": "en épi", "creneau": "en créneau"}
 const LIGHT_FR := ["vert", "orange", "rouge"]
 const LIGHT_COL := [Color(0.2, 0.95, 0.4), Color(1.0, 0.7, 0.1), Color(1.0, 0.2, 0.15)]
+
+# fournis par app.gd avant l'ajout à la scène (sinon : arguments de la ligne de commande)
+var preset := {}                         # {data, finished, hour, cam, perception, from_menu, backdrop}
+var from_menu := false
+var backdrop := false                    # décor animé derrière le menu : ni interface ni touches
+var finished := true                     # false tant que des images peuvent encore arriver
+var view := "drive"                      # ce que fait la voiture à cet instant : "drive" ou "parking"
+var perception: Perception
+var cockpit: Cockpit                     # habitacle, construit au premier passage en vue conducteur
+var sky_env: Environment
+var turn_side := 0                       # clignotant : -1 gauche, +1 droite
+var head := Vector2.ZERO                 # regard du conducteur (lacet, tangage), à la souris
+var head_rest := Vector2.ZERO            # regard au repos (--look=lacet,tangage)
+var show_perception := false
+var show_route := true
+var goal_w: Array = []                   # place visée [x, y, cap] dans le repère du monde
+var ped_cw := {}                         # piéton -> passage le plus proche (hauteur du trottoir)
 
 var quit_at_end := false
 var start_time := 0.0
@@ -77,13 +101,11 @@ var ego_s := PackedFloat32Array()         # abscisse de l'agent sur l'itinérair
 var events: Array = []                    # [{s, kind, id}] le long de l'itinéraire
 var route_pts: Array = []                 # itinéraire (Vector2) et abscisses, pour les clignotants
 var route_cum := PackedFloat32Array()
+var route_k := 0                          # dernier point d'itinéraire atteint (précalcul)
 var buildings_rects: Array = []           # pour la caméra cinéma (éviter l'intérieur des bâtiments)
 var parking: Dictionary = {}
 var spot_mat: ShaderMaterial
 var trace_mats: Array = []
-var lidar_mesh: MeshInstance3D
-var lidar_angles: Array = []
-var lidar_range := 15.0
 # caméra cinéma
 var cine_pos := Vector3.ZERO
 var cine_until := -1.0
@@ -100,7 +122,11 @@ var bench_time := 0.0
 func _ready() -> void:
 	var path := "res://data/episode.json"
 	var cam_arg := -1
-	for arg in OS.get_cmdline_user_args():
+	from_menu = preset.get("from_menu", false)
+	backdrop = preset.get("backdrop", false)
+	var perception_arg := -1
+	var args := PackedStringArray() if backdrop else OS.get_cmdline_user_args()
+	for arg in args:
 		if arg.begins_with("--episode="):
 			path = arg.substr(10)
 		elif arg.begins_with("--screenshot="):
@@ -123,6 +149,8 @@ func _ready() -> void:
 			start_time = float(arg.substr(8))
 		elif arg.begins_with("--end="):
 			end_time = float(arg.substr(6))
+		elif arg.begins_with("--perception="):
+			perception_arg = int(arg.substr(13))
 		elif arg.begins_with("--hud="):
 			show_hud = arg.substr(6) != "0"
 		elif arg.begins_with("--size="):
@@ -134,6 +162,10 @@ func _ready() -> void:
 			if tg.size() >= 2:
 				fixed_target = Vector3(float(tg[0]), float(tg[2]) if tg.size() > 2 else 0.0, -float(tg[1]))
 				has_fixed_target = true
+		elif arg.begins_with("--look="):
+			var lk := arg.substr(7).split(",")
+			head_rest = Vector2(float(lk[0]), float(lk[1]) if lk.size() > 1 else 0.0)
+			head = head_rest
 		elif arg.begins_with("--orbit="):
 			var o := arg.substr(8).split(",")
 			if o.size() >= 3:
@@ -141,20 +173,36 @@ func _ready() -> void:
 				orbit_pitch = float(o[1])
 				orbit_dist = float(o[2])
 				orbit_set = true
-	var txt := FileAccess.get_file_as_string(path)
-	if txt.is_empty():
-		push_error("Épisode introuvable : " + path)
-		get_tree().quit(1)
-		return
-	data = JSON.parse_string(txt)
+	if preset.has("data"):
+		data = preset["data"]
+		finished = preset.get("finished", true)
+		hour = preset.get("hour", hour)
+		cam_arg = preset.get("cam", cam_arg)
+	else:
+		var txt := FileAccess.get_file_as_string(preset.get("path", path))
+		if txt.is_empty():
+			push_error("Épisode introuvable : " + path)
+			get_tree().quit(1)
+			return
+		data = JSON.parse_string(txt)
+	if backdrop:
+		show_hud = false
+		loop = true
+		cam_arg = 0
+		hour = preset.get("hour", hour)
 	frames = data["frames"]
 	dt = data["dt"]
 	scene = data.get("scene", "drive")
-	if scene == "parking" and not "--loop=0" in OS.get_cmdline_user_args():
+	view = scene
+	# perception affichée par défaut au stationnement (comme avant), sinon à la demande (touche L)
+	show_perception = scene == "parking" if perception_arg < 0 else perception_arg == 1
+	show_perception = preset.get("perception", show_perception) and not backdrop
+	if scene == "parking" and not from_menu and not "--loop=0" in OS.get_cmdline_user_args():
 		loop = true
 	var countryside: bool = scene == "drive" and data["map"]["kind"] != "city"
 	var sky := SkyRig.setup(self, hour, countryside)
 	night = sky["night"]
+	sky_env = sky["env"]
 	for a in OS.get_cmdline_user_args():
 		if a == "--quality=low":                 # GPU modeste : ombres simples, sans SSAO ni MSAA
 			var sun: DirectionalLight3D = sky["sun"]
@@ -172,20 +220,56 @@ func _ready() -> void:
 		_setup_parking()
 	else:
 		_setup_drive()
+	perception = Perception.new()
+	perception.setup(self)
+	add_child(perception)
 	camera = Camera3D.new()
 	camera.far = 5000.0
 	camera.fov = 60.0
 	add_child(camera)
 	camera.current = true
+	if backdrop:
+		camera.h_offset = -3.8                           # voiture à droite, à côté du menu
 	if cam_arg >= 0:
 		cam_mode = cam_arg
 	elif scene == "parking":
 		cam_mode = 2
 	_setup_hud()
 	if screenshot_time >= 0.0:
-		t = clampf(screenshot_time, 0.0, (frames.size() - 1) * dt)
 		playing = false
+		if finished:
+			t = clampf(screenshot_time, 0.0, (frames.size() - 1) * dt)
 	_apply(t, 1.0 / 60.0, true)
+
+
+# ---------------------------------------------------------------------------------------------
+# images reçues au fil du calcul (launcher)
+
+func push_frames(more: Array) -> void:
+	frames.append_array(more)
+	_extend_path()
+
+
+func finish(reason: String, total: float) -> void:
+	data["reason"] = reason
+	data["return"] = total
+	finished = true
+	if scene == "drive" and not parking.is_empty():
+		for i in frames.size():
+			if int(frames[i].get("ph", 0)) == 2:             # trace de la manœuvre, dans le repère du monde
+				trace_mats = ParkingBuilder.new().add_trace(self, frames, i, dt)
+				break
+	if screenshot_time >= 0.0:
+		t = clampf(screenshot_time, 0.0, (frames.size() - 1) * dt)
+		_apply(t, 1.0 / 60.0, true)
+
+
+func end_time_s() -> float:
+	return (frames.size() - 1) * dt
+
+
+func _parking_at(i: int) -> bool:
+	return scene == "parking" or int(frames[i].get("ph", 0)) > 0
 
 
 # ---------------------------------------------------------------------------------------------
@@ -213,13 +297,25 @@ func _make_ego() -> void:
 
 func _setup_drive() -> void:
 	var wb := WorldBuilder.new()
-	add_child(wb.build(data["map"], night))
+	parking = data.get("parking", {})                    # places le long de la rue (conduite puis stationnement)
+	add_child(wb.build(data["map"], night, parking))
 	lights = wb.light_nodes
+	if not parking.is_empty():
+		var pb := ParkingBuilder.new()
+		var site := pb.build(parking, night, [], dt, true)
+		var o: Array = parking["origin"]
+		site.position = WorldBuilder.v3(o[0], o[1], 0.02)
+		site.rotation.y = float(o[2])
+		add_child(site)
+		spot_mat = pb.spot_mat
+		goal_w = parking["goal_world"]
+		orbit_center = WorldBuilder.v3(goal_w[0], goal_w[1], 0.5)
 	for b in data["map"]["decor"]["buildings"]:
 		buildings_rects.append(b)
 	_add_route_line()
 	_make_ego()
-	_precompute_drive()
+	_prepare_route()
+	_extend_path()
 
 
 func _setup_parking() -> void:
@@ -229,27 +325,9 @@ func _setup_parking() -> void:
 	spot_mat = pb.spot_mat
 	trace_mats = pb.trace_mats
 	_make_ego()
-	ego_cum.resize(frames.size())
-	var acc := 0.0
-	for i in frames.size():
-		if i > 0:
-			acc += Vector2(frames[i]["e"][0] - frames[i - 1]["e"][0], frames[i]["e"][1] - frames[i - 1]["e"][1]).length() \
-					* signf(float(frames[i]["e"][4]) + 1e-6)
-		ego_cum[i] = acc
-	if parking.has("lidar") and frames[0].has("lid"):
-		lidar_angles = parking["lidar"]["angles"]
-		lidar_range = parking["lidar"]["range"]
-		lidar_mesh = MeshInstance3D.new()
-		lidar_mesh.mesh = ImmediateMesh.new()
-		var lm := StandardMaterial3D.new()
-		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		lm.vertex_color_use_as_albedo = true
-		lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		lidar_mesh.material_override = lm
-		lidar_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		lidar_mesh.name = "Lidar"
-		add_child(lidar_mesh)
+	_extend_path()
 	var g: Array = parking["goal"]
+	goal_w = g
 	var s0: Array = frames[0]["e"]
 	var mid := Vector2((float(g[0]) * 2.0 + float(s0[0])) / 3.0, (float(g[1]) * 2.0 + float(s0[1])) / 3.0)
 	orbit_center = WorldBuilder.v3(mid.x, mid.y, 0.5)
@@ -287,15 +365,32 @@ func _add_route_line() -> void:
 	add_child(route_mesh)
 
 
-## Distances cumulées, abscisse de l'agent sur l'itinéraire et événements (feux, stops, passages).
-func _precompute_drive() -> void:
+## Distance parcourue (rotation des roues) et abscisse sur l'itinéraire, pour les images pas encore traitées.
+func _extend_path() -> void:
+	var n0 := ego_cum.size()
 	var n := frames.size()
 	ego_cum.resize(n)
-	var acc := 0.0
-	for i in n:
+	ego_s.resize(n)
+	var acc := ego_cum[n0 - 1] if n0 > 0 else 0.0
+	for i in range(n0, n):
+		var e: Array = frames[i]["e"]
+		var p := Vector2(e[0], e[1])
 		if i > 0:
-			acc += Vector2(frames[i]["e"][0] - frames[i - 1]["e"][0], frames[i]["e"][1] - frames[i - 1]["e"][1]).length()
+			acc += p.distance_to(Vector2(frames[i - 1]["e"][0], frames[i - 1]["e"][1])) * (-1.0 if float(e[4]) < 0.0 else 1.0)
 		ego_cum[i] = acc
+		if route_pts.is_empty():
+			continue
+		var best := 1e18                                 # projection sur l'itinéraire (recherche locale croissante)
+		for j in range(maxi(route_k - 5, 0), mini(route_k + 40, route_pts.size())):
+			var d := p.distance_squared_to(route_pts[j])
+			if d < best:
+				best = d
+				route_k = j
+		ego_s[i] = route_cum[route_k]
+
+
+## Abscisses de l'itinéraire et événements qui s'y trouvent (feux, stops, passages).
+func _prepare_route() -> void:
 	var route: Array = data["route"]
 	var rs := PackedFloat32Array()
 	rs.resize(route.size())
@@ -307,20 +402,6 @@ func _precompute_drive() -> void:
 	route_cum = rs
 	for q in route:
 		route_pts.append(Vector2(q[0], q[1]))
-	# projection de l'agent (recherche locale croissante)
-	ego_s.resize(n)
-	var k := 0
-	for i in n:
-		var e: Array = frames[i]["e"]
-		var p := Vector2(e[0], e[1])
-		var best := 1e18
-		var lo := maxi(k - 5, 0)
-		for j in range(lo, mini(k + 40, route.size())):
-			var d := p.distance_squared_to(Vector2(route[j][0], route[j][1]))
-			if d < best:
-				best = d
-				k = j
-		ego_s[i] = rs[k]
 	# événements sur l'itinéraire
 	var map: Dictionary = data["map"]
 	for sg in map["signals"]:
@@ -358,8 +439,15 @@ func _project(route: Array, rs: PackedFloat32Array, p: Vector2, h: float, tol: f
 
 func _setup_hud() -> void:
 	hud = Hud.new()
+	hud.with_toolbar = from_menu
 	add_child(hud)
 	hud.visible = show_hud
+	hud.show_decision(show_perception)
+	hud.camera_picked.connect(_set_camera)
+	hud.perception_toggled.connect(_toggle_perception)
+	hud.menu_pressed.connect(func(): menu_requested.emit())
+	if from_menu:
+		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · U interface · R revoir · N nouvelle course · Échap menu"
 	if screenshot_path != "":
 		hud.help.visible = false
 	if scene == "drive":
@@ -390,43 +478,50 @@ func _setup_hud() -> void:
 # ---------------------------------------------------------------------------------------------
 # entrées
 
+func _set_camera(mode: int) -> void:
+	cam_mode = mode
+	cine_until = -1.0
+	hud.mark_camera(mode)
+
+
+func _toggle_perception() -> void:
+	show_perception = not show_perception
+	hud.show_decision(show_perception)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if backdrop:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE:
 				playing = not playing
-				if playing and t >= (frames.size() - 1) * dt:
+				if playing and finished and t >= end_time_s():
 					t = 0.0
 			KEY_LEFT:
 				t = max(t - 5.0, 0.0)
 				cine_until = -1.0
 			KEY_RIGHT:
-				t = min(t + 5.0, (frames.size() - 1) * dt)
+				t = min(t + 5.0, end_time_s())
 				cine_until = -1.0
 			KEY_EQUAL, KEY_KP_ADD, KEY_PLUS:
 				speed = min(speed * 2.0, 16.0)
 			KEY_MINUS, KEY_KP_SUBTRACT:
 				speed = max(speed / 2.0, 0.125)
-			KEY_1:
-				cam_mode = 0
-			KEY_2:
-				cam_mode = 1
-			KEY_3:
-				cam_mode = 2
-			KEY_4:
-				cam_mode = 3
-				cine_until = -1.0
-			KEY_5:
-				cam_mode = 4
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+				_set_camera(event.keycode - KEY_1)
+			KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5:
+				_set_camera(event.keycode - KEY_KP_1)
 			KEY_M:
 				if minimap_panel:
 					minimap_panel.visible = not minimap_panel.visible
 			KEY_I:
-				if route_mesh:
-					route_mesh.visible = not route_mesh.visible
+				show_route = not show_route
 			KEY_L:
-				if lidar_mesh:
-					lidar_mesh.visible = not lidar_mesh.visible
+				_toggle_perception()
+			KEY_N:
+				if from_menu:
+					again_requested.emit()
 			KEY_R:
 				t = 0.0
 				playing = true
@@ -440,16 +535,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().get_texture().get_image().save_png(p)
 				print("capture : ", ProjectSettings.globalize_path(p))
 			KEY_ESCAPE:
-				get_tree().quit()
+				if from_menu:
+					menu_requested.emit()
+				else:
+					get_tree().quit()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
 			dragging = event.pressed
-			if event.pressed:
-				cam_mode = 2
+			if event.pressed and cam_mode != 4:
+				_set_camera(2)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			orbit_dist = max(orbit_dist * 0.9, 5.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			orbit_dist = min(orbit_dist * 1.1, 500.0)
+	elif event is InputEventMouseMotion and dragging and cam_mode == 4:
+		head.x = clampf(head.x - event.relative.x * 0.004, -2.6, 2.6)
+		head.y = clampf(head.y - event.relative.y * 0.004, -0.6, 0.6)
 	elif event is InputEventMouseMotion and dragging:
 		orbit_yaw -= event.relative.x * 0.006
 		orbit_pitch = clampf(orbit_pitch + event.relative.y * 0.006, 0.05, 1.5)
@@ -461,17 +562,18 @@ func _process(delta: float) -> void:
 	if start_time > 0.0 and not start_applied:
 		t = start_time                           # vidéo : démarrer à un instant donné
 		start_applied = true
-	if quit_at_end and (t >= (frames.size() - 1) * dt or (end_time > 0.0 and t >= end_time)):
+	if quit_at_end and ((finished and t >= end_time_s()) or (end_time > 0.0 and t >= end_time)):
 		quit_wait += delta                       # vidéo : quitter 1,5 s après la fin
 		if quit_wait > 1.5:
 			get_tree().quit()
 	if playing:
 		t += delta * speed
-		if t >= (frames.size() - 1) * dt:
-			t = (frames.size() - 1) * dt
-			playing = false
-			end_wait = 0.0
-	elif loop and screenshot_path == "" and t >= (frames.size() - 1) * dt:
+		if t >= end_time_s():
+			t = end_time_s()
+			if finished:                             # sinon : on attend la suite du calcul
+				playing = false
+				end_wait = 0.0
+	elif loop and screenshot_path == "" and t >= end_time_s():
 		end_wait += delta                       # rejeu en boucle (stationnement) après 3 s
 		if end_wait > 3.0:
 			t = 0.0
@@ -485,7 +587,7 @@ func _process(delta: float) -> void:
 			print("FPS moyen : %.1f sur %.0f s (%d images, %s)" % [bench_frames / bench_time, bench_time, bench_frames,
 					RenderingServer.get_video_adapter_name()])
 			get_tree().quit()
-	if screenshot_path != "":
+	if screenshot_path != "" and finished:
 		frames_waited += 1
 		if frames_waited == 10:
 			get_viewport().get_texture().get_image().save_png(screenshot_path)
@@ -523,8 +625,14 @@ func _apply(time: float, delta: float, snap: bool) -> void:
 	var braking := (absf(v_next) < absf(float(ea[4])) - 0.12 and absf(float(ea[4])) > 0.05) or absf(v) < 0.05
 	CarFactory.set_lights(ego, braking, v < -0.05)
 
+	view = "parking" if _parking_at(i) else "drive"
+	turn_side = 0
 	if scene == "drive":
-		CarFactory.set_indicator(ego, _turn_ahead(i), fmod(t, 0.7) < 0.38)
+		var turn := _turn_ahead(i)
+		if view == "parking" or (not goal_w.is_empty() and route_cum[route_cum.size() - 1] - ego_s[i] < 35.0):
+			turn = 1                                 # la voiture va se garer à droite
+		turn_side = turn
+		CarFactory.set_indicator(ego, turn, fmod(t, 0.7) < 0.38)
 		_apply_traffic(A, B, w, delta)
 		var states: Array = A["l"]
 		for id in lights:
@@ -532,10 +640,35 @@ func _apply(time: float, delta: float, snap: bool) -> void:
 				Props.set_light_state(lights[id], int(states[id]))
 		if minimap:
 			minimap.update_state(ex, ey, yaw, A["c"], A["p"], A["l"])
-	elif lidar_mesh and lidar_mesh.visible:
-		_draw_lidar(ex, ey, yaw, A.get("lid", []))
+	if route_mesh:
+		route_mesh.visible = show_route and view == "drive"
+	perception.visible = show_perception
+	if show_perception:
+		perception.update(A, ex, ey, yaw, v, i, view)
+	_update_cockpit(A, ex, ey, yaw, v, lerpf(ea[3], eb[3], w))
 	_update_camera(ego.position, yaw, v, delta, snap, i)
 	_update_hud(A, i, v)
+
+
+## Vue conducteur : l'habitacle remplace la carrosserie, compteur, volant et écrans suivent la simulation.
+func _update_cockpit(fr: Dictionary, ex: float, ey: float, yaw: float, v: float, steer: float) -> void:
+	var inside := cam_mode == 4
+	if inside and cockpit == null:
+		cockpit = Cockpit.new()
+		cockpit.setup(self, EGO_COLOR)
+		ego.add_child(cockpit)
+	if cockpit == null:
+		return
+	if cockpit.visible != inside or ego.get_child(0).visible == inside:
+		cockpit.visible = inside
+		(ego.get_child(0) as Node3D).visible = not inside        # carrosserie extérieure
+		hud.set_cockpit(inside)
+		if minimap_panel and not backdrop:
+			minimap_panel.visible = not inside                   # le plan est sur l'écran central (touche M : les deux)
+	if inside:
+		cockpit.update({"speed": absf(v) * 3.6, "limit": roundi(float(fr["e"][5]) * 3.6), "reverse": v < -0.05,
+				"stopped": absf(v) < 0.05, "turn": turn_side, "blink": fmod(t, 0.7) < 0.38, "steer": steer,
+				"parking": view == "parking", "frame": fr, "pose": [ex, ey, yaw]})
 
 
 ## Virage à venir sur l'itinéraire (clignotant) : -1 gauche, +1 droite, 0 tout droit.
@@ -559,25 +692,11 @@ func _route_heading(s: float) -> float:
 	return d.angle()
 
 
-## Rayons du lidar de l'agent (stationnement) : verts au loin, rouges près d'un obstacle.
-func _draw_lidar(ex: float, ey: float, yaw: float, lid: Array) -> void:
-	var im: ImmediateMesh = lidar_mesh.mesh
-	im.clear_surfaces()
-	if lid.is_empty():
-		return
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	var o := WorldBuilder.v3(ex, ey, 0.55)
-	for k in mini(lid.size(), lidar_angles.size()):
-		var d: float = lid[k]
-		var a: float = yaw + float(lidar_angles[k])
-		var hit := d < lidar_range - 0.01
-		var u := clampf(d / 4.0, 0.0, 1.0)
-		var col := Color(1.0, 0.15, 0.1).lerp(Color(0.2, 1.0, 0.4), u)
-		col.a = 0.85 if hit else 0.12
-		im.surface_set_color(col)
-		im.surface_add_vertex(o)
-		im.surface_add_vertex(o + Vector3(cos(a), 0, -sin(a)) * d)
-	im.surface_end()
+## Point de l'itinéraire à l'abscisse s.
+func route_point(s: float) -> Vector2:
+	var k := clampi(route_cum.bsearch(s), 1, route_pts.size() - 1)
+	var u := clampf((s - route_cum[k - 1]) / maxf(route_cum[k] - route_cum[k - 1], 1e-4), 0.0, 1.0)
+	return (route_pts[k - 1] as Vector2).lerp(route_pts[k], u)
 
 
 func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> void:
@@ -619,7 +738,9 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 	var pb := {}
 	for p in B["p"]:
 		pb[int(p[0])] = p
-	for p in A["p"]:
+	for p in B.get("w", []):
+		pb[int(p[0])] = p
+	for p in A["p"] + A.get("w", []):
 		var id := int(p[0])
 		seen[id] = true
 		if not peds.has(id):
@@ -633,14 +754,39 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 			y = lerpf(y, pb[id][2], w)
 		var walking := int(p[4]) == 1
 		peds[id].visible = true
-		peds[id].position = WorldBuilder.v3(x, y, 0)
+		peds[id].position = WorldBuilder.v3(x, y, _ped_height(id, x, y))
 		peds[id].rotation.y = float(p[3])
 		if walking and playing:
 			ped_phase[id] += delta * speed * 7.0
-		PedFactory.animate_ped(peds[id], ped_phase[id], walking, t)
+		# au loin, une image sur quatre suffit (foule très dense)
+		var far: bool = camera != null and camera.position.distance_squared_to(peds[id].position) > 1600.0
+		if not far or (Engine.get_process_frames() + id) % 4 == 0:
+			PedFactory.animate_ped(peds[id], ped_phase[id], walking, t)
 	for id in peds:
 		if not seen.has(id):
 			peds[id].visible = false
+			ped_cw.erase(id)
+
+
+## Hauteur du sol sous un piéton : trottoir (ville) ou chaussée.
+func _ped_height(id: int, x: float, y: float) -> float:
+	if data["map"]["kind"] != "city":
+		return 0.02
+	if id >= 1000:                                   # passant : toujours sur un trottoir
+		return WorldBuilder.CURB_H
+	var p := Vector2(x, y)
+	if not ped_cw.has(id):
+		var best := 1e18
+		for cw in data["map"]["crosswalks"]:
+			var d := p.distance_squared_to(Vector2(cw[0], cw[1]))
+			if d < best:
+				best = d
+				ped_cw[id] = cw
+	if not ped_cw.has(id):
+		return 0.02
+	var c: Array = ped_cw[id]
+	var lat := absf((p - Vector2(c[0], c[1])).dot(Vector2(-sin(float(c[2])), cos(float(c[2])))))
+	return lerpf(0.02, WorldBuilder.CURB_H, clampf((lat - 3.8) / 0.4, 0.0, 1.0))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -653,26 +799,30 @@ func _update_camera(target: Vector3, yaw: float, v: float, delta: float, snap: b
 	var k := 1.0 if snap else 1.0 - exp(-5.0 * delta)
 	if snap:
 		cam_yaw = yaw
-	var yaw_rate := 3.0 if scene == "drive" else 2.0
+	var yaw_rate := 3.0 if view == "drive" else 2.0
 	cam_yaw = _lerp_angle(cam_yaw, yaw, 1.0 if snap else 1.0 - exp(-yaw_rate * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
 	match cam_mode:
 		0:
-			if scene == "parking":
+			if view == "parking":
 				var back := -fwd if v >= -0.05 else fwd
 				desired = target + back * 8.5 + Vector3(0, 4.2, 0)
 				look = target + Vector3(0, 0.8, 0)
 			else:
 				desired = target - fwd * 10.5 + Vector3(0, 3.9, 0)
+				for id in cars:                                  # une voiture suit de près : passer au-dessus
+					if cars[id].visible and Vector2(cars[id].position.x - desired.x, cars[id].position.z - desired.z).length() < 5.0:
+						desired += Vector3(0, 1.9, 0)
+						break
 				look = target + fwd * 7.0 + Vector3(0, 1.1, 0)
 		1:
-			var h := 70.0 if scene == "drive" else 26.0
-			var c := target if scene == "drive" else orbit_center.lerp(target, 0.4)
+			var h := 70.0 if view == "drive" else 26.0
+			var c := target if view == "drive" else orbit_center.lerp(target, 0.4)
 			desired = c + Vector3(0, h, 0) - fwd * 0.01
 			look = c
 			fov = 55.0
 		2:
-			var c := target if scene == "drive" else orbit_center
+			var c := target if view == "drive" else orbit_center
 			if has_fixed_target:
 				c = fixed_target
 			desired = c + Vector3(cos(orbit_yaw) * cos(orbit_pitch), sin(orbit_pitch),
@@ -680,12 +830,12 @@ func _update_camera(target: Vector3, yaw: float, v: float, delta: float, snap: b
 			look = c + Vector3(0, 0.8, 0)
 			fov = 50.0
 		4:
-			# caméra embarquée (place du conducteur)
-			var fy := Vector3(cos(yaw), 0, -sin(yaw))
-			var left := Vector3(-sin(yaw), 0, -cos(yaw))
-			desired = target + fy * 0.15 + left * 0.38 + Vector3(0, 1.22, 0)
-			look = desired + fy * 10.0 + Vector3(0, -0.35, 0)
-			fov = 70.0
+			# assis à la place du conducteur ; glisser la souris pour regarder autour, relâcher pour revenir
+			if not dragging:
+				head = head.lerp(head_rest, 1.0 - exp(-4.0 * delta))
+			desired = target + Basis(Vector3.UP, yaw) * Cockpit.EYE
+			look = desired + Basis(Vector3.UP, yaw + head.x) * (Basis(Vector3(0, 0, 1), head.y - 0.13) * Vector3.RIGHT)
+			fov = 62.0
 			k = 1.0
 		_:
 			if cine_until < 0.0 or t >= cine_until or t < cine_until - 30.0 or _cine_lost(target):
@@ -703,7 +853,7 @@ func _update_camera(target: Vector3, yaw: float, v: float, delta: float, snap: b
 
 
 func _cine_lost(target: Vector3) -> bool:
-	return cine_pos.distance_to(target) > (60.0 if scene == "drive" else 30.0)
+	return cine_pos.distance_to(target) > (60.0 if view == "drive" else 30.0)
 
 
 ## Plan fixe au bord de la route : on vise l'endroit où sera la voiture dans ~2-3 s, décalé sur le
@@ -712,10 +862,14 @@ func _pick_cine_shot(i: int) -> void:
 	cine_k += 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cine_k * 7919 + int(t * 10.0))
-	if scene == "parking":
-		var g: Array = parking["goal"]
-		var gc := WorldBuilder.v3(g[0], g[1], 0)
+	if view == "parking":
+		var gc := WorldBuilder.v3(goal_w[0], goal_w[1], 0)
 		var ang := rng.randf() * TAU
+		if scene == "drive":                             # côté chaussée : derrière les places, il y a des murs
+			ang = float(parking["origin"][2]) + rng.randf_range(0.35, 2.8)
+			cine_pos = gc + Vector3(cos(ang), 0, -sin(ang)) * rng.randf_range(9.0, 14.0) + Vector3(0, rng.randf_range(1.6, 6.0), 0)
+			cine_until = t + 5.5
+			return
 		var r := rng.randf_range(9.0, 15.0)
 		cine_pos = gc + Vector3(cos(ang) * r, rng.randf_range(1.4, 6.0), sin(ang) * r)
 		cine_until = t + 4.5
@@ -727,20 +881,29 @@ func _pick_cine_shot(i: int) -> void:
 	var hd: float = e[2]
 	var fw := Vector2(cos(hd), sin(hd))
 	var lf := Vector2(-fw.y, fw.x)
-	for attempt in 12:
-		var side := -1.0 if rng.randf() < 0.6 else 1.0          # plutôt côté droit (trottoir)
+	var crowded := cars.size() > 12                              # file d'en face : filmer du trottoir de droite, plus haut
+	for attempt in 24:
+		var side := -1.0 if rng.randf() < (0.9 if crowded else 0.6) else 1.0      # plutôt côté droit (trottoir)
 		var lat := rng.randf_range(6.5, 11.0)
 		var lon := rng.randf_range(-4.0, 10.0)
-		var hgt := rng.randf_range(1.2, 3.2)
+		var hgt := rng.randf_range(2.6, 5.0) if crowded else rng.randf_range(1.2, 3.2)
 		if rng.randf() < 0.2:
 			hgt = rng.randf_range(8.0, 16.0)                     # plan en hauteur
 			lat += 6.0
 		var q := p + lf * lat * side + fw * lon
-		if _inside_building(q, 1.5) and attempt < 11:
+		if (_inside_building(q, 1.5) or _hidden(q, p)) and attempt < 23:
 			continue
 		cine_pos = WorldBuilder.v3(q.x, q.y, hgt)
 		break
 	cine_until = t + rng.randf_range(5.0, 7.5)
+
+
+## Vrai si un bâtiment cache le point p à une caméra placée en q.
+func _hidden(q: Vector2, p: Vector2) -> bool:
+	for k in range(1, 12):
+		if _inside_building(q.lerp(p, k / 12.0), 0.3):
+			return true
+	return false
 
 
 func _inside_building(q: Vector2, margin: float) -> bool:
@@ -759,17 +922,23 @@ func _inside_building(q: Vector2, margin: float) -> bool:
 
 func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 	var e: Array = fr["e"]
-	var total := (frames.size() - 1) * dt
+	var total := end_time_s()
 	hud.set_progress(t / maxf(total, 0.001))
 	var pol := _policy_name()
-	var last := i >= frames.size() - 1
-	if scene == "parking":
+	var last := finished and i >= frames.size() - 1
+	var clock := "t = %4.1f s / %4.1f s   ×%s" % [t, total, _speed_txt()] if finished else "t = %4.1f s   ×%s   (calcul en cours)" % [t, _speed_txt()]
+	if data.has("options"):
+		clock = "scénario n° %d   " % int(data["options"]["seed"]) + clock
+	if show_perception:
+		hud.set_decision(fr, v, view)
+	hud.set_parking_mode(view == "parking")
+	if view == "parking":
 		var kind: String = parking.get("kind_name", data.get("scenario", ""))
 		hud.set_title("Stationnement " + KIND_FR.get(kind, kind) + "  ·  " + pol,
-				"t = %4.1f s / %4.1f s   ×%s   manœuvres %d   récompense %5.1f" % [t, total, _speed_txt(), int(fr.get("g", 0)), float(fr["r"])])
+				clock + "   manœuvres %d   récompense %5.1f" % [int(fr.get("g", 0)), float(fr["r"])])
 		hud.speed_lbl.text = "%.1f" % absf(v * 3.6)
 		hud.set_gear(v < -0.05, absf(v) < 0.05)
-		var g: Array = parking["goal"]
+		var g: Array = goal_w
 		var dx := float(g[0]) - float(e[0])
 		var dy := float(g[1]) - float(e[1])
 		var dyaw := absf(wrapf(float(e[2]) - float(g[2]), -PI, PI))
@@ -779,10 +948,11 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		var ok := d < 0.5 and dyaw < 0.1
 		hud.set_event("Place : %.2f m · %d°" % [d, roundi(rad_to_deg(dyaw))],
 				Color(0.3, 1.0, 0.45) if ok else Color(1.0, 0.82, 0.2),
-				"marche arrière" if v < -0.05 else ("arrêt" if absf(v) < 0.05 else "marche avant"))
+				"attend que la voie soit libre" if int(fr.get("ph", 0)) == 1 else
+				("marche arrière" if v < -0.05 else ("arrêt" if absf(v) < 0.05 else "marche avant")))
 	else:
-		hud.set_title(pol + "  ·  scénario « %s »" % data.get("scenario", ""),
-				"t = %5.1f s / %5.1f s   ×%s   récompense %6.1f" % [t, total, _speed_txt(), float(fr["r"])])
+		hud.set_title(pol + "  ·  scénario « %s »" % data.get("scenario", "") if not from_menu else "Conduite  ·  " + pol,
+				clock + "   récompense %6.1f" % float(fr["r"]))
 		var lim := roundi(float(e[5]) * 3.6)
 		hud.set_speed(v * 3.6, lim, v * 3.6 > lim + 3.0)
 		_hud_event(fr, i)
@@ -793,13 +963,14 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 	if last:
 		var reason: String = data["reason"]
 		hud.set_banner(REASONS_FR.get(reason, reason), reason == "goal" or reason == "parked")
+		hud.set_banner_hint("R : revoir   ·   N : nouvelle course   ·   Échap : menu" if from_menu else "")
 	else:
 		hud.set_banner("", true)
 
 
 ## « dossier/fichier » du checkpoint (ex. bc_ppo/best.pt), ou le nom de la référence (expert…).
 func _policy_name() -> String:
-	var p := str(data.get("policy", ""))
+	var p := str(data.get("park_policy", data.get("policy", "")) if view == "parking" else data.get("policy", ""))
 	var parts := p.replace("\\", "/").split("/", false)
 	if parts.size() >= 2:
 		return parts[parts.size() - 2] + "/" + parts[parts.size() - 1]
@@ -819,6 +990,11 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 			found.append([ev, d])
 		if found.size() >= 2:
 			break
+	if not goal_w.is_empty():                            # places de stationnement au bout de l'itinéraire
+		var dp := route_cum[route_cum.size() - 1] - s
+		if dp < 60.0 and (found.is_empty() or float(found[0][1]) > dp):
+			hud.set_event("Places à droite  ·  %d m" % roundi(maxf(dp, 0.0)), Color(0.3, 0.55, 1.0), "arrêt demandé, puis stationnement")
+			return
 	if found.is_empty():
 		hud.set_event("Voie libre", Color(0, 0, 0, 0), "")
 		return

@@ -15,6 +15,7 @@ var root: Node3D
 var half_w := 4.0
 var lane_w := 3.5
 var night := 0.0
+var site: Dictionary = {}            # places de stationnement le long d'une rue (trottoir interrompu)
 var arms: Dictionary = {}            # nœud -> [{p, d, ang, r}] bras de carrefour triés par angle
 
 
@@ -26,7 +27,8 @@ static func v2(p: Vector2, h := 0.0) -> Vector3:
 	return Vector3(p.x, h, -p.y)
 
 
-func build(map: Dictionary, night_f := 0.0) -> Node3D:
+func build(map: Dictionary, night_f := 0.0, parking_site := {}) -> Node3D:
+	site = parking_site
 	root = Node3D.new()
 	root.name = "World"
 	night = night_f
@@ -192,6 +194,35 @@ func _intersect(p: Vector2, d: Vector2, q: Vector2, e: Vector2) -> Variant:
 	return [p + d * t, t, (w.x * d.y - w.y * d.x) / den]
 
 
+## Vrai si le point est dans la bande de stationnement (ou à moins de `margin`).
+func _in_site(q: Vector2, margin := 0.0) -> bool:
+	if site.is_empty():
+		return false
+	var o: Array = site["origin"]
+	var z: Array = site["strip"]
+	var l := (q - Vector2(o[0], o[1])).rotated(-float(o[2]))
+	return l.x > float(z[0]) - margin and l.x < float(z[1]) + margin and l.y > -float(z[2]) - 1.0 - margin and l.y < float(z[3]) + margin
+
+
+## Morceaux [s0, s1] d'un trottoir entre s_a et s_b, sans la bande de stationnement.
+func _sidewalk_parts(pts: Array, side: float, s_a: float, s_b: float) -> Array:
+	if site.is_empty():
+		return [[s_a, s_b]]
+	var lo := INF
+	var hi := -INF
+	var s := s_a
+	while s <= s_b:
+		var pd := _at(pts, s)
+		var d: Vector2 = pd[1]
+		if _in_site((pd[0] as Vector2) + Vector2(-d.y, d.x) * side * (half_w + 1.0)):
+			lo = minf(lo, s)
+			hi = maxf(hi, s)
+		s += 0.25
+	if lo > hi:
+		return [[s_a, s_b]]
+	return [[s_a, lo], [hi, s_b]]
+
+
 # ---------------------------------------------------------------------------------------------
 # carrefours : bras triés par angle, angles de trottoir arrondis
 
@@ -333,14 +364,16 @@ func _sidewalks(map: Dictionary) -> void:
 			continue
 		# parvis : le dallage continue jusqu'aux façades (bande de 3 m, un peu sous le trottoir pour
 		# que trottoirs et angles arrondis priment là où ils se recouvrent)
-		var wide := _sub(pts, maxf(ra - 3.0, 0.0), minf(L - rb + 3.0, L))
 		for side in [-1.0, 1.0]:
-			_ribbon(top, wide, APRON_W / 2.0, CURB_H - 0.003, side * (half_w + SIDEWALK_W + APRON_W / 2.0))
-			_curb_face(curb, wide, side * (half_w + SIDEWALK_W + APRON_W), -side)
-		for side in [-1.0, 1.0]:
-			_ribbon(top, core, (SIDEWALK_W - curb_w) / 2.0, CURB_H, side * (half_w + curb_w + (SIDEWALK_W - curb_w) / 2.0))
-			_ribbon(curb, core, curb_w / 2.0, CURB_H + 0.004, side * (half_w + curb_w / 2.0))
-			_curb_face(curb, core, side * half_w, side)
+			for part in _sidewalk_parts(pts, side, maxf(ra - 3.0, 0.0), minf(L - rb + 3.0, L)):
+				var wide := _sub(pts, part[0], part[1])
+				_ribbon(top, wide, APRON_W / 2.0, CURB_H - 0.003, side * (half_w + SIDEWALK_W + APRON_W / 2.0))
+				_curb_face(curb, wide, side * (half_w + SIDEWALK_W + APRON_W), -side)
+			for part in _sidewalk_parts(pts, side, ra, L - rb):
+				var walk := _sub(pts, part[0], part[1])
+				_ribbon(top, walk, (SIDEWALK_W - curb_w) / 2.0, CURB_H, side * (half_w + curb_w + (SIDEWALK_W - curb_w) / 2.0))
+				_ribbon(curb, walk, curb_w / 2.0, CURB_H + 0.004, side * (half_w + curb_w / 2.0))
+				_curb_face(curb, walk, side * half_w, side)
 	# angles de carrefour arrondis
 	for nid in map["nodes"].size():
 		var nd: Dictionary = map["nodes"][nid]
@@ -399,7 +432,7 @@ func _street_furniture(map: Dictionary) -> void:
 				var d: Vector2 = pd[1]
 				var n := Vector2(-d.y, d.x) * float(side)
 				var q: Vector2 = p + n * (half_w + SIDEWALK_W - 0.45)
-				var ok := true
+				var ok := not _in_site(q, 1.0)
 				for c in cws:
 					if (c as Vector2).distance_to(q) < 9.0:
 						ok = false
@@ -486,6 +519,8 @@ func _shoulders(map: Dictionary) -> void:
 			var n := Vector2(-d.y, d.x)
 			for side in [-1.0, 1.0]:
 				var q: Vector2 = p + n * float(side) * (half_w + 1.15)
+				if _in_site(q, 1.0):
+					continue
 				posts.append(Transform3D(Basis(Vector3.UP, d.angle() + (PI if side < 0 else 0.0)), v2(q)))
 			s += 50.0
 	var sm := _shader_mat("res://shaders/road.gdshader")
@@ -594,6 +629,8 @@ func _speed_signs(map: Dictionary) -> void:
 			var d: Vector2 = pd[1]
 			var right := Vector2(d.y, -d.x)
 			var q: Vector2 = p + right * (half_w + 0.9)
+			if _in_site(q, 1.0):
+				continue
 			var sign := Props.make_speed_sign(int(r["limit"]))
 			sign.position = v2(q, CURB_H if map["kind"] == "city" else 0.0)
 			sign.rotation.y = d.angle() + PI

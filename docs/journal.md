@@ -805,3 +805,42 @@ fort (+7 points à 24 M ; la graine 1 de v12 à 40 M dépasse les trois graines 
 réduit fortement la variance entre graines, sans coût nominal. Mais avec 3 graines et la grande
 variance de v10, l'écart à 24 M **n'est pas statistiquement significatif** (une graine de v10 fait
 91 %). C'est une tendance favorable, à confirmer avec plus de graines.
+
+## Erratum : le test « trafic plus dense » de la nuit était faux
+`LeadTraffic` réservait toujours 3 emplacements par environnement. Avec `traffic_max=5`, il n'y a donc
+jamais eu plus de 3 véhicules à la fois (2,08 en moyenne au lieu de 1,75) : les 98,7 / 99,7 % ci-dessus ne
+mesuraient pas un trafic dense. Corrigé (un emplacement par véhicule, test automatique ajouté) et refait,
+300 épisodes, graine d'évaluation 321 :
+| Véhicules simultanés au plus | v10 g1 (40 M) | v10 g2 (40 M) | v10 g3 (40 M) | v10 g1 (24 M) | v12 g1 (24 M) |
+|---|---|---|---|---|---|
+| 5 | 99,0 % | 99,3 % | 98,7 % | 99,0 % | 97,7 % |
+| 8 | 99,0 % | 99,0 % | 98,7 % | 98,3 % | 98,7 % |
+La conclusion (robuste à un trafic plus dense) tient, avec cette fois une vraie mesure.
+
+## Launcher : trafic complet, foule, conduite puis stationnement
+Demande : un menu pour choisir décor, circulation, foule, route ou parking, décisions affichées ou non.
+`./lancer.sh` ouvre un menu Godot qui pilote `python -m autodrive.live` (connexion locale, images envoyées
+au fil du calcul). Nouveau dans la simulation : trafic complet (`live/ambient.py`), foule (`live/crowd.py`),
+places le long des rues (`live/site.py`), explication des décisions par contrefactuels (`live/engine.py`).
+
+100 scénarios par ligne, numéros 200-299, sans tri :
+| Scénario | Réussite | Échecs |
+|---|---|---|
+| Ville, circulation et foule légères | **100/100** | aucun |
+| Ville, denses | **97/100** | 3 accrochages |
+| Ville, très denses | **90/100** | 7 accrochages, 2 oranges grillés, 1 refus de priorité à un piéton |
+| Campagne, très denses | **100/100** | aucun |
+| Ville, denses, puis stationnement en épi | **98/100** | 1 collision en se garant, 1 refus de priorité à un piéton |
+| … en bataille | **99/100** | 1 refus de priorité à un piéton |
+| … en créneau | **85/100** | 14 collisions en se garant, 1 refus de priorité à un piéton |
+
+Ce que la mise au point a révélé :
+- **Créneau à 0 % dans une rue de 8 m** : surapprentissage du bord opposé, toujours à 6 m à l'entraînement
+  (17 / 92 / 92 / 63 / 4 / 0 % à 5,5 / 6 / 6,5 / 7 / 7,5 / 8 m). Contourné par une limite de manœuvre à 6 m.
+- **Bataille** : 63 % à 2,5 m des places au départ, 97 % à 3,5 m. Places reculées dans le launcher.
+- **Files d'attente** : en très dense, l'agent avance au pas et touche la voiture arrêtée devant lui (7 cas
+  sur 100), alors que le feu suivant est vert. Vraie erreur de l'agent, jamais vue à l'entraînement.
+- **Interblocages du trafic scripté** (corrigés) : tourne-à-gauche affamé par le flux d'en face ; agent
+  prioritaire au carrefour alors qu'il était derrière une autre voiture.
+- Un piéton scripté frôlait une voiture correctement arrêtée au ras du passage (corrigé).
+
