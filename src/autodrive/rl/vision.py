@@ -33,6 +33,7 @@ from ..world.pool import MapPool
 from .ppo import CURRICULUM, BetaAction, RunningMeanStd, _layer, apply_stage, parse_seeds
 
 f32 = np.float32
+HORIZONS = (0.6, 0.9)                 # récompenses à venir : environ 1 s et 4 s
 CH = 4                                # par caméra : rouge, vert, bleu, et ce qui a changé depuis la décision précédente
 OWN = ("ego", "speed", "preview_xy", "preview_v", "goal")     # ce que la voiture sait sans regarder (compteur, volant, GPS)
 MEMORY = 2                            # son propre dernier arrêt : depuis quelle distance, depuis combien de temps
@@ -118,6 +119,10 @@ class VisionActor(nn.Module):
         self.trunk = nn.Sequential(_layer(feat * N_CAM + 64, hidden), nn.Tanh(), _layer(hidden, hidden), nn.Tanh())
         self.out = _layer(hidden, 2 * act_dim, 0.01)
         self.guess = _layer(hidden, 1, 1.0)
+        # tâches annexes, entraînement seulement : prédire ses propres récompenses des prochaines secondes, et celle qui suit
+        # l'action choisie. Un piéton engagé ou un feu rouge change la récompense tout de suite : les yeux l'apprennent plus vite.
+        self.soon = _layer(hidden, len(HORIZONS), 1.0)
+        self.next = nn.Sequential(_layer(hidden + act_dim, 64), nn.Tanh(), _layer(64, 1, 1.0))
         self.to(memory_format=torch.channels_last)
 
     def features(self, img, own):
@@ -157,7 +162,7 @@ class VisionAgent:
         ck = torch.load(path, map_location="cpu", weights_only=False)
         cfg = ck["cfg"]
         model = VisionActor(ck["own_dim"], ck["act_dim"], tuple(cfg["channels"]), cfg["feat"], cfg["hidden"])
-        model.load_state_dict(ck["model"])
+        model.load_state_dict(ck["model"], strict=False)            # les tâches annexes ne servent pas à conduire
         return cls(model, ck), ck
 
     def watch(self, env: DriveEnv, scenery: Scenery | None = None, seed: int = 0, gps_noise: float | None = None):
@@ -198,6 +203,7 @@ class VisionConfig:
     ent_coef: float = 0.005
     guess_coef: float = 1.0             # l'acteur prédit aussi la note du critique : ses yeux apprennent ce qui compte
                                         # (0,25 sur les retours bruts, trop bruités : bloqué à 70 % devant les piétons)
+    soon_coef: float = 0.15             # poids des tâches annexes (récompenses à venir)
     max_grad_norm: float = 0.5
     channels: tuple = (16, 32, 32)
     feat: int = 128
@@ -310,7 +316,11 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
     ret_rms, stage, step0, scale = RunningMeanStd(()), cfg.curriculum_start, 0, 1.0
     if cfg.init_from:
         ck = torch.load(cfg.init_from, map_location="cpu", weights_only=False)
-        actor.load_state_dict(ck["model"]), opt.load_state_dict(ck["optimizer"])
+        missing = actor.load_state_dict(ck["model"], strict=False).missing_keys
+        if not missing:
+            opt.load_state_dict(ck["optimizer"])
+        elif chief:
+            print(f"[yeux] parties neuves de l'acteur : {missing}", flush=True)
         if ck["critic"]["net.0.weight"].shape[1] == full_dim:
             critic.load_state_dict(ck["critic"]), opt_c.load_state_dict(ck["optimizer_c"])
         elif chief:
@@ -351,7 +361,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
 
     if chief:
         names = ["iter", "step", "hours", "sps", "episodes", "return", "speed_kmh", *[f"r_{r}" for r in env.reasons[1:]],
-                 "pg", "v", "guess", "ent", "kl", "clipfrac", "stage"]
+                 "pg", "v", "guess", "soon", "ent", "kl", "clipfrac", "stage"]
         log = open(run / "log.csv", "a", newline="")
         table = csv.DictWriter(log, fieldnames=names)
         if log.tell() == 0:
@@ -402,12 +412,21 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
                 gae = delta + cfg.gamma * cfg.gae_lambda * live * gae
                 adv[t] = gae
             ret = (adv + b_val).view(-1).clone()
+            soon, acc = torch.zeros((T, N, len(HORIZONS) + 1)), torch.zeros((N, len(HORIZONS)))
+            decay = torch.tensor(HORIZONS)
+            for t in reversed(range(T)):
+                acc = b_rew[t][:, None] + decay * acc * (1.0 - b_done[t])[:, None]
+                soon[t, :, :-1], soon[t, :, -1] = acc, b_rew[t]
+            soon = soon.view(B, -1).clone()
+        q1 = team.mean(rank, soon.mean(0).tolist())
+        q2 = team.mean(rank, soon.pow(2).mean(0).tolist())
+        soon = (soon - torch.tensor(q1, dtype=torch.float32)) / torch.tensor(np.sqrt(np.maximum(q2 - q1 ** 2, 1e-8)), dtype=torch.float32)
         m1, m2, var = team.mean(rank, [float(adv.mean()), float(adv.pow(2).mean()), float(ret_rms.var)])
         f_adv = ((adv.flatten() - m1) / (math.sqrt(max(m2 - m1 * m1, 0.0)) + 1e-8)).clone()
         t_col = time.time() - t_it
         f_img, f_own, f_full = b_img.flatten(0, 1), b_own.flatten(0, 1), b_full.flatten(0, 1)
         f_act, f_logp = b_act.flatten(0, 1), b_logp.flatten()
-        st = {k: [] for k in ("pg", "v", "guess", "ent", "kl", "clipfrac")}
+        st = {k: [] for k in ("pg", "v", "guess", "soon", "ent", "kl", "clipfrac")}
         for _ in range(cfg.critic_epochs):                            # ---- noter
             for idx in torch.randperm(B).split(2 * mb):
                 v_loss = 0.5 * (critic(f_full[idx]) - ret[idx]).pow(2).mean()
@@ -422,16 +441,19 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
             for idx in torch.randperm(B).split(mb):
                 if len(idx) < mb:
                     break
-                d, guess = actor(torch.index_select(f_img, 0, idx, out=part), f_own[idx])
+                h = actor.features(torch.index_select(f_img, 0, idx, out=part), f_own[idx])
+                d, guess = actor.head(h), actor.guess(h).squeeze(-1)
+                ahead = torch.cat([actor.soon(h), actor.next(torch.cat([h, f_act[idx]], 1))], 1)
+                s_loss = nn.functional.smooth_l1_loss(ahead, soon[idx])
                 lr_ = d.log_prob(f_act[idx]).sum(-1) - f_logp[idx]
                 ratio, m = lr_.exp(), f_adv[idx]
                 pg = -torch.min(ratio * m, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * m).mean()
                 g_loss, ent = 0.5 * (guess - note[idx]).pow(2).mean(), d.entropy().sum(-1).mean()
                 opt.zero_grad(set_to_none=True)
-                (pg + cfg.guess_coef * g_loss - cfg.ent_coef * ent).backward()
+                (pg + cfg.guess_coef * g_loss + cfg.soon_coef * s_loss - cfg.ent_coef * ent).backward()
                 team.step(rank, a_par, opt, cfg.max_grad_norm)
                 with torch.no_grad():
-                    for k, v in (("pg", pg), ("guess", g_loss), ("ent", ent), ("kl", (ratio - 1 - lr_).mean()),
+                    for k, v in (("pg", pg), ("guess", g_loss), ("soon", s_loss), ("ent", ent), ("kl", (ratio - 1 - lr_).mean()),
                                  ("clipfrac", ((ratio - 1).abs() > cfg.clip).float().mean())):
                         st[k].append(v.item())
         scale = math.sqrt(var + 1e-8)                                 # même échelle de récompense partout, dès le tour suivant
@@ -452,7 +474,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
         fails = sorted(((row[f"r_{r}"], r) for r in env.reasons[2:]), reverse=True)[:3] if n_ep else []
         print(f"it {it:4d} | {step / 1e6:6.2f} M | {row['sps']:5d}/s (conduite {t_col:4.1f} s) | palier {stage} | ép {n_ep:4d} | "
               f"réussite {row['r_goal']:4.0%} | " + " ".join(f"{r} {v:.0%}" for v, r in fails)
-              + f" | kl {row['kl']:.3f} v {row['v']:.3f} yeux {row['guess']:.3f}", flush=True)
+              + f" | kl {row['kl']:.3f} v {row['v']:.3f} yeux {row['guess']:.3f} suite {row['soon']:.3f}", flush=True)
         if n_ep:
             hist.append(row["r_goal"])
         score = float(np.mean(hist)) if len(hist) == hist.maxlen else -np.inf

@@ -38,7 +38,7 @@ def main(path, episodes=200, which="suite", noise=None):
     names = {"suite": list(SCENARIOS), "imprevus": list(HAZARD_SCENARIOS), "tout": list(ALL)}.get(which) or which.split(",")
     Scenery(MapPool.build(TEST, routes_per_map=16, verbose=False))
     jobs = [(path, sc, episodes // PARTS, 40 + k, noise) for sc in names for k in range(PARTS)]
-    with ProcessPoolExecutor(8) as ex:
+    with ProcessPoolExecutor(4) as ex:
         got = list(ex.map(drive, jobs))
     res = {}
     print(f"== {path} ({episodes} trajets par scénario" + (f", GPS à {noise} m près" if noise is not None else "") + ")")

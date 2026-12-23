@@ -78,7 +78,7 @@ def main(name: str, episodes: int = 480):
     MapPool.build(TEST, routes_per_map=16, verbose=False, priorities=True)
     parts = 4
     jobs = [(name, sc, episodes // parts, 700 + k) for sc in CROSS_SCENARIOS for k in range(parts)]
-    with ProcessPoolExecutor(6) as ex:
+    with ProcessPoolExecutor(4) as ex:
         got = list(ex.map(drive, jobs))
     res = {}
     print(f"== {name}")
