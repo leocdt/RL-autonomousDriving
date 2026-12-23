@@ -249,6 +249,42 @@ static func _octagon(st: SurfaceTool, c: Vector3, r: float, nx: float) -> void:
 		st_tri(st, c, c + Vector3(0, sin(a0), cos(a0)) * r, c + Vector3(0, sin(a1), cos(a1)) * r, Vector3(nx, 0, 0))
 
 
+## « Cédez le passage » : triangle pointe en bas, bord rouge, face vers +X.
+static func make_yield_sign() -> Node3D:
+	var n := Node3D.new()
+	if not _cache.has("yield_parts"):
+		var parts: Array = []
+		for q in [[0.0, 0.52, -1.0], [0.012, 0.52, 1.0], [0.02, 0.33, 1.0]]:
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var r: float = q[1]
+			var c := Vector3(q[0], 2.2, 0)
+			st_tri(st, c + Vector3(0, r * 0.5, r * 0.87), c + Vector3(0, r * 0.5, -r * 0.87), c + Vector3(0, -r, 0), Vector3(q[2], 0, 0))
+			parts.append(st.commit())
+		var pole := SurfaceTool.new()
+		pole.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st_cyl(pole, Vector3(-0.04, 0, 0), Vector3(-0.04, 2.45, 0), 0.035, 0.035, 8)
+		parts.append(pole.commit())
+		_cache["yield_parts"] = parts
+	var grey := _cached_mat("stop_pole", Color(0.62, 0.63, 0.65), 0.45, 0.6)
+	var mats := [_two_sided("yield_back", Color(0.6, 0.61, 0.63)), _two_sided("yield_red", Color(0.78, 0.04, 0.05)),
+			_two_sided("yield_white", Color(0.95, 0.95, 0.95)), grey]
+	for i in 4:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _cache["yield_parts"][i]
+		mi.material_override = mats[i]
+		n.add_child(mi)
+	return n
+
+
+static func _two_sided(key: String, c: Color) -> StandardMaterial3D:
+	if not _cache.has(key):
+		var m := mat(c, 0.5)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_cache[key] = m
+	return _cache[key]
+
+
 static func make_stop_sign() -> Node3D:
 	var n := Node3D.new()
 	if not _cache.has("stop_parts"):

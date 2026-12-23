@@ -7,6 +7,7 @@ signal camera_picked(mode: int)
 signal perception_toggled
 signal brain_toggled
 signal zone_clicked(key: String)
+signal eyes_toggled
 signal menu_pressed
 signal sound_toggled
 signal event_pressed(what: String)
@@ -14,6 +15,7 @@ signal seek_requested(time: float)
 
 const DecisionPanel = preload("res://scripts/decision_panel.gd")
 const BrainPanel = preload("res://scripts/brain_panel.gd")
+const EyesPanel = preload("res://scripts/eyes_panel.gd")
 const CAMERAS := ["Poursuite", "Dessus", "Orbite", "Cinéma", "Conducteur"]
 const BG := Color(0.04, 0.05, 0.07, 0.66)
 const DIM := Color(0.72, 0.76, 0.82)
@@ -52,6 +54,9 @@ var decision_box: PanelContainer
 var brain: BrainPanel
 var brain_box: PanelContainer              # remplace le panneau de décision quand il est ouvert
 var brain_button: Button
+var eyes: EyesPanel
+var eyes_box: PanelContainer               # ce que voit le modèle caméra (à gauche, sous le titre)
+var eyes_button: Button
 
 
 func _panel(pos_anchor: Vector2, offset := Vector2.ZERO) -> PanelContainer:
@@ -205,6 +210,10 @@ func _ready() -> void:
 	(brain_box.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.86
 	brain_box.add_child(brain)
 	brain_box.visible = false
+	eyes_box = _panel(Vector2(0, 0), Vector2(14, 82))
+	eyes = EyesPanel.new()
+	eyes_box.add_child(eyes)
+	eyes_box.visible = false
 
 
 func _build_toolbar() -> void:
@@ -228,6 +237,10 @@ func _build_toolbar() -> void:
 	brain_button = _tool_button("B  Cerveau")
 	brain_button.pressed.connect(func(): brain_toggled.emit())
 	bar.add_child(brain_button)
+	eyes_button = _tool_button("Y  Yeux")
+	eyes_button.pressed.connect(func(): eyes_toggled.emit())
+	eyes_button.visible = false
+	bar.add_child(eyes_button)
 	sound_button = _tool_button("S  Son")
 	sound_button.pressed.connect(func(): sound_toggled.emit())
 	bar.add_child(sound_button)
@@ -298,6 +311,21 @@ func mark_camera(mode: int) -> void:
 		(cam_buttons[k] as Button).set_pressed_no_signal(k == mode)
 
 
+## Le modèle caméra remplace le bouton « Cerveau » (non cartographié) par « Yeux ».
+func use_eyes() -> void:
+	if eyes_button:
+		eyes_button.visible = true
+		brain_button.visible = false
+
+
+func show_eyes(on: bool) -> void:
+	eyes_box.visible = on
+	if eyes_button:
+		eyes_button.set_pressed_no_signal(on)
+	if events_bar:
+		events_bar.offset_top = 470 if on and eyes_box.anchor_left < 0.5 else 346
+
+
 func show_brain(on: bool) -> void:
 	brain_box.visible = on
 	if brain_button:
@@ -338,6 +366,18 @@ func set_cockpit(on: bool) -> void:
 		box.offset_top = 82 if on else (62 if with_toolbar else 12)
 		box.offset_bottom = box.offset_top
 		box.reset_size()
+	eyes_box.anchor_left = 1.0 - x                       # et l'image des caméras prend leur place à droite
+	eyes_box.anchor_right = 1.0 - x
+	eyes_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN if on else Control.GROW_DIRECTION_END
+	eyes_box.grow_vertical = Control.GROW_DIRECTION_BEGIN if on else Control.GROW_DIRECTION_END
+	eyes_box.anchor_top = 1.0 if on else 0.0
+	eyes_box.anchor_bottom = eyes_box.anchor_top
+	eyes_box.offset_left = -14 if on else 14
+	eyes_box.offset_right = eyes_box.offset_left
+	eyes_box.offset_top = -30 if on else 82
+	eyes_box.offset_bottom = eyes_box.offset_top
+	eyes_box.reset_size()
+	show_eyes(eyes_box.visible)
 
 
 func set_decision(fr: Dictionary, v: float, view: String) -> void:

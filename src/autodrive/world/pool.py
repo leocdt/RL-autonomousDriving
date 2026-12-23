@@ -22,7 +22,7 @@ import numpy as np
 from .raster import rasterize
 from .roadnet import RoadNetwork, generate
 from .routes import ROUTE_COLS, ROUTE_STEP, RH, RS, RX, RY, build_route, sample_paths
-from .rules import MapRules, place_rules
+from .rules import MapRules, place_rules, with_priorities
 
 GEN_VERSION = 2   # à incrémenter quand le générateur change (invalide le cache)
 DEFAULT_CACHE = Path(os.environ.get("AUTODRIVE_CACHE", Path(__file__).resolve().parents[3] / "cache" / "maps"))
@@ -38,9 +38,11 @@ def _kind_for_seed(seed: int, kinds: tuple[str, ...]) -> str:
 
 
 def _build_one(args):
-    seed, kind, routes_per_map, res = args
+    seed, kind, routes_per_map, res, priorities = args
     net = generate(kind, seed)
     rules = place_rules(net, np.random.default_rng(seed + 104_729))
+    if priorities:
+        rules = with_priorities(net, rules)
     sdf, x0, y0 = rasterize(net, res)
     rng = np.random.default_rng(seed + 7_919)
     items = []
@@ -107,16 +109,18 @@ class MapPool:
 
     @classmethod
     def build(cls, seeds, kinds=("city", "countryside"), routes_per_map: int = 16, res: float = 0.5,
-              cache_dir: Path | str | None = DEFAULT_CACHE, workers: int | None = None, verbose=True):
+              cache_dir: Path | str | None = DEFAULT_CACHE, workers: int | None = None, verbose=True,
+              priorities: bool = False):
+        """priorities : routes prioritaires, stops et cédez le passage aux carrefours sans feux (mêmes cartes sinon)."""
         seeds = [int(s) for s in seeds]
         kinds = tuple(kinds)
-        key = hashlib.sha1(repr((GEN_VERSION, seeds, kinds, routes_per_map, res)).encode()).hexdigest()[:16]
+        key = hashlib.sha1(repr((GEN_VERSION, seeds, kinds, routes_per_map, res) + (("prio",) * priorities)).encode()).hexdigest()[:16]
         cache_file = Path(cache_dir) / f"pool_{key}.pkl" if cache_dir else None
         if cache_file and cache_file.exists():
             with open(cache_file, "rb") as f:
                 return pickle.load(f)
 
-        jobs = [(s, _kind_for_seed(s, kinds), routes_per_map, res) for s in seeds]
+        jobs = [(s, _kind_for_seed(s, kinds), routes_per_map, res, priorities) for s in seeds]
         workers = workers or min(8, os.cpu_count() or 1)
         if verbose:
             print(f"[MapPool] génération de {len(jobs)} cartes ({workers} processus)...", flush=True)

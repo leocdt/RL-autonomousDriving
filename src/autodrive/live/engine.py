@@ -30,14 +30,18 @@ from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_H, E_APPR, E_KIND, E_S
 from ..world.roadnet import ROAD_HALF_WIDTH
 from ..world.routes import RS, RVADV, RX, RY
 from ..world.rules import LIGHT, STOP_SIGN, light_state
-from .ambient import AmbientTraffic
+from .ambient import AmbientTraffic, LiveCross
 from .crowd import CrowdPeds, Strollers
 from .site import DEPTH, EDGE, STOP_X, STRIP_X, Site, SiteParking, clear_decor, find_sites
 
 ROOT = Path(__file__).resolve().parents[3]
 # « new » : entraînés aux imprévus et aux parkings réalistes ; « old » : versions d'avant, pour comparer
-DRIVE_CKPT = {"new": "runs/rl_v14_s1/final_14M.pt", "old": "runs/rl_v10_s1/final_40M.pt"}
-PARK_CKPT = {"new": "runs/park_v5_s2/final_30M.pt", "old": "runs/park_v2/latest.pt"}
+# « prio » : a aussi appris à céder aux stops et cédez-le-passage, sur des cartes à routes prioritaires
+# « eyes » : ne voit la route que par deux caméras (rl/vision.py) ; même modèle de stationnement que « new »
+DRIVE_CKPT = {"new": "runs/rl_v14_s1/final_14M.pt", "old": "runs/rl_v10_s1/final_40M.pt", "eyes": "runs/yeux/final.pt",
+              "prio": "runs/rl_v15_s1/final.pt"}
+PARK_CKPT = {"new": "runs/park_v5_s2/final_30M.pt", "old": "runs/park_v2/latest.pt", "eyes": "runs/park_v5_s2/final_30M.pt",
+             "prio": "runs/park_v5_s2/final_30M.pt"}
 TEST_SEEDS = range(100000, 100024)                 # cartes jamais vues à l'entraînement
 
 MODES = ("route", "parking", "enchaine")
@@ -76,6 +80,9 @@ class LiveEnv(DriveEnv):
 
     def _pick_routes(self, k):
         return np.full(k, self.route_forced, np.int64)
+
+    def _make_cross(self, cls, n, pool, hidden):
+        return LiveCross(n, pool, hidden)                  # les voitures prioritaires sont celles du trafic complet
 
     def _reset_envs(self, e):
         if not self.over:                          # à la fin de l'épisode, on garde la dernière pose
@@ -245,6 +252,8 @@ class Explainer:
         o[2, sl["lidar"]] = self._lidar(cars=True, peds=False)
         o[3, sl["lead"]] = [1, 0, 0, 0]                                   # sans autres voitures
         o[3, sl["lidar"]] = self._lidar(cars=False, peds=True)
+        if "cross" in sl:                                                 # ni celles de la route prioritaire
+            o[3, sl["cross"].start:sl["cross"].stop - 5] = 0
         if near is not None:
             o[1, near], o[3, near + 2] = 0, 0
         if env.hazards.state[0] == ACTIVE:                                # sans l'enfant ou l'animal qui surgit
@@ -311,20 +320,25 @@ class Scope:
 class Engine:
     def __init__(self, verbose: bool = False):
         self.verbose = verbose
-        self._drive, self._park, self._pool = {}, {}, None
+        self._drive, self._park, self._pool, self._scenery = {}, {}, {}, None
 
     # ------------------------------------------------------------------------------------------ ressources
     @staticmethod
     def _path(table: dict, model: str) -> str:
         """Point de contrôle demandé, ou l'ancien si le nouveau n'est pas sur cette machine."""
+        if model in ("eyes", "prio") and not (ROOT / table[model]).exists():
+            raise FileNotFoundError(f"modèle absent de cette machine : {table[model]}")
         return table[model] if (ROOT / table[model]).exists() else table["old"]
 
     def drive(self, model: str = "new"):
         if model not in self._drive:
             from ..rl.ppo import Agent
+            if model == "eyes":
+                from ..rl.vision import VisionAgent as Agent              # demande numba
             agent, ck = Agent.load(ROOT / self._path(DRIVE_CKPT, model))
             kw = {k: v for k, v in ck["env_cfg"].items() if k in DriveConfig.__dataclass_fields__ and k != "num_envs"}
             kw.update(preview_dists=tuple(kw["preview_dists"]), **EVAL_OVERRIDES)
+            kw["cross"] = bool(kw.get("obs_cross", False))               # ce modèle roule sur les cartes à priorités
             kw.update(SCENARIOS["tout"], num_envs=1, max_episode_s=900.0)   # très dense : beaucoup d'attente aux feux
             self._drive[model] = agent, kw
         return self._drive[model]
@@ -335,17 +349,28 @@ class Engine:
             self._park[model] = Agent.load(ROOT / self._path(PARK_CKPT, model))[0]
         return self._park[model]
 
-    def pool(self) -> MapPool:
-        if self._pool is None:
-            self._pool = MapPool.build(TEST_SEEDS, routes_per_map=16, verbose=self.verbose)
-        return self._pool
+    def pool(self, model: str = "new") -> MapPool:
+        """Cartes de test ; avec routes prioritaires pour le modèle qui a appris à céder le passage."""
+        prio = model == "prio"
+        if prio not in self._pool:
+            self._pool[prio] = MapPool.build(TEST_SEEDS, routes_per_map=16, verbose=self.verbose, priorities=prio)
+        return self._pool[prio]
+
+    def scenery(self):
+        """Ce que les caméras peuvent voir d'immobile sur les cartes du launcher."""
+        if self._scenery is None:
+            from ..sim.camera import Scenery
+            self._scenery = Scenery(self.pool())
+        return self._scenery
 
     # ------------------------------------------------------------------------------------------ choix du scénario
     def pick(self, opts: dict, rng) -> tuple[int, Site | None]:
         """Itinéraire (et emplacement de stationnement) : tirage au hasard parmi ceux qui conviennent."""
-        pool = self.pool()
+        pool = self.pool(opts["model"])
         ks = [k for k in range(pool.n_routes) if pool.nets[pool.route_map[k]].kind == opts["kind"]
               and pool.stop_cnt[k] + pool.cw_cnt[k] >= (3 if opts["kind"] == "city" else 1)]
+        if opts["model"] == "prio":                                        # au moins un stop ou un cédez-le-passage à négocier
+            ks = [k for k in ks if (pool.stops(k)[:, E_KIND] != LIGHT).any()] or ks
         if opts["mode"] != "enchaine":
             return int(rng.choice(ks)), None
         for k in rng.permutation(ks):
@@ -374,7 +399,7 @@ class Engine:
 
     def _run_road(self, o: dict, ctl: Control):
         rng = np.random.default_rng(o["seed"])
-        pool = self.pool()
+        pool = self.pool(o["model"])
         agent, kw = self.drive(o["model"])
         k, site = self.pick(o, rng)
         m = int(pool.route_map[k])
@@ -399,9 +424,13 @@ class Engine:
             env.park_line = site.s + x_stop + CAR_LEN / 2 + STOP_GAP
         walkers = Strollers(pool.nets[m], n_walk, np.random.default_rng(o["seed"] + 1),
                             avoid=(lambda x, y: site.contains(x, y, 0.6)) if site else None)
-        brain = MappedBrain.load(agent, ROOT / self._path(DRIVE_CKPT, o["model"]))
+        eyes = o["model"] == "eyes"
+        brain = None if eyes else MappedBrain.load(agent, ROOT / self._path(DRIVE_CKPT, o["model"]))
         ctl.silenced = set(o["silenced"] or ())
         explain = Explainer(env, brain or agent)
+        if eyes:
+            from .eyes import EyesExplainer
+            explain = EyesExplainer(env, agent, self.scenery(), explain.target_kmh)
         scope = Scope(env, brain, explain) if brain else None
         rec = _Recorder(env, m, walkers)
 
@@ -433,6 +462,10 @@ class Engine:
             batch.append(rec.frame(decision))
             if scope and t % repeat == 0:
                 batch[-1]["br"] = scope.last                               # seulement aux instants où le réseau décide
+            if eyes:
+                batch[-1].pop("lid", None)                                 # ce modèle n'a pas de lidar
+                if t % repeat == 0:
+                    batch[-1]["cam"] = explain.picture()
             if len(batch) >= (1 if first else ctl.batch):
                 yield {"type": "start", "data": {**header, "frames": batch}} if first else {"type": "frames", "frames": batch}
                 first, batch = False, []
@@ -586,6 +619,9 @@ class _Recorder:
         if ahead[j] - env.s[0] - CAR_LEN < NO_EVENT:
             see["lead"] = [j, round(float(ahead[j] - env.s[0] - CAR_LEN), 1)]
         dist = np.where(pd.active[0], np.hypot(pd.x[0] - env.x[0], pd.y[0] - env.y[0]), np.inf)
+        if env.cross is not None and env.cross.ev[0] >= 0:               # voitures prioritaires vues, ou cachées par un bâtiment
+            cr = env.cross
+            see["cross"] = [[round(float(cr.x[0, i]), 1), round(float(cr.y[0, i]), 1), int(cr.seen[0, i])] for i in np.nonzero(cr.active[0])[0]]
         act, hd, _, _, on_path = env.hazards.info(env)
         if act[0]:
             see["hz"] = [round(float(hd[0]), 1), int(on_path[0])]

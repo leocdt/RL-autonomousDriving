@@ -17,7 +17,7 @@ import numpy as np
 
 from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_S, E_APPR, E_KIND, E_S, MapPool
 from ..world.routes import ROUTE_STEP, RH, RS, RVADV, RVLIM, RX, RY
-from ..world.rules import LIGHT, STOP_SIGN, light_state
+from ..world.rules import LIGHT, STOP_SIGN, YIELD, light_state
 from .hazards import PARKED as HZ_PARKED
 from .hazards import RADIUS as HZ_RADIUS
 from .hazards import SEEN_RADIUS as HZ_SEEN
@@ -31,9 +31,9 @@ f32 = np.float32
 
 # raisons de fin d'épisode
 (RUNNING, GOAL, OFFROAD, LANE_DEPARTURE, WRONG_WAY, STUCK, TIMEOUT,
- RED_LIGHT, STOP_VIOLATION, PED_YIELD, PED_HIT, CAR_HIT, YELLOW_LIGHT, HAZARD_HIT) = range(14)
+ RED_LIGHT, STOP_VIOLATION, PED_YIELD, PED_HIT, CAR_HIT, YELLOW_LIGHT, HAZARD_HIT, PRIORITY) = range(15)
 REASONS = ["running", "goal", "offroad", "lane_departure", "wrong_way", "stuck", "timeout",
-           "red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit", "yellow_light", "hazard_hit"]
+           "red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit", "yellow_light", "hazard_hit", "priority"]
 NO_EVENT = 100.0      # distance affichée quand il n'y a pas d'événement devant (m)
 
 
@@ -46,6 +46,9 @@ class DriveConfig:
     ray_range: float = 50.0
     preview_dists: tuple[float, ...] = (2.0, 5.0, 9.0, 14.0, 20.0, 27.0, 35.0, 45.0, 60.0)
     max_lat_dev: float = 2.5          # au-delà (vers la gauche) : on est sur la voie d'en face
+    max_off_route: float = 0.0        # m : trop loin de l'itinéraire (mauvaise rue prise à un carrefour) = sortie de route,
+                                      # et pénalité d'écart plafonnée. 0 = pas de limite, comme jusqu'à v14 (une politique
+                                      # débutante peut alors accumuler des pénalités énormes et dérégler l'apprentissage)
     max_heading_err: float = 1.75     # rad (~100°) : contresens
     stuck_s: float = 20.0             # bloqué si moins de `stuck_min_progress` m gagnés en `stuck_s` s
     stuck_min_progress: float = 5.0   # (attendre à un feu rouge, un piéton ou derrière un véhicule ne compte pas)
@@ -98,6 +101,16 @@ class DriveConfig:
     oncoming: float = 0.0             # proba qu'un épisode ait des voitures en face (se déporter a un risque)
     obs_hazard: bool = False          # 8 entrées de plus : l'obstacle imprévu (présent, distance, écart, vitesse,
                                       # sur le chemin) et la prochaine voiture en face (proximité, vitesse)
+    # priorités (sim/cross.py) : voitures de la route prioritaire aux stops et aux « cédez le passage »
+    cross: bool = False               # demande des cartes construites avec priorities=True
+    cross_none: float = 0.25          # part des carrefours où personne n'arrive
+    cross_flow: tuple[float, float] = (0.04, 0.3)     # voitures par seconde et par sens
+    cross_hidden: bool = True         # les bâtiments cachent les voitures
+    cross_brake: float = 3.0          # m/s² : au-delà, avoir fait freiner une voiture prioritaire est une infraction
+    cross_start: float = 0.0          # proba d'un épisode court qui commence devant un tel carrefour
+    cross_close: float = 0.0          # parmi eux, part de départs à l'arrêt tout près de la ligne (la décision, tout de suite)
+    cross_zone: bool = False          # récompense : tant que partir gênerait quelqu'un, avancer ne rapporte rien (comme au rouge)
+    obs_cross: bool = False           # 23 entrées de plus : les trois prochaines voitures visibles, et le carrefour
     r_hazard_hit: float = -5.0        # percuter l'enfant ou l'animal, moins 0,5 par m/s à l'impact
     # récompense
     w_progress: float = 0.1           # par mètre parcouru le long de l'itinéraire
@@ -199,7 +212,12 @@ class DriveEnv:
 
         self.hazards = Hazards(n)
         self.oncoming = Oncoming(n)
+        self.cross = None
+        if cfg.cross:
+            from .cross import CrossTraffic                # numba : chargé seulement si nécessaire
+            self.cross = self._make_cross(CrossTraffic, n, pool, cfg.cross_hidden)
         self.micro = z(bool)                               # épisode court centré sur un imprévu
+        self.at_cross = z(bool)                            # épisode court devant un carrefour à priorité
         self.lidar_due = True
         self.swerve = z()                                  # temps restant (s) où quitter sa voie est toléré
 
@@ -214,12 +232,17 @@ class DriveEnv:
             sizes.append(("hazard", 8))
         if cfg.obs_extra:
             sizes.append(("extra", 2))
+        if cfg.obs_cross:
+            sizes.append(("cross", 23))
         self.obs_slices, o = {}, 0
         for name, size in sizes:
             self.obs_slices[name] = slice(o, o + size)
             o += size
         self.obs_dim = o
         self.action_dim = 2
+
+    def _make_cross(self, cls, n, pool, hidden):
+        return cls(n, pool, hidden)
 
     # ------------------------------------------------------------------------------------------
     def reset(self) -> np.ndarray:
@@ -261,8 +284,12 @@ class DriveEnv:
         if self.cfg.event_start > 0:
             self._event_starts(e, routes)
         self.micro[e] = False
+        if self.cross is not None:
+            self.cross.reset(e)
         if self.cfg.hazard_start > 0:
             self._hazard_starts(e, routes)
+        if self.cfg.cross_start > 0:
+            self._cross_starts(e, routes)
         self._track(e)
         self.best_s[e] = self.s[e]
         self.s_start[e] = self.s[e]
@@ -286,7 +313,7 @@ class DriveEnv:
             self.grip[e] = np.where(wet, rng.uniform(0.6, 1.0, k), 1.0)
             self.veh.max_brake[e], self.veh.max_lat_accel[e] = 7.0 * self.grip[e], 6.0 * self.grip[e]
         self.hazards.reset(self, e)
-        for i in e[self.micro[e]]:                         # imprévu immédiat, sans voiture devant pour le masquer
+        for i in e[self.micro[e] & ~self.at_cross[e]]:     # imprévu immédiat, sans voiture devant pour le masquer
             self.traffic.clear(i)
             self.traffic.target[i] = 0
             self.hazards.arm_now(self, int(i))
@@ -334,6 +361,43 @@ class DriveEnv:
             self.stop_ptr[i] = int(np.searchsorted(stops[:, E_S], s0 + CAR_LEN / 2)) if len(stops) else 0
             self.cw_ptr[i] = self.cw_spawn_ptr[i] = int(np.searchsorted(cws[:, C_S], s0 + CAR_LEN / 2)) if len(cws) else 0
             self.micro[i] = True
+
+    def _cross_starts(self, e, routes):
+        """Épisode court : départ lancé ou à l'arrêt, avant un carrefour à priorité ; fin une fois dégagé."""
+        cfg, p, rng, T = self.cfg, self.pool, self.rng, self.cross.tables
+        self.at_cross[e] = False
+        for j in np.nonzero(rng.random(len(e)) < cfg.cross_start)[0]:
+            i, k = int(e[j]), int(routes[j])
+            ok = [q for q in range(int(p.stop_cnt[k])) if T.n[int(p.stop_off[k]) + q] > 0]
+            for _ in range(8):                             # cet itinéraire n'en a pas : en prendre un autre
+                if ok:
+                    break
+                k = int(self._pick_routes(1)[0])
+                ok = [q for q in range(int(p.stop_cnt[k])) if T.n[int(p.stop_off[k]) + q] > 0]
+            if not ok:
+                continue
+            if k != routes[j]:
+                self._assign_route(i, k)
+            q = int(rng.choice(ok))
+            close = rng.random() < cfg.cross_close
+            dist = rng.uniform(0.5, 4.0) if close else rng.uniform(3.0, 65.0)
+            s0 = max(float(p.stops(k)[q, E_S]) - CAR_LEN / 2 - dist, 1.0)
+            idx = min(int(s0 / ROUTE_STEP), int(p.route_len[k]) - 1)
+            pt = p.route_flat[p.route_off[k] + idx]
+            self.x[i], self.y[i], self.yaw[i] = pt[RX], pt[RY], pt[RH] + rng.uniform(-0.05, 0.05)
+            self.v[i] = 0.0 if close else min(rng.uniform(0.0, 1.0) * pt[RVADV], np.sqrt(2 * 3.0 * max(dist - 1.0, 0.0)))
+            self.ridx[i], self.stop_ptr[i] = idx, q
+            cws = p.crosswalk_events(k)
+            self.cw_ptr[i] = self.cw_spawn_ptr[i] = int(np.searchsorted(cws[:, C_S], s0 + CAR_LEN / 2)) if len(cws) else 0
+            self.micro[i] = self.at_cross[i] = True
+
+    def _assign_route(self, i: int, k: int):
+        p, one = self.pool, np.array([i])
+        self.route_k[i], self.roff[i], self.rlen[i] = k, p.route_off[k], p.route_len[k]
+        self.rtotal[i] = p.route_flat[p.route_off[k] + p.route_len[k] - 1, RS]
+        self.view.assign(one, p.route_map[np.array([k])])
+        self.stop_off_e[i], self.stop_cnt_e[i] = p.stop_off[k], p.stop_cnt[k]
+        self.cw_off_e[i], self.cw_cnt_e[i] = p.cw_off[k], p.cw_cnt[k]
 
     def _event_starts(self, e, routes):
         """Place une partie des voitures juste avant une ligne d'arrêt (feu souvent rouge, ou stop)
@@ -406,6 +470,12 @@ class DriveEnv:
             cy = np.concatenate([cy] + [on.y[e] + o * np.sin(on.h[e]) for o in offs], 1)
             more = np.full(3 * on.k, self.veh.body_radius, f32)
             rad = np.r_[rad, more] if rad.ndim == 1 else np.concatenate([rad, np.broadcast_to(more, (len(rad), len(more)))], 1)
+        if self.cross is not None:
+            cr = self.cross
+            cx = np.concatenate([cx] + [cr.x[e] + o * np.cos(cr.h[e]) for o in offs], 1)
+            cy = np.concatenate([cy] + [cr.y[e] + o * np.sin(cr.h[e]) for o in offs], 1)
+            more = np.full(3 * cr.k, self.veh.body_radius, f32)
+            rad = np.r_[rad, more] if rad.ndim == 1 else np.concatenate([rad, np.broadcast_to(more, (len(rad), len(more)))], 1)
         return np.minimum(d, lidar_circles(self.x[e], self.y[e], self.yaw[e], self.ray_angles, cx, cy, rad,
                                            self.cfg.ray_range))
 
@@ -417,7 +487,7 @@ class DriveEnv:
         st = self.stop_tbl[row]
         kind = np.where(has, st[:, E_KIND], 0).astype(np.int64)
         if not self.cfg.stop_signs:
-            kind = np.where(kind == STOP_SIGN, 0, kind)
+            kind = np.where((kind == STOP_SIGN) | (kind == YIELD), 0, kind)
         if not self.cfg.lights:
             kind = np.where(kind == LIGHT, 0, kind)
         appr = self.appr_tbl[st[:, E_APPR].astype(np.int64)]
@@ -460,8 +530,15 @@ class DriveEnv:
         gap = np.where(ahead, tr.s[e] - self.s[e][:, None] - CAR_LEN, np.inf)
         j = gap.argmin(1)
         r = np.arange(len(j))
-        valid = np.isfinite(gap[r, j])
-        return valid, np.where(valid, gap[r, j], NO_EVENT), np.where(valid, tr.v[e][r, j], 0.0)
+        gap, v = gap[r, j], tr.v[e][r, j]
+        if self.cross is not None:                         # une voiture prioritaire déjà dans notre voie est devant nous
+            cr = self.cross
+            g = np.where(cr.active[e] & (cr.on_s[e] > self.s[e][:, None]), cr.on_s[e] - self.s[e][:, None] - CAR_LEN, np.inf)
+            q = g.argmin(1)
+            v = np.where(g[r, q] < gap, cr.v[e][r, q], v)
+            gap = np.minimum(gap, g[r, q])
+        valid = np.isfinite(gap)
+        return valid, np.where(valid, gap, NO_EVENT), np.where(valid, v, 0.0)
 
     def _spawn_peds(self, e):
         """Pour chaque passage piéton qui arrive à moins de 100 m : tirage de piétons (une seule fois)."""
@@ -503,6 +580,7 @@ class DriveEnv:
         obs[:, sl["goal"]] = (np.minimum(self.rtotal[e] - self.s[e], 200.0) / 200.0)[:, None]
 
         valid, d, kind, light, _ = self._stop_info(e)
+        valid = valid & (kind != YIELD)                    # le cédez-le-passage est décrit dans le bloc « cross »
         d = np.where(valid, np.clip(d, -5.0, NO_EVENT), NO_EVENT)
         is_light = valid & (kind == LIGHT)
         is_stop = valid & (kind == STOP_SIGN)
@@ -549,6 +627,10 @@ class DriveEnv:
         if cfg.obs_extra:
             hz = self.hazards
             obs[:, sl["extra"]] = np.stack([(hz.state[e] == 2) & (hz.kind[e] == HZ_PARKED), self.grip[e]], 1)
+        if cfg.obs_cross and self.cross is not None:
+            obs[:, sl["cross"]] = self.cross.observe(self, e)
+        elif cfg.obs_cross:
+            obs[:, sl["cross"]] = 0.0
         if cfg.obs_noise > 0:
             self._add_noise(obs, cfg.obs_noise)
         return obs
@@ -615,6 +697,12 @@ class DriveEnv:
         self.peds.update(cfg.dt, self.cw_tbl, veh_front, veh_v, veh_act, self.s, rng)
         hz_cleared = self.hazards.update(self, cfg.dt)
         self.oncoming.update(self, cfg.dt)
+        cleared = refused = np.zeros(n, bool)
+        if self.cross is not None:
+            cleared = self.cross.update(self, cfg.dt)
+            refused = self.cross.need > cfg.cross_brake
+            if self.lidar_due:
+                self.cross.look(self)
         if self.lidar_due:
             self.lidar = self._lidar(all_idx)
 
@@ -632,6 +720,10 @@ class DriveEnv:
             on = self.oncoming
             nx = np.concatenate([nx, (on.x[:, :, None] + np.cos(on.h)[:, :, None] * offs).reshape(n, -1)], 1)
             ny = np.concatenate([ny, (on.y[:, :, None] + np.sin(on.h)[:, :, None] * offs).reshape(n, -1)], 1)
+        if self.cross is not None:
+            cr = self.cross
+            nx = np.concatenate([nx, (cr.x[:, :, None] + np.cos(cr.h)[:, :, None] * offs).reshape(n, -1)], 1)
+            ny = np.concatenate([ny, (cr.y[:, :, None] + np.sin(cr.h)[:, :, None] * offs).reshape(n, -1)], 1)
         dcx = bx[:, :, None] - nx[:, None, :]
         dcy = by[:, :, None] - ny[:, None, :]
         car_hit = ((dcx ** 2 + dcy ** 2) < (2 * veh.body_radius) ** 2).any((1, 2))
@@ -680,12 +772,18 @@ class DriveEnv:
         # --- fin d'épisode ---
         # face à un imprévu, on peut se déporter sur la voie d'en face (puis on a 3 s pour se rabattre)
         lane = self.lat > np.where(self.swerve > 0, 4.6, cfg.max_lat_dev)
+        if cfg.max_off_route > 0:
+            offroad = offroad | (self.lat < -cfg.max_off_route)
         wrong = np.abs(self.herr) > cfg.max_heading_err
         lvalid, gap, vl = self._lead_info(all_idx)
         waiting_ok = ((valid & (kind == LIGHT) & (light > 0) & (d_stop < 40.0)) |
                       (valid & (kind == STOP_SIGN) & ~self.stop_ok & (d_stop < cfg.stop_window)) |
                       (cvalid & busy & (d_cw < 30.0)) | (hz_path & (self.hazards.kind != HZ_PARKED)) |
                       (lvalid & (gap < 20.0) & (vl < 3.0)))
+        if self.cross is not None:                         # attendre qu'une voiture prioritaire passe n'est pas être bloqué
+            cr = self.cross
+            to_cross = cr.tables.start[cr.ev] - front
+            waiting_ok |= (cr.ev >= 0) & (cr.eta < 8.0) & (to_cross > -1.0) & (to_cross < 18.0)
         improved = (self.s > self.best_s + cfg.stuck_min_progress) | waiting_ok
         self.best_s = np.where(improved, self.s, self.best_s)
         self.last_prog = np.where(improved, self.t, self.last_prog)
@@ -693,13 +791,14 @@ class DriveEnv:
         goal = self.s >= self.rtotal - 3.0
         if cfg.end_after_event:
             goal |= (adv & valid & ~red_run & ~stop_run & ~yellow_run) | (cw_adv & cvalid & ~ped_yield)
-        goal |= self.micro & hz_cleared
+        goal |= self.micro & (cleared | (hz_cleared & ~self.at_cross))
         timeout = self.t >= self.max_steps
 
         reason = np.full(n, RUNNING, np.int8)
         for flag, code in ((timeout, TIMEOUT), (goal, GOAL), (stuck, STUCK), (wrong, WRONG_WAY),
                            (lane, LANE_DEPARTURE), (offroad, OFFROAD), (stop_run, STOP_VIOLATION),
-                           (yellow_run, YELLOW_LIGHT), (red_run, RED_LIGHT), (ped_yield, PED_YIELD), (car_hit, CAR_HIT),
+                           (yellow_run, YELLOW_LIGHT), (red_run, RED_LIGHT), (ped_yield, PED_YIELD), (refused, PRIORITY),
+                           (car_hit, CAR_HIT),
                            (ped_hit, PED_HIT), (hz_hit, HAZARD_HIT)):
             reason[flag] = code   # ordre croissant de priorité : la dernière affectation gagne
 
@@ -708,6 +807,11 @@ class DriveEnv:
         v_eff = self.safe_speed(vlim, valid, d_stop, kind, light, cvalid, d_cw, busy, lvalid, gap, vl)
         if cfg.hazard_prob > 0:
             v_eff = np.where(hz_path, np.minimum(v_eff, np.sqrt(2 * cfg.b_shaping * np.maximum(d_hz - 0.5, 0.0))), v_eff)
+        yield_now, d_cross = np.zeros(n, bool), np.full(n, 1e3)
+        if self.cross is not None and cfg.cross_zone:
+            yield_now, d_cross = self.cross.must_wait(self)
+            yield_now &= d_cross < cfg.stop_zone_m
+            v_eff = np.where(yield_now, np.minimum(v_eff, np.sqrt(2 * cfg.b_shaping * np.maximum(d_cross - 0.5, 0.0))), v_eff)
         ds = self.s - s_old
         progress = np.minimum(ds, v_eff * cfg.dt * 1.1)
         in_zone = np.zeros(n, bool)
@@ -716,12 +820,13 @@ class DriveEnv:
                                  | ((kind == STOP_SIGN) & ~self.stop_ok))
             zone_line = must_stop & (d_stop < cfg.stop_zone_m)
             zone_cw = cvalid & busy & (d_cw < cfg.stop_zone_m)
-            in_zone = zone_line | zone_cw | hz_path
+            in_zone = zone_line | zone_cw | hz_path | yield_now
             if cfg.lead_zone:
                 in_zone |= lvalid & (vl < cfg.lead_zone_speed) & (gap < cfg.lead_zone_gap)
             if cfg.zone_approach:
                 d_obst = np.minimum(np.where(zone_line, d_stop, np.inf), np.where(zone_cw, d_cw, np.inf))
                 d_obst = np.minimum(d_obst, np.where(hz_path, d_hz, np.inf))
+                d_obst = np.minimum(d_obst, np.where(yield_now, d_cross + cfg.zone_margin - 0.8, np.inf))    # on peut s'avancer pour voir
                 d_obst = np.where(np.isfinite(d_obst), d_obst, 0.0)
                 v_app = np.sqrt(2 * cfg.zone_b * np.maximum(d_obst - cfg.zone_margin, 0.0))
                 progress = np.where(in_zone, np.minimum(progress, v_app * cfg.dt), progress)
@@ -731,7 +836,7 @@ class DriveEnv:
         reward = (cfg.w_progress * progress
                   - cfg.w_overspeed * np.maximum(self.v - vlim, 0.0)
                   - cfg.w_safe * np.minimum(np.maximum(self.v - v_eff, 0.0), cfg.safe_cap)
-                  - cfg.w_lat * (self.lat / 1.75) ** 2 * (self.swerve <= 0)
+                  - cfg.w_lat * np.minimum((self.lat / 1.75) ** 2, 4.0 if cfg.max_off_route > 0 else np.inf) * (self.swerve <= 0)
                   - cfg.w_comfort * (dact ** 2).sum(1)
                   - in_zone * np.minimum(cfg.w_zone_speed * self.v, 0.15)
                   + in_zone * (reason == RUNNING) * cfg.w_zone_decel * (v_old - self.v))
@@ -744,9 +849,10 @@ class DriveEnv:
         self.had_stop = (self.had_stop | must_line) & ~adv
         self.had_busy = (self.had_busy | busy_zone) & ~cw_adv
         alive = (reason == RUNNING) | (reason == GOAL) | (reason == TIMEOUT)
-        reward = reward + cfg.r_rule_ok * (ok_line | ok_cw | hz_cleared) * alive
+        ok_cross = cleared & (self.cross.met if self.cross is not None else False)      # quelqu'un arrivait, et on l'a laissé passer
+        reward = reward + cfg.r_rule_ok * (ok_line | ok_cw | hz_cleared | ok_cross) * alive
         crash = np.isin(reason, (OFFROAD, LANE_DEPARTURE, WRONG_WAY, CAR_HIT))
-        violation = np.isin(reason, (RED_LIGHT, STOP_VIOLATION, PED_YIELD, YELLOW_LIGHT))
+        violation = np.isin(reason, (RED_LIGHT, STOP_VIOLATION, PED_YIELD, YELLOW_LIGHT, PRIORITY))
         reward = (reward + cfg.r_goal * (reason == GOAL) + cfg.r_crash * crash + cfg.r_violation * violation
                   + cfg.r_ped_hit * (reason == PED_HIT) + cfg.r_stuck * (reason == STUCK)
                   + (cfg.r_hazard_hit - 0.5 * v_old) * (reason == HAZARD_HIT)).astype(f32)

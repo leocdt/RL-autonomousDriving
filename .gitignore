@@ -4,6 +4,8 @@ __pycache__/
 .pytest_cache/
 cache/
 runs/*/
+runs/*.log
+runs/*.txt
 !runs/.gitkeep
 # exceptions : les 4 modèles du launcher et les évaluations finales
 !runs/rl_v14_s1/

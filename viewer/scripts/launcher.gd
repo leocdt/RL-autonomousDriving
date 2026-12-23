@@ -7,6 +7,7 @@ signal demo_requested
 signal replay_requested(file: String)
 
 const SAVED := "res://data/courses"
+const NEEDS := {1: "../runs/rl_v15_s1/final.pt", 2: "../runs/yeux/final.pt"}      # choix grisé si le modèle n'est pas là
 
 const INK := Color(0.93, 0.95, 0.97)
 const DIM := Color(0.66, 0.71, 0.78)
@@ -26,11 +27,11 @@ const ROWS := [
 	["maneuver", "Stationnement", ["Créneau", "Bataille", "Épi"]],
 	["hour", "Moment", ["Jour", "Soir", "Nuit"]],
 	["weather", "Météo", ["Dégagé", "Pluie", "Brouillard"]],
-	["model", "Modèle", ["Nouveau", "Avant réentraînement"]],
+	["model", "Modèle", ["Lidar", "Lidar + priorités", "Caméra", "Lidar (ancien)"]],
 	["sight", "Décisions du modèle", ["Affichées", "Masquées"]],
 ]
 const VALUES := {"mode": ["route", "parking", "enchaine"], "kind": ["city", "countryside"],
-		"maneuver": ["creneau", "bataille", "epi"], "weather": ["clear", "rain", "fog"], "model": ["new", "old"]}
+		"maneuver": ["creneau", "bataille", "epi"], "weather": ["clear", "rain", "fog"], "model": ["new", "prio", "eyes", "old"]}
 
 var choice := {"mode": 0, "kind": 0, "traffic": 1, "crowd": 1, "surprises": 1, "maneuver": 0, "hour": 0, "weather": 0, "model": 0, "sight": 0}
 var rows := {}                           # clé -> {label, buttons}
@@ -126,6 +127,12 @@ func _ready() -> void:
 	saved_row.add_child(open)
 	outer.add_child(saved_row)
 	refresh_saved()
+	for k in NEEDS:
+		if not FileAccess.file_exists(ProjectSettings.globalize_path("res://").path_join(NEEDS[k]).simplify_path()):
+			var b: Button = rows["model"]["buttons"][k]
+			b.disabled = true
+			b.modulate.a = 0.3
+			b.tooltip_text = "Modèle absent de cette machine"
 	_refresh()
 	go.grab_focus()
 
@@ -265,7 +272,11 @@ func _refresh() -> void:
 		_rename("traffic", "Places occupées", ["Peu", "La plupart", "Presque toutes"])
 	else:
 		_rename("traffic", "Circulation", ["Légère", "Dense", "Très dense"])
-	if choice["model"] == 1:
+	if choice["model"] == 1 and not lot:
+		note.text = "Carrefours à stop et à cédez-le-passage : les voitures de la route prioritaire ne s'arrêtent plus pour nous. Le modèle regarde, attend un intervalle suffisant et décide quand y aller. Les bâtiments lui cachent la vue."
+	elif choice["model"] == 2 and not lot:
+		note.text = "Ce modèle n'a ni lidar ni information toute faite : il conduit en regardant deux petites images de caméra, affichées pendant la course. Au stationnement, l'autre modèle prend le relais, au lidar."
+	elif choice["model"] == 3:
 		note.text = "Ancien modèle, qui n'a jamais appris les imprévus ni les parkings mal rangés. Avec le même numéro de scénario, la comparaison est directe."
 	elif lot:
 		note.text = "Un second modèle, entraîné séparément, gare la voiture sur un parking."

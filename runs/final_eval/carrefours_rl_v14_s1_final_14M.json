@@ -1,0 +1,72 @@
+{
+ "carrefours": {
+  "success": 0.7625,
+  "reasons": {
+   "goal": 0.7625,
+   "car_hit": 0.0417,
+   "priority": 0.1958
+  },
+  "n": 240,
+  "cédez_libre": {
+   "n": 42,
+   "stopped": 0.0,
+   "min_kmh": 19.7,
+   "wait_s": 0.0
+  },
+  "cédez_voiture": {
+   "n": 43,
+   "stopped": 0.0,
+   "min_kmh": 17.2,
+   "wait_s": 0.0
+  },
+  "stop_libre": {
+   "n": 44,
+   "stopped": 0.25,
+   "min_kmh": 12.9,
+   "wait_s": 0.1
+  },
+  "stop_voiture": {
+   "n": 54,
+   "stopped": 0.389,
+   "min_kmh": 8.6,
+   "wait_s": 0.2
+  }
+ },
+ "carrefours_denses": {
+  "success": 0.5083,
+  "reasons": {
+   "goal": 0.5083,
+   "car_hit": 0.0875,
+   "priority": 0.4042
+  },
+  "n": 240,
+  "cédez_voiture": {
+   "n": 59,
+   "stopped": 0.0,
+   "min_kmh": 19.2,
+   "wait_s": 0.0
+  },
+  "stop_libre": {
+   "n": 6,
+   "stopped": 0.0,
+   "min_kmh": 356.4,
+   "wait_s": 0.0
+  },
+  "stop_voiture": {
+   "n": 55,
+   "stopped": 0.382,
+   "min_kmh": 10.1,
+   "wait_s": 0.2
+  }
+ },
+ "tout_priorites": {
+  "success": 0.8875,
+  "reasons": {
+   "goal": 0.8875,
+   "ped_yield": 0.0208,
+   "car_hit": 0.0125,
+   "priority": 0.0792
+  },
+  "n": 240
+ }
+}

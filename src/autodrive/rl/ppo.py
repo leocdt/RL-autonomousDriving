@@ -265,7 +265,8 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
         env = ParkingEnv(env_cfg, seed=cfg.seed)
     else:
         if pool is None:   # avant toute opération torch (génération multi-processus)
-            pool = MapPool.build(parse_seeds(cfg.train_seeds), routes_per_map=cfg.routes_per_map)
+            pool = MapPool.build(parse_seeds(cfg.train_seeds), routes_per_map=cfg.routes_per_map,
+                                 priorities=bool(cfg.env.get("cross", False)))
         env_cfg = DriveConfig(num_envs=cfg.num_envs, **cfg.env)
         env = DriveEnv(pool, env_cfg, seed=cfg.seed)
     reasons = env.reasons

@@ -583,13 +583,22 @@ func _signals(map: Dictionary) -> void:
 		var n := Vector2(-t.y, t.x)
 		var hw := lane_w / 2
 		var stop := int(sg["kind"]) == 2
+		var yields := int(sg["kind"]) == 3
 		var thick := 0.5 if stop else 0.3                # ligne d'arrêt (stop : 50 cm, feu : 30 cm)
 		var q := [c + n * hw - t * thick, c + n * hw, c - n * hw, c - n * hw - t * thick]
-		_quad(st, v2(q[0], 0.041), v2(q[1], 0.041), v2(q[2], 0.041), v2(q[3], 0.041))
-		var obj: Node3D = Props.make_traffic_light() if not stop else Props.make_stop_sign()
+		if yields:                                       # cédez le passage : ligne discontinue
+			for d in 4:
+				var a := hw - (d + 0.15) * hw / 2.0
+				var b := hw - (d + 0.75) * hw / 2.0
+				_quad(st, v2(c + n * a - t * 0.5, 0.041), v2(c + n * a, 0.041), v2(c + n * b, 0.041), v2(c + n * b - t * 0.5, 0.041))
+		else:
+			_quad(st, v2(q[0], 0.041), v2(q[1], 0.041), v2(q[2], 0.041), v2(q[3], 0.041))
+		var obj: Node3D = Props.make_yield_sign() if yields else (Props.make_stop_sign() if stop else Props.make_traffic_light())
 		obj.position = v3(sg["px"], sg["py"], 0)
 		obj.rotation.y = float(sg["h"]) + PI            # face aux voitures qui arrivent
 		root.add_child(obj)
+		if yields:
+			continue
 		if not stop:
 			light_nodes[int(sg["id"])] = obj
 		else:

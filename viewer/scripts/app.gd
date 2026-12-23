@@ -232,6 +232,7 @@ func _compare() -> void:
 func _keep_view() -> void:
 	opts["perception"] = viewer.show_perception
 	opts["brain"] = viewer.show_brain
+	opts["eyes"] = viewer.show_eyes
 
 
 func _on_ready() -> void:
@@ -251,7 +252,7 @@ func _on_message(msg: Dictionary) -> void:
 			if viewer and not viewer.backdrop and not demo:
 				cam = viewer.cam_mode                        # nouvelle course : garder la même caméra
 			_show({"data": msg["data"], "finished": false, "hour": opts["hour"], "cam": cam,
-					"perception": opts["perception"], "brain": opts.get("brain", false), "silenced": silenced, "from_menu": true})
+					"perception": opts["perception"], "brain": opts.get("brain", false), "eyes": opts.get("eyes", true), "silenced": silenced, "from_menu": true})
 		"frames":
 			viewer.push_frames(msg["frames"])
 		"notice":

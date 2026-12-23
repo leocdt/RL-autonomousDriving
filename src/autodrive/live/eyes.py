@@ -1,0 +1,50 @@
+"""Le modèle « caméra » dans le launcher : ce qu'il voit, ce qu'il décide, et pourquoi il ralentit.
+
+Même principe que `Explainer` : on lui montre la même scène sans les feux et panneaux, sans les piétons, sans les
+voitures, sans l'imprévu, et on compare ses décisions. Ici, c'est l'image elle-même qui est recalculée.
+"""
+from __future__ import annotations
+
+import base64
+import io
+
+import numpy as np
+import torch
+from PIL import Image
+
+from ..rl.vision import CH, Eyes, VisionAgent
+from ..sim.camera import H, N_CAM, W, Scenery
+
+WITHOUT = ((), ("signs",), ("peds",), ("cars",), ("hazard",))
+
+
+class EyesExplainer:
+    def __init__(self, env, agent: VisionAgent, scenery: Scenery, target_kmh):
+        self.env, self.model, self.target_kmh = env, agent.model, target_kmh
+        self.eyes = Eyes(env, scenery, agent.ck.get("gps_noise", 0.0), seed=int(env.route_k[0]))
+        n = len(WITHOUT)
+        self.img = np.empty((n, N_CAM, H, W, CH), np.uint8)
+        self.own = np.empty((n, self.eyes.own_dim), np.float32)
+        self.prev = [None] * n
+        self.started = False
+
+    @torch.inference_mode()
+    def __call__(self, obs: np.ndarray):
+        self.eyes.look(obs, self.img[:1], self.own[:1], None if self.started else np.arange(1))
+        self.started = True
+        self.own[1:] = self.own[:1]
+        for k, hide in enumerate(WITHOUT[1:], 1):
+            rgb = self.eyes.cam(hide=hide)
+            grey = (rgb[..., 0].astype(np.int16) * 3 + rgb[..., 1].astype(np.int16) * 6 + rgb[..., 2]) // 10
+            last = grey if self.prev[k] is None else self.prev[k]
+            self.img[k, ..., :3], self.img[k, ..., 3] = rgb[0], np.clip(128 + grey - last, 0, 255)[0]
+            self.prev[k] = grey
+        a = self.model(torch.from_numpy(self.img), torch.from_numpy(self.own))[0].mean.clamp(-1, 1).numpy()
+        v = self.target_kmh(a[:, 1])
+        return a[:1], float(v[0]), [round(float(x - v[0]), 1) for x in v[1:]]
+
+    def picture(self) -> str:
+        """Les deux images de la dernière décision, l'une sous l'autre (PNG en base 64)."""
+        buf = io.BytesIO()
+        Image.fromarray(self.img[0, ..., :3].reshape(N_CAM * H, W, 3)).save(buf, "PNG")
+        return base64.b64encode(buf.getvalue()).decode()

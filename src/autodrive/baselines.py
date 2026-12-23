@@ -69,5 +69,15 @@ class RuleBasedDriver(PurePursuit):
         if "hazard" in sl:                                 # enfant ou animal sur le chemin : freinage d'urgence
             hz = obs[:, sl["hazard"]]
             a = np.where((hz[:, 0] > 0.5) & (hz[:, 5] > 0.5), -self.veh.max_brake, a)
+        if "cross" in sl:                                  # route prioritaire : n'y aller que si la voie reste libre assez longtemps
+            x = obs[:, sl["cross"]]
+            to_go = np.minimum(x[:, -1] * 30.0 - 4.6, 20.0)              # distance pour dégager
+            need = (-v + np.sqrt(v ** 2 + 2 * 2.5 * np.maximum(to_go, 0.0))) / 2.5 + 1.0
+            t = np.where(x[:, [0, 6, 12]] > 0.5, -4.0 * np.log(np.maximum(x[:, [4, 10, 16]], 1e-9)), 1e3).min(1)
+            d_zone = -4.0 * np.log(np.maximum(x[:, -3], 1e-9))
+            wait = (x[:, -1] > 0) & (x[:, -2] < 0.5) & (t < need)
+            a = np.where(wait, np.minimum(a, idm_accel(v, v0, np.maximum(d_zone, 0.05), v)), a)
+            unsure = (x[:, -1] > 0) & (x[:, -2] < 0.5) & (d_zone > 2.0) & (v > 3.5) & (d_zone < 14.0)      # avancer au pas pour voir
+            a = np.where(unsure, np.minimum(a, -1.5), a)
         act[:, 1] = np.clip(np.where(a >= 0, a / self.veh.max_accel, a / self.veh.max_brake), -1, 1)
         return act

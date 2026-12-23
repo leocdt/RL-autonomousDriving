@@ -12,6 +12,7 @@ dependencies = [
     "scipy>=1.13",
     "matplotlib>=3.9",
     "pillow>=10",
+    "numba>=0.60",  # caméra et carrefours à priorité (boucles compilées)
     "torch>=2.4",   # version CPU : pip install torch --index-url https://download.pytorch.org/whl/cpu
 ]
 

@@ -154,6 +154,13 @@ func _draw_road(fr: Dictionary, ego: Vector2, yaw: float, v: float, i: int) -> v
 		var hx: float = fx[3] if fx.size() > 3 else 0.0
 		_ring(hp, 0.95 if int(fr["hz"][0]) != 2 else 2.9, 0.16, 0.2, _a(HAZARD, 0.95))
 		_line(nose, hp, 0.10 + 0.16 * clampf(hx / 40.0, 0.0, 1.0), 0.3, _a(HAZARD, 0.25), _a(HAZARD, 0.95))
+	for c in see.get("cross", []):                                # route prioritaire : voitures vues, ou cachées (gris)
+		var p := Vector2(c[0], c[1])
+		var seen := int(c[2]) == 1
+		var tint := Color(1.0, 0.55, 0.15) if seen else Color(0.75, 0.78, 0.82)
+		_ring(p, 2.9, 0.18, 0.2, _a(tint, 0.95 if seen else 0.5))
+		if seen:
+			_line(nose, p, 0.06 + 0.14 * clampf(float(fx[2]) / 40.0, 0.0, 1.0), 0.3, _a(tint, 0.2), _a(tint, 0.9))
 	if see.has("lead"):
 		for car in fr["c"]:
 			if int(car[0]) == int(see["lead"][0]):

@@ -43,7 +43,7 @@ const REASONS_FR := {"goal": "Arrivée à destination", "offroad": "Sortie de ro
 		"lane_departure": "Voie d'en face", "wrong_way": "Contresens", "stuck": "Bloqué",
 		"timeout": "Temps écoulé", "red_light": "Feu rouge grillé", "stop_sign": "Stop non marqué",
 		"ped_yield": "Refus de priorité à un piéton", "ped_hit": "Piéton percuté", "car_hit": "Accrochage",
-		"hazard_hit": "Obstacle percuté", "yellow_light": "Orange grillé", "parked": "Garé !", "collision": "Collision en se garant",
+		"hazard_hit": "Obstacle percuté", "priority": "Refus de priorité", "yellow_light": "Orange grillé", "parked": "Garé !", "collision": "Collision en se garant",
 		"out_of_lot": "Sortie du parking"}
 const KIND_FR := {"bataille": "en bataille", "epi": "en épi", "creneau": "en créneau"}
 const LIGHT_FR := ["vert", "orange", "rouge"]
@@ -64,6 +64,8 @@ var head_rest := Vector2.ZERO            # regard au repos (--look=lacet,tangage
 var show_perception := false
 var show_map := true
 var show_brain := false                  # réseau ouvert (touche B)
+var show_eyes := true                    # images des caméras (touche Y, modèle caméra seulement)
+var has_eyes := false
 var silenced: Array = []                 # zones que l'utilisateur a éteintes
 var marked_off: Array = []               # zones éteintes à la dernière image examinée (repères de la frise)
 var show_route := true
@@ -517,7 +519,7 @@ func _prepare_route() -> void:
 	for sg in map["signals"]:
 		var r := _project(route, rs, Vector2(sg["x"], sg["y"]), float(sg["h"]), 2.2)
 		if r >= 0.0:
-			events.append({"s": r, "kind": "light" if int(sg["kind"]) == 1 else "stop", "id": int(sg["id"])})
+			events.append({"s": r, "kind": "light" if int(sg["kind"]) == 1 else ("stop" if int(sg["kind"]) == 2 else "yield"), "id": int(sg["id"])})
 	for i in map["crosswalks"].size():
 		var cw: Array = map["crosswalks"][i]
 		var r := _project(route, rs, Vector2(cw[0], cw[1]), INF, 3.2)
@@ -557,6 +559,12 @@ func _setup_hud() -> void:
 	hud.show_brain(show_brain)
 	hud.show_decision(show_perception)
 	hud.brain_toggled.connect(_toggle_brain)
+	hud.eyes_toggled.connect(_toggle_eyes)
+	has_eyes = str(data.get("options", {}).get("model", "")) == "eyes"
+	if has_eyes:
+		hud.use_eyes()
+		show_eyes = preset.get("eyes", true)
+		hud.show_eyes(show_eyes and view == "drive")
 	hud.zone_clicked.connect(_toggle_zone)
 	hud.camera_picked.connect(_set_camera)
 	hud.perception_toggled.connect(_toggle_perception)
@@ -649,6 +657,14 @@ func _toggle_brain() -> void:
 	hud.show_decision(show_perception)
 
 
+func _toggle_eyes() -> void:
+	if not has_eyes:
+		show_toast("Ce modèle conduit au lidar, sans caméra", false)
+		return
+	show_eyes = not show_eyes
+	hud.show_eyes(show_eyes)
+
+
 func _toggle_zone(key: String) -> void:
 	if not from_menu or not data.has("brain"):
 		return
@@ -711,6 +727,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_perception()
 			KEY_B:
 				_toggle_brain()
+			KEY_Y:
+				_toggle_eyes()
 			KEY_6, KEY_7, KEY_8, KEY_9:
 				if show_brain and event.keycode - KEY_6 < data["brain"]["groups"].size():
 					_toggle_zone(data["brain"]["groups"][event.keycode - KEY_6]["key"])
@@ -1284,6 +1302,12 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		clock = "n° %d   " % int(data["options"]["seed"]) + clock
 	if show_perception:
 		hud.set_decision(fr, v, view)
+	if has_eyes and show_eyes:
+		hud.eyes_box.visible = view == "drive"               # au stationnement, c'est l'autre modèle, au lidar
+		for j in range(i, maxi(i - 6, -1), -1):
+			if frames[j].has("cam"):
+				hud.eyes.show_picture(frames[j]["cam"])
+				break
 	if minimap_panel:                                        # petite fenêtre : la carte laisse la place au réseau
 		minimap_panel.visible = show_map and not (show_brain and get_viewport().get_visible_rect().size.y < 780.0)
 	if show_brain:
@@ -1363,6 +1387,7 @@ func _speed_txt() -> String:
 
 
 func _hud_event(fr: Dictionary, i: int) -> void:
+	var v_now := absf(float(fr["e"][4]))
 	var s: float = ego_s[i] if i < ego_s.size() else 0.0
 	var found: Array = []
 	for ev in events:
@@ -1371,6 +1396,12 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 			found.append([ev, d])
 		if found.size() >= 2:
 			break
+	var cross: Array = fr.get("see", {}).get("cross", [])
+	if not cross.is_empty() and v_now < 6.0 and not fr.has("hz"):
+		var hidden := cross.filter(func(c): return int(c[2]) == 0).size()
+		hud.set_event("Route prioritaire  ·  %d voiture%s" % [cross.size(), "s" if cross.size() > 1 else ""], Color(1.0, 0.55, 0.15),
+				"%d cachée%s par un bâtiment" % [hidden, "s" if hidden > 1 else ""] if hidden else ("attend un intervalle suffisant" if v_now < 1.0 else "regarde si la voie est libre"))
+		return
 	if fr.has("hz"):
 		var hd := Vector2(float(fr["hz"][1]) - float(fr["e"][0]), float(fr["hz"][2]) - float(fr["e"][1])).length() - 2.3
 		if int(fr["hz"][0]) == 2 and hd < 60.0:
@@ -1402,6 +1433,10 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 				line = "Feu %s  ·  %d m" % [LIGHT_FR[clampi(st, 0, 2)] if st >= 0 else "", roundi(d)]
 				if k == 0:
 					col = LIGHT_COL[clampi(st, 0, 2)] if st >= 0 else Color(0.6, 0.6, 0.6)
+			"yield":
+				line = "Cédez le passage  ·  %d m" % roundi(d)
+				if k == 0:
+					col = Color(0.95, 0.6, 0.2)
 			"stop":
 				line = "Stop  ·  %d m" % roundi(d)
 				if k == 0:

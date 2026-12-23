@@ -15,7 +15,7 @@ import numpy as np
 
 from .roadnet import ROAD_HALF_WIDTH, RoadNetwork
 
-LIGHT, STOP_SIGN = 1, 2
+LIGHT, STOP_SIGN, YIELD = 1, 2, 3
 YELLOW_S, ALL_RED_S = 3.0, 2.0
 CROSSWALK_WIDTH = 3.0          # largeur de la bande piétonne (m)
 SIDEWALK = 1.5                 # les piétons attendent sur le trottoir, à cette distance du bord
@@ -26,7 +26,7 @@ class Approach:
     """Une entrée de carrefour contrôlée (feu ou stop)."""
     node: int
     road: int
-    kind: int                  # LIGHT ou STOP_SIGN
+    kind: int                  # LIGHT, STOP_SIGN ou YIELD
     stop_dist: float           # distance centre du carrefour -> ligne d'arrêt, le long de la route
     cycle: float = 0.0         # feux uniquement : durée du cycle, décalage, fenêtre de vert [g0, g1)
     offset: float = 0.0
@@ -155,3 +155,33 @@ def place_rules(net: RoadNetwork, rng: np.random.Generator) -> MapRules:
             x, y, h = _point_on_road(net, r, s)
             rules.crosswalks.append(Crosswalk(r, s, x, y, h))
     return rules
+
+
+def with_priorities(net: RoadNetwork, rules: MapRules) -> MapRules:
+    """La même carte, avec une route prioritaire à chaque carrefour sans feux.
+
+    La paire de branches la plus droite est prioritaire et n'a plus de panneau. Les autres ont un stop là où il y en
+    avait déjà un, un « cédez le passage » aux carrefours jusqu'ici sans signalisation.
+    """
+    out = MapRules([], rules.crosswalks, dict(rules.junction_kind), rules.stop_dist)
+    out.approaches = [a for a in rules.approaches if a.kind == LIGHT]
+    deg = net.degree()
+    for n in range(len(net.nodes)):
+        kind = rules.junction_kind.get(n, 0)
+        if kind == LIGHT or deg[n] < 3:
+            continue
+        inc = net.incident(n)
+        main = _phase_groups(net, n, inc)[0]
+        if len(main) < 2:                              # aucune paire assez droite : carrefour laissé tel quel
+            out.approaches += [a for a in rules.approaches if a.node == n]
+            continue
+        sign = STOP_SIGN if kind == STOP_SIGN else YIELD
+        out.junction_kind[n] = sign
+        out.approaches += [Approach(n, r, sign, rules.stop_dist[(n, r)]) for r in inc if r not in main]
+    return out
+
+
+def main_roads(net: RoadNetwork, rules: MapRules, node: int) -> list[int]:
+    """Branches prioritaires d'un carrefour à stop ou cédez le passage (vide : aucune, tout le monde a un panneau)."""
+    signed = {a.road for a in rules.approaches if a.node == node and a.kind in (STOP_SIGN, YIELD)}
+    return [r for r in net.incident(node) if r not in signed] if signed else []

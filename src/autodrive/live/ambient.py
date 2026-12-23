@@ -10,6 +10,10 @@ sienne n'y est déjà, et si sa sortie est libre. L'agent n'a jamais appris à c
 voiture (il n'y en avait pas à l'entraînement) : aux carrefours, ce sont donc les autres qui le laissent
 passer, sauf quand son feu est rouge.
 
+Cartes à priorités (`MapPool.build(priorities=True)`) : aux carrefours sans feux, une route est prioritaire. Ses
+voitures ne ralentissent pour personne ; les autres, l'agent compris, attendent un intervalle suffisant. `LiveCross`
+décrit alors ces voitures à l'agent, comme `CrossTraffic` à l'entraînement.
+
 Pour ne simuler que l'utile, seules les voitures proches de l'agent existent : celles qui s'éloignent
 disparaissent et d'autres apparaissent à la même distance.
 """
@@ -24,13 +28,14 @@ from ..sim.traffic import CAR_LEN, IDM_A, IDM_B, IDM_S0, IDM_T
 from ..world.pool import C_GID, MapPool
 from ..world.roadnet import curvature
 from ..world.routes import A_LAT_COMFORT, RH, ROUTE_STEP, RS, RX, RY, connector, lane_polyline
-from ..world.rules import LIGHT, STOP_SIGN, light_state
+from ..world.rules import LIGHT, STOP_SIGN, YIELD, light_state, main_roads
 
 f32 = np.float32
 HALF = CAR_LEN / 2
 CONFLICT_DIST = 2.5        # deux trajectoires de carrefour plus proches que ça se gênent (m)
 BODY = np.array([-1.55, 0.0, 1.55])
 STUCK_S = 80.0             # plus long qu'un feu rouge
+GAP_S = 5.0                # intervalle qu'attendent les voitures non prioritaires (s)
 ON_PATH = 1.95             # un véhicule à moins de cette distance de l'itinéraire est « devant » l'agent (m)
 
 
@@ -52,6 +57,8 @@ class Piece:
     crosswalks: list[tuple[float, int]] = field(default_factory=list)   # (abscisse, passage physique)
     conflicts: set[int] = field(default_factory=set)
     origin: int = -1                           # raccord : voie d'où l'on vient
+    main: bool = False                         # raccord : on arrive par la route prioritaire
+    crossing: bool = False                     # raccord d'un carrefour à priorité
 
 
 def _piece(pts, v0, node, is_lane, key) -> Piece:
@@ -98,6 +105,7 @@ class LaneGraph:
         for n in range(len(net.nodes)):
             here = []
             inc = net.incident(n)
+            main = main_roads(net, rules, n) if any(a.kind == YIELD for a in rules.approaches) or self._mixed(rules, net, n) else []
             for ri in inc:
                 li = self.lane_id.get((ri, net.roads[ri].other(n)))
                 if li is None:
@@ -111,6 +119,7 @@ class LaneGraph:
                     v0 = min(self.pieces[li].v0, self.pieces[lo].v0, float(np.sqrt(A_LAT_COMFORT / max(k, 1e-3))))
                     c = _piece(pts, v0, n, False, (n, ri, ro))
                     c.nexts, c.origin = [lo], li
+                    c.main, c.crossing = ri in main, len(main) == 2
                     cid = len(self.pieces)
                     self.pieces.append(c)
                     self.conn_id[(n, ri, ro)] = cid
@@ -126,6 +135,12 @@ class LaneGraph:
                         pa.conflicts.add(b)
                         pb.conflicts.add(a)
         self.lanes = [i for i, p in enumerate(self.pieces) if p.is_lane and p.nexts and p.length > 15]
+
+    @staticmethod
+    def _mixed(rules, net, n) -> bool:
+        """Carrefour où certaines branches ont un stop et d'autres non."""
+        k = sum(a.node == n and a.kind == STOP_SIGN for a in rules.approaches)
+        return 0 < k < len(net.incident(n))
 
     def route_pieces(self, path: list[int]) -> list[tuple[int, float]]:
         """Suite (tronçon, abscisse de début) d'un itinéraire donné par ses carrefours."""
@@ -166,6 +181,7 @@ class AmbientTraffic:
         self.graph: LaneGraph | None = None
         self.block: dict[int, float] = {}       # voie -> abscisse à ne pas dépasser (l'agent manœuvre)
         self.on_path = np.zeros(self.k, bool)
+        self.watch: np.ndarray | None = None    # cartes à priorités : freinage que l'agent impose à chaque voiture
 
     def clear(self, e):
         self.active[:] = False
@@ -182,6 +198,7 @@ class AmbientTraffic:
         self.route_at = {pid: i for i, (pid, _) in enumerate(self.route)}
         self.block = {}
         self.holders: dict[int, dict[int, int]] = {}
+        self.paths: dict[tuple, np.ndarray] = {}
         self.turn: dict[int, tuple[int, int]] = {}      # carrefour -> (voiture qui attend depuis longtemps, son raccord)
         g = self.graph
         self.lane_mid = np.array([g.pieces[i].pts[len(g.pieces[i].pts) // 2] for i in g.lanes])
@@ -283,6 +300,9 @@ class AmbientTraffic:
             return -1, -1                                           # pas premier de sa file : sinon, blocage mutuel
         if p.kind == LIGHT and d > 0.0 and int(light_state(*p.light, light_t)) == 2:
             return -1, -1
+        c = g.pieces[self.route[i + 1][0]]
+        if c.crossing and not c.main:                               # à lui d'attendre : personne ne le laisse passer
+            return -1, -1
         return p.node, self.route[i + 1][0]
 
     def update(self, env, dt: float, t_light: np.ndarray, ped_busy_rows: np.ndarray):
@@ -343,6 +363,11 @@ class AmbientTraffic:
                     d = off + s_cw - 1.5 - front - 0.8
                     if gid in busy and -0.8 < d < 60.0:
                         a = min(a, _idm(v, v0, max(d, 0.05), v))
+            if self.watch is not None:                              # l'agent s'est engagé devant elle
+                force, free, along = self._agent_ahead(env, c, p, j)
+                self.watch[j] = force
+                if free < 60.0:
+                    a = min(a, _idm(v, v0, free, v - along))
             if c.pc in self.block:
                 d = self.block[c.pc] - front
                 if d > -1.0:
@@ -390,6 +415,24 @@ class AmbientTraffic:
                 self.cars[j] = None
         self._publish(env)
         self._hold_peds(env)
+
+    def _agent_ahead(self, env, c, p, j) -> tuple[float, float, float]:
+        """Seulement pour les voitures prioritaires près d'un carrefour : (freinage imposé, distance libre, vitesse de l'agent)."""
+        from ..sim.cross import pressure
+        g = self.graph
+        conn = g.pieces[c.nxt] if p.is_lane else p
+        if not (conn.crossing and conn.main) or abs(self.x[0, j] - env.x[0]) > 70 or abs(self.y[0, j] - env.y[0]) > 70:
+            return 0.0, 1e3, 0.0
+        if conn.key not in self.paths:
+            from ..world.roadnet import resample
+            lane, out = g.pieces[conn.origin], g.pieces[conn.nexts[0]]
+            pts = resample(np.concatenate([lane.pts, conn.pts[1:-1], out.pts[:90]]), 0.5)
+            d = np.gradient(pts, axis=0)
+            self.paths[conn.key] = np.stack([pts[:, 0], pts[:, 1], np.arctan2(d[:, 1], d[:, 0])], 1).astype(np.float64)
+        s = c.s if p.is_lane else g.pieces[conn.origin].length + c.s
+        yaw = float(env.yaw[0])
+        return pressure(float(env.x[0]), float(env.y[0]), float(env.v[0]), float(np.cos(yaw)), float(np.sin(yaw)),
+                        self.paths[conn.key], int(s / 0.5), float(s), float(c.v))
 
     def _leader(self, c, p, where):
         """Véhicule qui précède, sur le même tronçon ou les suivants : (distance libre, vitesse)."""
@@ -439,7 +482,10 @@ class AmbientTraffic:
         if where[c.pc][-1][2] != j:
             return False                                            # seule la première de la file réserve le carrefour
         conn = g.pieces[c.nxt]
-        if conn.conflicts:
+        if conn.crossing and conn.conflicts and not self._clear_enough(c, conn, where, node_e == p.node and conn_e in conn.conflicts):
+            c.stall = 0.0
+            return False
+        if conn.conflicts and not conn.crossing:
             first = self.turn.get(p.node)
             taken = any(h in conn.conflicts for h in self.holders.get(p.node, {}).values()) \
                 or (node_e == p.node and conn_e in conn.conflicts)
@@ -465,6 +511,30 @@ class AmbientTraffic:
         self.holders.setdefault(p.node, {})[j] = c.nxt
         c.holds = p.node
         return True
+
+    def _clear_enough(self, c, conn, where, agent_first: bool) -> bool:
+        """Carrefour à priorité : la voie est-elle libre assez longtemps ? Les prioritaires qui vont tout droit passent."""
+        g = self.graph
+        rivals = [g.pieces[k] for k in conn.conflicts]
+        for cid in conn.conflicts:                                  # quelqu'un est déjà au milieu
+            if any(j != -1 and s < g.pieces[cid].length - 1.0 for s, _, j in where.get(cid, ())):
+                return False
+        if agent_first and (not conn.main or self._turns_left(conn)):
+            return False
+        if conn.main and not self._turns_left(conn):
+            return True
+        for q in rivals:
+            if not q.main or q.origin == conn.origin:
+                continue
+            lane = g.pieces[q.origin]
+            for s, v, j in where.get(q.origin, ()):
+                if j != -1 and self.cars[j].nxt == g.conn_id.get(q.key) and (lane.length - s) < max(v, 3.0) * GAP_S:
+                    return False
+        return True
+
+    @staticmethod
+    def _turns_left(conn) -> bool:
+        return float(conn.h[-1] - conn.h[0]) > 0.6
 
     @staticmethod
     def _full(lane: int, where) -> bool:
@@ -559,3 +629,64 @@ class AmbientTraffic:
 
     def lane_clear(self, lane: int, s0: float, s1: float) -> bool:
         return not any(c is not None and c.pc == lane and s0 - HALF < c.s < s1 + HALF for c in self.cars)
+
+
+class LiveCross:
+    """Même rôle que `CrossTraffic`, mais les voitures sont celles d'`AmbientTraffic`."""
+
+    def __init__(self, n: int, pool: MapPool, hidden: bool = True):
+        from ..sim.cross import CrossTraffic
+        self.base = CrossTraffic(n, pool, hidden)
+        self.base.on_s[:] = -1.0
+        self.last_need = 0.0
+
+    def __getattr__(self, name):                                    # observe, look, tables, x, y, need, eta, ev...
+        return getattr(self.__dict__["base"], name)
+
+    def reset(self, e):
+        self.base.reset(e)
+
+    def look(self, env):
+        self.base.look(env)
+
+    def observe(self, env, e):
+        return self.base.observe(env, e)
+
+    def update(self, env, dt: float) -> np.ndarray:
+        b, T, tr = self.base, self.base.tables, env.traffic
+        if tr.watch is None:
+            tr.watch = np.zeros(tr.k)
+        valid, d, kind, _, _ = env._stop_info(np.arange(1))
+        row = int(env.stop_off_e[0] + env.stop_ptr[0])
+        if b.ev[0] < 0 and valid[0] and kind[0] != LIGHT and env.stop_ptr[0] < env.stop_cnt_e[0] and T.n[row] > 0 and d[0] < 75.0 \
+                and getattr(env, "park_line", None) is None:
+            b.reset(np.arange(1))
+            b.ev[0] = row
+        b.active[:] = False
+        b.x[:] = b.y[:] = 1e6
+        b.need[0], b.eta[0] = float(tr.watch.max()) if b.ev[0] >= 0 else 0.0, 1e3
+        if b.ev[0] < 0:
+            return np.zeros(1, bool)
+        row, g, found = int(b.ev[0]), tr.graph, []
+        for j, c in enumerate(tr.cars):
+            if c is None:
+                continue
+            p = g.pieces[c.pc]
+            conn = g.pieces[c.nxt] if p.is_lane else p
+            if conn.node != T.node[row] or conn.is_lane:
+                continue
+            for q in range(int(T.n[row])):
+                if (T.roads[row, q] == conn.key[1:]).all():
+                    s = float(T.turn[row, q]) + (c.s - p.length if p.is_lane else c.s)
+                    if s > 0 and s - HALF < T.leave[row, q]:
+                        found.append((max(float(T.enter[row, q]) - s - HALF, 0.0) / max(c.v, 0.5), j, q, s, c.v))
+        found.sort()
+        for i, (t, j, q, s, v) in enumerate(found[:b.k]):
+            b.active[0, i], b.st[0, i], b.s[0, i], b.v[0, i] = True, q, s, v
+            b.x[0, i], b.y[0, i], b.h[0, i] = tr.x[0, j], tr.y[0, j], tr.h[0, j]
+            b.eta[0] = min(b.eta[0], t)
+        b.met |= (b.eta < 8.0) & (env.s + HALF > T.start[row] - 25.0)
+        gone = env.s - HALF > T.end[row]
+        if gone[0]:
+            b.ev[0] = -1
+        return np.asarray(gone, bool).copy()

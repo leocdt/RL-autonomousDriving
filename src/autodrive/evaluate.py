@@ -23,7 +23,8 @@ TEST_SEEDS = "100000:100024"
 # Conditions normales d'évaluation : on neutralise les réglages propres au curriculum, que le checkpoint
 # enregistre dans l'état du palier en cours (départs devant les feux, épisodes courts, rouges raccourcis).
 EVAL_OVERRIDES = dict(event_start=0.0, event_cw=0.0, end_after_event=False, red_scale=1.0, obs_noise=0.0,
-                      hazard_prob=0.0, hazard_start=0.0, hazard_parked=0.0, wet_prob=0.0, lead_panic=0.0, oncoming=0.0, traffic_max=3)
+                      hazard_prob=0.0, hazard_start=0.0, hazard_parked=0.0, wet_prob=0.0, lead_panic=0.0, oncoming=0.0, traffic_max=3,
+                      cross=False, cross_start=0.0)
 SCENARIOS = {
     "routes_vides": dict(lights=False, stop_signs=False, ped_prob=0.0, traffic_prob=0.0),
     "feux_stops": dict(lights=True, stop_signs=True, ped_prob=0.0, traffic_prob=0.0),
@@ -38,6 +39,13 @@ HAZARD_SCENARIOS = {
     "mal_garee": dict(SCENARIOS["tout"], hazard_prob=1.0, hazard_parked=1.0, oncoming=0.7),   # il faut se décaler
     "sol_glissant": dict(SCENARIOS["tout"], hazard_prob=1.0, hazard_hard=0.0, oncoming=0.7, wet_prob=1.0),
     "devant_pile": dict(SCENARIOS["tout"], lead_panic=0.03, oncoming=0.7),
+}
+# carrefours à priorité (stop, cédez le passage) : demandent des cartes construites avec priorities=True
+CROSS_SCENARIOS = {
+    "carrefours": dict(SCENARIOS["tout"], ped_prob=0.0, traffic_prob=0.0, cross=True, cross_start=1.0),      # un seul carrefour
+    "carrefours_denses": dict(SCENARIOS["tout"], ped_prob=0.0, traffic_prob=0.0, cross=True, cross_start=1.0, cross_none=0.0,
+                              cross_flow=(0.25, 0.3)),
+    "tout_priorites": dict(SCENARIOS["tout"], cross=True),                                                    # trajets complets
 }
 
 
@@ -65,7 +73,7 @@ def evaluate(env: DriveEnv, policy) -> dict:
     counts = Counter(REASONS[k] for k in reason)
     km = rec["dist"].sum() / 1000.0
     infractions = sum(counts[k] for k in ("red_light", "stop_sign", "ped_yield", "ped_hit", "car_hit", "offroad",
-                                          "lane_departure", "wrong_way", "yellow_light", "hazard_hit"))
+                                          "lane_departure", "wrong_way", "yellow_light", "hazard_hit", "priority"))
     return {
         "km_driven": float(km),
         "infractions_per_100km": float(100.0 * infractions / max(km, 1e-6)),

@@ -129,7 +129,7 @@ def main():
     ap.add_argument("--maneuver", choices=TYPES, default="creneau")
     ap.add_argument("--surprises", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--weather", choices=["clear", "rain", "fog"], default="clear")
-    ap.add_argument("--model", choices=["new", "old"], default="new")
+    ap.add_argument("--model", choices=["new", "old", "eyes", "prio"], default="new")
     ap.add_argument("--silence", default="", help="zones du réseau à éteindre : regles,obstacles,volant,hasard")
     ap.add_argument("--seed", type=int)
     args = ap.parse_args()
