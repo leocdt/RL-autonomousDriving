@@ -985,3 +985,62 @@ feu rouge ». Le volant est réparti : 20 neurones n'en portent que 30 à 50 %.
 
 **Limites.** Les zones expliquent ce modèle, pas l'apprentissage en général. Sans la zone des obstacles, le scénario « trafic »
 seul reste à 99 % : la 1re couche et les neurones restants suffisent tant que personne ne s'arrête devant.
+
+## 2026-12-23, nuit : routes prioritaires, stop et cédez-le-passage (v15 abandonné, v16)
+**But.** Au stop : s'arrêter, regarder, décider. Au cédez-le-passage : ralentir, regarder, passer ou attendre. Jusqu'à v14,
+aucune voiture ne venait des côtés à l'entraînement, et dans le launcher c'étaient les autres qui nous laissaient passer.
+
+**Monde** (`world/rules.py`, `sim/cross.py`). Mêmes cartes, mêmes itinéraires ; à chaque carrefour sans feux, la paire de branches
+la plus droite devient prioritaire, les autres ont un stop ou un cédez-le-passage. Des voitures arrivent des deux côtés à des
+intervalles aléatoires et ne s'arrêtent pas pour nous. **Refus de priorité** = une voiture prioritaire a dû freiner à plus de
+3 m/s² à cause de nous. Les bâtiments cachent les voitures : il faut parfois s'avancer pour voir. L'agent reçoit les trois
+prochaines voitures *visibles* (position, vitesse, temps avant le croisement) ; rien ne lui dit s'il peut passer.
+
+**Références** (`scripts/cross_eval.py`, cartes de test) : conducteur scripté qui attend un intervalle suffisant 97,9 % ; le même
+qui ne regarde pas 76,7 % ; v14 76,2 %.
+
+**Échec 1 : affiner v14 (v15).** Après 2,1 M de décisions, 75,8 % : exactement comme s'il ignorait les autres. Même en ajoutant des
+départs devant la ligne et une zone d'attente (comme au feu rouge), rien (74 % après 2,6 M). Près du croisement, ses décisions
+sont figées : dispersion 0,14, contre 0,27 pour un réseau neuf. Une politique qui sait déjà rouler n'essaie jamais d'attendre
+assez longtemps pour découvrir que ça paie. C'est la troisième fois que ce projet le montre (feux, puis imprévus).
+
+**Échec 2 : apprendre de zéro avec la sanction physique.** Ça progresse, mais lentement (74 à 78 % en 2,2 M). Mesure du signal :
+s'engager au mauvais moment n'est puni que **54 %** du temps (la voiture arrive souvent à freiner doucement), et 2 à 4 s plus tard.
+
+**Déblocage : une règle stricte à l'entraînement** (`cross_strict`). S'engager alors qu'une voiture arrivera avant qu'on ait dégagé
+est une faute immédiate et certaine, comme griller un feu. Même leçon que pour l'orange. En 2 M de décisions, la part d'arrêts
+quand il faut attendre passe de 15 à 67 % (13 % quand la voie est libre). L'évaluation garde le critère physique.
+
+**v16** : appris de zéro, avec un parcours où les priorités viennent juste après les feux (`CURRICULUM_PRIORITY`, 11 paliers).
+
+**Défauts trouvés en route.** (1) Une voiture qui prend la mauvaise rue à un carrefour s'éloignait sans fin de son itinéraire, avec une
+pénalité non bornée (jusqu'à −40 par décision) qui déréglait la normalisation ; corrigé en option (`max_off_route`) pour ne pas
+changer les conditions de mesure de v14. (2) Launcher : deux voitures pouvaient s'engager ensemble à un carrefour à priorité.
+
+## 2026-12-23, nuit : conduire avec les yeux
+**But.** Lever la première limite du projet : l'agent *lisait* « feu rouge ». Ici il ne reçoit que deux petites images, sa vitesse,
+son volant, l'itinéraire GPS et la mémoire de son dernier arrêt. Ni lidar, ni état du feu, ni position des piétons, des voitures
+ou de lui-même dans la voie.
+
+**Rendu** (`sim/camera.py`). Godot est trop lent pour l'entraînement. Un rendu maison, compilé par numba, dessine le même monde
+(chaussée et marquages, façades, arbres, voitures, piétons, mâts de feux, panneaux) : environ 10 000 vues doubles par seconde et
+par cœur. La nuit et le brouillard du menu changent aussi ces images.
+
+**Apprentissage** (`rl/vision.py`). PPO, critique asymétrique (Pinto et al., 2018) : seul le réseau qui note, inutile ensuite, lit l'état
+exact. Aucune démonstration, aucune copie de v14. Vitesse : 800 décisions/s estimées, 1 450 avec un seul gros apprentissage, 2 700 avec
+huit petits synchronisés (chaque processus calcule sa part de gradient).
+
+**Ce qui a marché tout de suite.** S'arrêter à un feu *vu* : feux grillés de 46 à 4 % en 1,15 M de décisions, le rythme de v10 qui recevait
+l'état du feu. À 25 M (première version), cartes de test : feux et stops 99,2 %, trafic 99,2 %, routes vides 98,3 %.
+
+**Ce qui a bloqué : les piétons** (56,7 % à 25 M). Trois diagnostics, dans l'ordre :
+1. L'acteur doit aussi prédire la situation, pour que ses yeux apprennent ; lui faire viser les retours bruts était trop bruité. Viser la
+   *note du critique* a fait passer le palier des piétons de 70 à 85 %, mais pas l'évaluation complète.
+2. Ajouter la prédiction de ses prochaines récompenses (UNREAL, Jaderberg et al., 2016) : aucun gain visible en 6 M de décisions.
+3. **Sonde** : on donne au même réseau d'images 27 000 vues *étiquetées* « quelqu'un traverse » ou non. Il n'atteint que 0,80 (aire sous la
+   courbe). Même avec les réponses, il ne voyait pas les piétons. À 6-15 m, là où il faut décider, un piéton fait 2 pixels au grand-angle
+   de 110°, et le réseau réduisait l'image à chaque étage.
+
+Comparaison à données égales : objectifs 110°/36° en 32 x 64 avec l'ancien réseau 0,79 ; avec un réseau qui garde la mi-résolution 0,83 ;
+**90°/32° en 40 x 80 avec ce réseau 0,86**. Le modèle final repart de zéro avec ces yeux (`yeux_v3`).
+**Leçon : avant d'accuser le RL, vérifier que le réseau *peut* voir ce qu'on lui demande de voir.**
