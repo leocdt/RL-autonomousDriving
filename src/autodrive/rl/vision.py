@@ -211,6 +211,7 @@ class VisionConfig:
     runs_dir: str = "runs"
     init_from: str = ""                 # reprendre les poids d'un autre entraînement caméra
     curriculum_start: int = 1
+    rehearsal: float = 0.0              # au dernier palier : part de départs devant un passage occupé, un feu ou un stop
     critic_warmup: int = 0              # tours où seul le critique apprend (utile quand on change de situations)
     env: dict = field(default_factory=dict)
 
@@ -320,7 +321,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
         if chief:
             print(f"[yeux] reprise des poids de {cfg.init_from} (palier {stage}, {step0 / 1e6:.1f} M)", flush=True)
     torch.manual_seed(cfg.seed * 7919 + rank)
-    apply_stage(env, stage)
+    apply_stage(env, stage, True, cfg.rehearsal)
     B, mb = N * T, max(1, cfg.minibatch_size // cfg.workers)
     img, own = np.empty((N, N_CAM, H, W, CH), np.uint8), np.empty((N, own_dim), f32)
     full = np.empty((N, full_dim), f32)
@@ -365,7 +366,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
             break
         if int(team.order[0]) != stage:                               # le chef a changé de palier
             stage = int(team.order[0])
-            apply_stage(env, stage)
+            apply_stage(env, stage, True, cfg.rehearsal)
         for o in (opt, opt_c):
             for g in o.param_groups:
                 g["lr"] = float(team.order[1])
@@ -459,7 +460,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
             if score >= CURRICULUM[stage][1]:
                 save(f"palier_{stage}.pt")
                 stage += 1
-                apply_stage(env, stage)
+                apply_stage(env, stage, True, cfg.rehearsal)
                 hist.clear()
                 print(f"[yeux] palier {stage} : {CURRICULUM[stage][0]}", flush=True)
         elif score > best:

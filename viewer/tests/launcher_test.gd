@@ -1,6 +1,6 @@
 extends Node
 ## Test de bout en bout du launcher (menu, simulation Python, affichage) :
-##   tools/godot --disable-vsync --path viewer res://tests/launcher_test.tscn [-- --direct]      (--direct : course en direct seulement ; --brain : réseau ouvert seulement)
+##   tools/godot --disable-vsync --path viewer res://tests/launcher_test.tscn [-- --direct]      (--direct : course en direct seulement ; --brain : réseau ouvert ; --models : modèles caméra et priorités)
 ## Joue les trois épreuves, change de caméra, relance, revient au menu. Code de sortie 0 si tout passe.
 
 const App = preload("res://scripts/app.gd")
@@ -131,6 +131,42 @@ func _brain() -> void:
 	await _key(KEY_ESCAPE)
 
 
+## Modèles « priorités » et « caméra », choisis dans le menu.
+func _models() -> void:
+	app.unpaced = true
+	var L = app.launcher
+	for k in [["mode", 0], ["kind", 0], ["traffic", 1], ["crowd", 0], ["surprises", 0], ["hour", 2]]:
+		L.choice[k[0]] = k[1]
+	for m in [1, 2]:
+		var name_: String = L.VALUES["model"][m]
+		if (L.rows["model"]["buttons"][m] as Button).disabled:
+			print("absent  modèle %s : non testé" % name_)
+			continue
+		L.choice["model"] = m
+		L._refresh()
+		L.seed_edit.text = "4"
+		L.go.pressed.emit()
+		_check(await _wait(_running, 40.0), name_ + " : la course démarre")
+		var v: Node3D = app.viewer
+		_check(v.data["options"]["model"] == name_, name_ + " : c'est bien ce modèle qui conduit")
+		await _wait(func(): return v.t > 1.0, 10.0)
+		if name_ == "prio":
+			var kinds: Array = v.data["map"]["signals"].map(func(q): return int(q["kind"]))
+			_check(2 in kinds or 3 in kinds, "prio : la carte a des stops ou des cédez-le-passage")
+			_check(not v.hud.eyes_box.visible, "prio : pas d'image de caméra")
+		else:
+			var tex: Texture2D = v.hud.eyes.views[0].texture
+			_check(v.hud.eyes_box.visible and tex != null and tex.get_width() == 64, "caméra : ce que voit la voiture est affiché")
+			_check(not v.frames[0].has("lid"), "caméra : aucun lidar")
+			await _key(KEY_Y)
+			_check(not v.hud.eyes_box.visible, "caméra : la touche Y masque les images")
+			await _key(KEY_B)
+			_check(not v.hud.brain_box.visible, "caméra : ce réseau n'est pas cartographié, le panneau reste fermé")
+		await _key(KEY_ESCAPE)
+	L.choice["model"] = 0
+	L.choice["hour"] = 0
+
+
 func _running() -> bool:
 	return app.viewer != null and not app.viewer.backdrop
 
@@ -141,6 +177,11 @@ func _ready() -> void:
 	add_child(app)
 	_check(app.launcher.visible and app.viewer.backdrop, "le menu s'ouvre sur un décor animé")
 	_check(await _wait(func(): return app.link.is_ready, 30.0), "la simulation Python répond")
+	if "--models" in OS.get_cmdline_user_args():
+		await _models()
+		print("%d échec(s)" % failures)
+		get_tree().quit(1 if failures > 0 else 0)
+		return
 	if "--brain" in OS.get_cmdline_user_args():
 		await _brain()
 		print("%d échec(s)" % failures)
@@ -199,5 +240,6 @@ func _ready() -> void:
 			_check(L.visible and app.viewer.backdrop, name_ + " : Échap revient au menu")
 	await _live()
 	await _brain()
+	await _models()
 	print("%d échec(s)" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
