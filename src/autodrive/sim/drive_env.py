@@ -109,6 +109,8 @@ class DriveConfig:
     cross_brake: float = 3.0          # m/s² : au-delà, avoir fait freiner une voiture prioritaire est une infraction
     cross_start: float = 0.0          # proba d'un épisode court qui commence devant un tel carrefour
     cross_close: float = 0.0          # parmi eux, part de départs à l'arrêt tout près de la ligne (la décision, tout de suite)
+    cross_strict: bool = False        # s'engager alors qu'une voiture va arriver est déjà un refus de priorité, même si elle peut
+                                      # freiner : sanction immédiate et certaine (entraînement ; l'évaluation juge le freinage)
     cross_zone: bool = False          # récompense : tant que partir gênerait quelqu'un, avancer ne rapporte rien (comme au rouge)
     obs_cross: bool = False           # 23 entrées de plus : les trois prochaines voitures visibles, et le carrefour
     r_hazard_hit: float = -5.0        # percuter l'enfant ou l'animal, moins 0,5 par m/s à l'impact
@@ -697,10 +699,16 @@ class DriveEnv:
         self.peds.update(cfg.dt, self.cw_tbl, veh_front, veh_v, veh_act, self.s, rng)
         hz_cleared = self.hazards.update(self, cfg.dt)
         self.oncoming.update(self, cfg.dt)
-        cleared = refused = np.zeros(n, bool)
+        cleared = refused = yield_now = np.zeros(n, bool)
+        d_cross = np.full(n, 1e3)
         if self.cross is not None:
             cleared = self.cross.update(self, cfg.dt)
             refused = self.cross.need > cfg.cross_brake
+            if cfg.cross_zone or cfg.cross_strict:
+                yield_now, d_cross = self.cross.must_wait(self)
+            if cfg.cross_strict:
+                zone = self.cross.tables.start[self.cross.ev]
+                refused |= yield_now & (front_old <= zone) & (front > zone)
             if self.lidar_due:
                 self.cross.look(self)
         if self.lidar_due:
@@ -790,7 +798,8 @@ class DriveEnv:
         stuck = (self.t - self.last_prog) > self.stuck_steps
         goal = self.s >= self.rtotal - 3.0
         if cfg.end_after_event:
-            goal |= (adv & valid & ~red_run & ~stop_run & ~yellow_run) | (cw_adv & cvalid & ~ped_yield)
+            here = np.zeros(n, bool) if self.cross is None else self.cross.ev >= 0
+            goal |= (adv & valid & ~red_run & ~stop_run & ~yellow_run & ~here) | (cw_adv & cvalid & ~ped_yield) | cleared
         goal |= self.micro & (cleared | (hz_cleared & ~self.at_cross))
         timeout = self.t >= self.max_steps
 
@@ -807,10 +816,8 @@ class DriveEnv:
         v_eff = self.safe_speed(vlim, valid, d_stop, kind, light, cvalid, d_cw, busy, lvalid, gap, vl)
         if cfg.hazard_prob > 0:
             v_eff = np.where(hz_path, np.minimum(v_eff, np.sqrt(2 * cfg.b_shaping * np.maximum(d_hz - 0.5, 0.0))), v_eff)
-        yield_now, d_cross = np.zeros(n, bool), np.full(n, 1e3)
+        yield_now = yield_now & (d_cross < cfg.stop_zone_m) & cfg.cross_zone
         if self.cross is not None and cfg.cross_zone:
-            yield_now, d_cross = self.cross.must_wait(self)
-            yield_now &= d_cross < cfg.stop_zone_m
             v_eff = np.where(yield_now, np.minimum(v_eff, np.sqrt(2 * cfg.b_shaping * np.maximum(d_cross - 0.5, 0.0))), v_eff)
         ds = self.s - s_old
         progress = np.minimum(ds, v_eff * cfg.dt * 1.1)

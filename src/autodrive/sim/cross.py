@@ -369,7 +369,7 @@ class CrossTraffic:
         i = np.nonzero(on & self.active.any(1))[0]
         if len(i):
             row, v = ev[i], env.v[i]
-            go = lambda d: (-v + np.sqrt(v * v + 2 * 2.5 * np.maximum(d, 0.0))) / 2.5  # noqa: E731
+            go = lambda d: (-v + np.sqrt(v * v + 2 * 2.0 * np.maximum(d, 0.0))) / 2.0  # noqa: E731
             t_in, t_out = go(ahead[i]), go(T.end[row] - env.s[i] + HALF)
             st, r, vc = self.st[i], row[:, None], np.maximum(self.v[i], 1.0)
             arrive = (T.enter[r, st] - self.s[i] - HALF) / vc

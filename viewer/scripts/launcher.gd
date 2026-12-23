@@ -7,7 +7,7 @@ signal demo_requested
 signal replay_requested(file: String)
 
 const SAVED := "res://data/courses"
-const NEEDS := {1: "../runs/rl_v15_s1/final.pt", 2: "../runs/yeux/final.pt"}      # choix grisé si le modèle n'est pas là
+const NEEDS := {1: "../runs/rl_v16_s1/final.pt", 2: "../runs/yeux/final.pt"}      # choix grisé si le modèle n'est pas là
 
 const INK := Color(0.93, 0.95, 0.97)
 const DIM := Color(0.66, 0.71, 0.78)

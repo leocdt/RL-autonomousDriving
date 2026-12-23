@@ -192,7 +192,8 @@ class VisionConfig:
     gae_lambda: float = 0.95
     clip: float = 0.2
     ent_coef: float = 0.005
-    guess_coef: float = 0.25            # l'acteur prédit aussi la valeur : ses yeux apprennent ce qui compte
+    guess_coef: float = 1.0             # l'acteur prédit aussi la note du critique : ses yeux apprennent ce qui compte
+                                        # (0,25 sur les retours bruts, trop bruités : bloqué à 70 % devant les piétons)
     max_grad_norm: float = 0.5
     channels: tuple = (16, 32, 32)
     feat: int = 128
@@ -204,6 +205,7 @@ class VisionConfig:
     runs_dir: str = "runs"
     init_from: str = ""                 # reprendre les poids d'un autre entraînement caméra
     curriculum_start: int = 1
+    critic_warmup: int = 0              # tours où seul le critique apprend (utile quand on change de situations)
     env: dict = field(default_factory=dict)
 
 
@@ -301,8 +303,11 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
     ret_rms, stage, step0, scale = RunningMeanStd(()), cfg.curriculum_start, 0, 1.0
     if cfg.init_from:
         ck = torch.load(cfg.init_from, map_location="cpu", weights_only=False)
-        actor.load_state_dict(ck["model"]), critic.load_state_dict(ck["critic"])
-        opt.load_state_dict(ck["optimizer"]), opt_c.load_state_dict(ck["optimizer_c"])
+        actor.load_state_dict(ck["model"]), opt.load_state_dict(ck["optimizer"])
+        if ck["critic"]["net.0.weight"].shape[1] == full_dim:
+            critic.load_state_dict(ck["critic"]), opt_c.load_state_dict(ck["optimizer_c"])
+        elif chief:
+            print("[yeux] l'état exact a changé de forme : critique neuf", flush=True)
         ret_rms.load(ck["ret_rms"])
         scale = ck.get("ret_scale", 1.0)
         stage, step0 = max(stage, ck["stage"]), ck["global_step"]
@@ -403,7 +408,10 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
                 v_loss.backward()
                 team.step(rank, c_par, opt_c, cfg.max_grad_norm)
                 st["v"].append(v_loss.item())
-        for _ in range(cfg.epochs):                                   # ---- s'améliorer
+        with torch.inference_mode():
+            note = critic(f_full)
+        note = note.clone()
+        for _ in range(cfg.epochs if it > cfg.critic_warmup else 0):  # ---- s'améliorer
             for idx in torch.randperm(B).split(mb):
                 if len(idx) < mb:
                     break
@@ -411,7 +419,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
                 lr_ = d.log_prob(f_act[idx]).sum(-1) - f_logp[idx]
                 ratio, m = lr_.exp(), f_adv[idx]
                 pg = -torch.min(ratio * m, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * m).mean()
-                g_loss, ent = 0.5 * (guess - ret[idx]).pow(2).mean(), d.entropy().sum(-1).mean()
+                g_loss, ent = 0.5 * (guess - note[idx]).pow(2).mean(), d.entropy().sum(-1).mean()
                 opt.zero_grad(set_to_none=True)
                 (pg + cfg.guess_coef * g_loss - cfg.ent_coef * ent).backward()
                 team.step(rank, a_par, opt, cfg.max_grad_norm)
@@ -422,9 +430,9 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
         scale = math.sqrt(var + 1e-8)                                 # même échelle de récompense partout, dès le tour suivant
         step += total
         if not chief:
-            link.send((ep, {k: float(np.mean(v)) for k, v in st.items()}))
+            link.send((ep, {k: float(np.mean(v or [0.0])) for k, v in st.items()}))
             continue
-        both = [(ep, {k: float(np.mean(v)) for k, v in st.items()})] + [q.recv() for q in link]
+        both = [(ep, {k: float(np.mean(v or [0.0])) for k, v in st.items()})] + [q.recv() for q in link]
         ep = {k: sum((q[0][k] for q in both), []) for k in ep}
         n_ep, why = len(ep["return"]), np.array(ep["reason"], int)
         row = {"iter": it, "step": step, "hours": round(hours(), 4), "sps": int(total / (time.time() - t_it)), "episodes": n_ep,

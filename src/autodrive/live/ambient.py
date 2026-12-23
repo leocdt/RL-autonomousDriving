@@ -515,10 +515,9 @@ class AmbientTraffic:
     def _clear_enough(self, c, conn, where, agent_first: bool) -> bool:
         """Carrefour à priorité : la voie est-elle libre assez longtemps ? Les prioritaires qui vont tout droit passent."""
         g = self.graph
+        if any(h in conn.conflicts for h in self.holders.get(conn.node, {}).values()):
+            return False                                            # quelqu'un s'est déjà engagé : il finit de passer
         rivals = [g.pieces[k] for k in conn.conflicts]
-        for cid in conn.conflicts:                                  # quelqu'un est déjà au milieu
-            if any(j != -1 and s < g.pieces[cid].length - 1.0 for s, _, j in where.get(cid, ())):
-                return False
         if agent_first and (not conn.main or self._turns_left(conn)):
             return False
         if conn.main and not self._turns_left(conn):

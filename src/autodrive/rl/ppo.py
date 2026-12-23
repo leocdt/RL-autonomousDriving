@@ -190,12 +190,31 @@ CURRICULUM = [
 ]
 
 
-def apply_stage(env: DriveEnv, stage: int, events: bool = True, rehearsal: float = 0.0):
-    for k, v in CURRICULUM[stage][0].items():
+# Avec routes prioritaires : stops et « cédez le passage » s'apprennent face aux voitures qui arrivent, juste après les feux
+# et avant que la politique ne se fige (un modèle qui sait déjà rouler n'apprend pas à attendre : essai de v15, journal).
+_X = dict(cross_none=0.2, cross_flow=(0.06, 0.3))
+CURRICULUM_PRIORITY = [
+    *CURRICULUM[:4],
+    (dict(**_LS, **_X, cross_start=1.0, cross_close=0.6, event_start=0.0, end_after_event=False), 0.85),
+    (dict(**_LS, **_X, cross_start=1.0, cross_close=0.2, event_start=0.0, end_after_event=False), 0.90),
+    (dict(**_LS, **_X, cross_start=0.4, cross_close=0.2, event_start=0.2, end_after_event=False, event_dist=(2.0, 80.0), event_speed=1.0), 0.80),
+    (dict(lights=True, stop_signs=True, ped_prob=1.0, traffic_prob=0.0, event_start=1.0, event_cw=1.0, cross_start=0.25,
+          end_after_event=True, event_dist=(2.0, 60.0), event_speed=1.0), 0.85),
+    (dict(lights=True, stop_signs=True, ped_prob=0.5, traffic_prob=0.0, event_start=0.2, event_cw=0.5, cross_start=0.3,
+          end_after_event=False, event_dist=(2.0, 80.0), event_speed=1.0), 0.75),
+    (dict(lights=True, stop_signs=True, ped_prob=0.5, traffic_prob=0.5, event_start=0.1, event_cw=0.5, cross_start=0.3,
+          end_after_event=False), 0.75),
+    (dict(lights=True, stop_signs=True, ped_prob=0.5, traffic_prob=0.5, event_start=0.0, event_cw=0.0, cross_start=0.3,
+          cross_none=0.25, cross_flow=(0.04, 0.3), end_after_event=False), 1.01),
+]
+
+
+def apply_stage(env: DriveEnv, stage: int, events: bool = True, rehearsal: float = 0.0, plan: list = CURRICULUM):
+    for k, v in plan[stage][0].items():
         if not events and (k.startswith("event_") or k == "end_after_event"):
             v = {"event_start": 0.0, "end_after_event": False}.get(k, v)
         setattr(env.cfg, k, v)
-    if rehearsal > 0 and stage == len(CURRICULUM) - 1:
+    if rehearsal > 0 and stage == len(plan) - 1:
         env.cfg.event_start, env.cfg.event_cw = rehearsal, 0.6
         env.cfg.event_dist, env.cfg.event_speed = (2.0, 80.0), 1.0
 
@@ -270,6 +289,7 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
         env_cfg = DriveConfig(num_envs=cfg.num_envs, **cfg.env)
         env = DriveEnv(pool, env_cfg, seed=cfg.seed)
     reasons = env.reasons
+    plan = CURRICULUM_PRIORITY if cfg.env_name == "drive" and env.cfg.cross else CURRICULUM
     torch.manual_seed(cfg.seed)
     N, T, D, A = cfg.num_envs, cfg.n_steps, env.obs_dim, env.action_dim
 
@@ -341,8 +361,8 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
     if cfg.curriculum and cfg.env_name == "parking":
         env.cfg.difficulty = min(1.0, 0.1 * stage)
     elif cfg.curriculum:
-        apply_stage(env, stage, cfg.curriculum_events, cfg.final_rehearsal)
-        print(f"[PPO] curriculum : palier {stage} {CURRICULUM[stage][0]}")
+        apply_stage(env, stage, cfg.curriculum_events, cfg.final_rehearsal, plan)
+        print(f"[PPO] curriculum : palier {stage} {plan[stage][0]}")
     raw_obs = env.reset()
     if obs_rms is not None:
         obs_rms.update(raw_obs)
@@ -483,12 +503,12 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
                     print(f"[PPO] curriculum : difficulté {env.cfg.difficulty:.1f}", flush=True)
                 if env.cfg.difficulty < 1.0:
                     score = -np.inf
-            elif cfg.curriculum and stage < len(CURRICULUM) - 1:
-                if score >= CURRICULUM[stage][1]:
+            elif cfg.curriculum and stage < len(plan) - 1:
+                if score >= plan[stage][1]:
                     stage += 1
-                    apply_stage(env, stage, cfg.curriculum_events, cfg.final_rehearsal)
+                    apply_stage(env, stage, cfg.curriculum_events, cfg.final_rehearsal, plan)
                     success_hist.clear()
-                    print(f"[PPO] curriculum : palier {stage} {CURRICULUM[stage][0]}", flush=True)
+                    print(f"[PPO] curriculum : palier {stage} {plan[stage][0]}", flush=True)
                 score = -np.inf          # le « meilleur » modèle n'a de sens qu'au dernier palier
             if score > best_score:
                 best_score = score

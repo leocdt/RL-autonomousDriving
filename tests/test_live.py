@@ -11,9 +11,9 @@ from autodrive.live.engine import CROWD, STOP_GAP, TRAFFIC, LiveEnv
 from autodrive.live.site import FAR, STOP_X, STRIP_X, SiteParking, clear_decor, find_sites
 from autodrive.sim.drive_env import DriveConfig, DriveEnv
 from autodrive.sim.parking_env import CRENEAU, TYPES
-from autodrive.world.pool import MapPool
+from autodrive.world.pool import E_KIND, MapPool
 from autodrive.world.routes import RS
-from autodrive.world.rules import LIGHT, light_state
+from autodrive.world.rules import LIGHT, STOP_SIGN, YIELD, light_state
 
 CFG = dict(num_envs=1, lights=True, stop_signs=True, traffic_prob=1.0)
 
@@ -74,6 +74,39 @@ def test_dense_traffic_is_orderly(pool, kind):
     assert seen >= 0.7 * TRAFFIC[kind][0][2]
     assert overlaps == 0 and red == 0
     assert moved / max(seen, 1) > 60.0                                         # chaque voiture avance vraiment
+
+
+@pytest.fixture(scope="module")
+def prio_pool():
+    return MapPool.build(range(3000, 3006), routes_per_map=12, cache_dir=None, workers=1, verbose=False, priorities=True)
+
+
+@pytest.mark.parametrize("hidden", [True, False])
+def test_priority_roads_in_full_traffic(prio_pool, hidden):
+    """Sur les cartes à priorités : les voitures ne se percutent pas, ne se bloquent pas, et ne nous attendent plus."""
+    pool = prio_pool
+    ks = [[k for k in range(pool.n_routes) if pool.stop_cnt[k] <= 3 and kind in pool.stops(k)[:, E_KIND]][:2] for kind in (STOP_SIGN, YIELD)]
+    ks = ks[0] + ks[1]
+    met = waited = 0
+    for n, k in enumerate(ks):
+        cfg = DriveConfig(**{**CFG, "ped_prob": 0.0}, cross=True, obs_cross=True, obs_hazard=True, obs_extra=True, cross_hidden=hidden,
+                          obs_fine_dist=True)
+        env = LiveEnv(pool, cfg, n, k, traffic=2, crowd=0)
+        obs, driver = env.reset(), RuleBasedDriver(env)
+        moved = 0.0
+        for _ in range(1500):
+            obs, *_ = env.step(driver(obs))
+            tr = env.traffic
+            j = np.nonzero(tr.active[0])[0]
+            moved += tr.v[0, j].sum()
+            d = np.hypot(tr.x[0, j][:, None] - tr.x[0, j], tr.y[0, j][:, None] - tr.y[0, j]) + 99 * np.eye(len(j))
+            assert d.min() > 1.7                                     # deux voitures ne s'encastrent jamais
+            met += int(env.cross.met[0])
+            waited += int(env.cross.ev[0] >= 0 and env.v[0] < 0.3)
+            if env.over:
+                break
+        assert moved > 500
+    assert met > 0 and waited > 0
 
 
 def test_crowd_levels_grow_and_respect_the_road(pool):
