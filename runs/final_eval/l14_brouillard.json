@@ -124,7 +124,7 @@
   "model": "new",
   "seed": 306,
   "reason": "goal",
-  "time": 174.9,
+  "time": 131.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -390,12 +390,12 @@
   "model": "new",
   "seed": 320,
   "reason": "goal",
-  "time": 168.6,
+  "time": 123.9,
   "handover": false,
   "gears": 0,
   "hazards": [
-   0,
-   0
+   1,
+   1
   ]
  },
  {
@@ -428,7 +428,7 @@
   "model": "new",
   "seed": 322,
   "reason": "goal",
-  "time": 231.0,
+  "time": 246.0,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -484,13 +484,13 @@
   "weather": "fog",
   "model": "new",
   "seed": 325,
-  "reason": "goal",
-  "time": 62.0,
+  "reason": "car_hit",
+  "time": 66.6,
   "handover": false,
   "gears": 0,
   "hazards": [
    0,
-   0
+   1
   ]
  },
  {
@@ -504,7 +504,7 @@
   "model": "new",
   "seed": 326,
   "reason": "goal",
-  "time": 104.8,
+  "time": 127.6,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -541,12 +541,12 @@
   "weather": "fog",
   "model": "new",
   "seed": 328,
-  "reason": "hazard_hit",
-  "time": 162.0,
+  "reason": "goal",
+  "time": 185.5,
   "handover": false,
   "gears": 0,
   "hazards": [
-   0,
+   1,
    1
   ]
  },

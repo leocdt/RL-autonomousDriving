@@ -1,4 +1,4 @@
-"""Figures du rapport (préfixe fig_), à partir des runs/*/log.csv et de chiffres du journal."""
+"""Figures de la documentation (préfixe fig_), à partir des runs/*/log.csv et de chiffres du journal."""
 import csv
 import os
 import sys

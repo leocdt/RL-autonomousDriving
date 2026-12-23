@@ -1,189 +1,323 @@
-# autodrive : voiture autonome par apprentissage par renforcement dans un monde procédural
+# RL-autonomousDriving
 
-Projet de fin d'année (IA avancée, RL). Une voiture apprend à conduire par PPO dans des villes et
-des campagnes générées procéduralement. Objectifs : respecter sa voie et les limitations, s'arrêter
-aux feux rouges et pour les piétons, gérer le trafic. Bonus : se garer seule (créneau, épi, bataille).
+**Une voiture apprend à conduire toute seule, par apprentissage par renforcement pur, dans des villes et des campagnes
+générées par ordinateur.** Elle s'arrête aux feux rouges et aux stops, laisse passer les piétons, suit le trafic, pile quand
+un enfant surgit, puis se gare en créneau, en bataille ou en épi. Aucune démonstration, aucune imitation : elle a tout appris
+par essais et erreurs, sur le processeur d'un PC portable.
 
-![Cartes procédurales](docs/images/galerie_cartes.png)
+![Un enfant surgit sous la pluie : le modèle pile, puis repart](docs/images/anim_enfant_pluie.webp)
 
-## Principe
+| S'arrêter au feu rouge | Un chevreuil traverse | Faire un créneau |
+|---|---|---|
+| ![Arrêt au feu rouge](docs/images/anim_feu_rouge.webp) | ![Un chevreuil traverse](docs/images/anim_chevreuil.webp) | ![Créneau](docs/images/anim_creneau.webp) |
 
-- **L'entraînement ne se fait pas dans la 3D.** Il tourne dans une simulation vue de dessus,
-  vectorisée avec numpy (des centaines de voitures en parallèle, sans rendu), à environ 15 000 pas
-  par seconde d'entraînement sur un portable 8 cœurs.
-- L'agent reçoit des **mesures**, pas des images : lidar simulé (32 rayons), vitesse, écart à la
-  voie, aperçu de l'itinéraire à venir, limitations de vitesse.
-- La **3D** (Godot 4) affiche la même simulation, sans aucune logique de conduite.
-- **L'itinéraire** est calculé par Dijkstra sur le graphe routier. Le RL s'occupe du volant, de
-  l'accélérateur, du frein et du respect des règles.
-- **Cartes d'entraînement et cartes de test séparées** (graines disjointes) : on mesure la
-  généralisation sur des cartes jamais vues.
+**Sommaire** : [Résultats](#résultats) · [Essayer](#essayer) · [Comment ça marche](#comment-ça-marche) ·
+[Étape par étape](#ce-quon-a-fait-étape-par-étape) · [Limites](#limites) · [Ce qu'on a appris](#ce-quon-a-appris) ·
+[Reproduire](#reproduire-les-entraînements) · [Code](#organisation-du-code)
 
-## Installation
+## Résultats
+
+Tout est mesuré sur **24 cartes jamais vues à l'entraînement**, sans choisir le meilleur modèle sur ces cartes.
+
+**Conduite** (3 entraînements indépendants, 500 trajets par scénario et par entraînement) :
+
+| Scénario | Notre modèle (v14) | Conducteur programmé à la main | Contrôleur qui ignore les règles |
+|---|---|---|---|
+| Routes vides | 100 % | 100 % | 100 % |
+| Feux et stops | **100 %** | 100 % | 21 % |
+| Piétons | **99,9 %** | 100 % | 53 % |
+| Trafic | **100 %** | 100 % | 62 % |
+| **Tout à la fois** | **98,7 % ± 0,9** | 99,8 % | 9,8 % |
+
+**Imprévus** (300 trajets par entraînement) : part des imprévus évités.
+
+| Situation | Avant réentraînement (v10) | Après (v14) | Conducteur qui freine à fond |
+|---|---|---|---|
+| Enfant ou animal, freinage suffisant | 36 % | **98,7 % ± 1,8** | 100 % |
+| Le même, surgi trop tard pour s'arrêter à coup sûr | 36 % | **70 % ± 2,4** | 73 % |
+| Sur sol glissant | 36 % | **98,2 % ± 1,5** | 99,9 % |
+| Voiture mal garée qui déborde sur la voie | 0 % | **99,0 % ± 0,6** | (freiner ne sert à rien) |
+
+Les 36 % d'avant sont de la chance : un conducteur qui ne voit pas l'obstacle en évite déjà 34 %.
+
+**Stationnement** (1 000 essais par ligne, deux entraînements) :
+
+| Manœuvre | Places idéales | Parking réaliste (voisins de travers, places serrées) |
+|---|---|---|
+| Épi | 99,9 à 100 % | 98,5 à 98,8 % |
+| Créneau | 85,8 à 86,3 % | 85,0 à 85,3 % |
+| Bataille | 91,9 à 92,5 % | 82,6 à 84,1 % |
+
+## Essayer
+
+Il faut Python 3.11 ou plus, et Godot 4.8 pour l'affichage 3D. Les modèles entraînés sont dans le dépôt : rien à réentraîner.
 
 ```bash
+git clone https://github.com/leocdt/RL-autonomousDriving.git
+cd RL-autonomousDriving
 python3 -m venv .venv
 .venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv/bin/pip install -e ".[dev]"
 
-# Godot 4.8 (affichage 3D), Linux x86_64 ; autres systèmes : https://godotengine.org/download/archive/4.8-stable/
+# Godot 4.8 pour Linux x86_64 (autres systèmes : https://godotengine.org/download/archive/4.8-stable/)
 mkdir -p tools && cd tools
 curl -LO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
 unzip Godot_v4.8-stable_linux.x86_64.zip && mv Godot_v4.8-stable_linux.x86_64 godot && rm Godot_v4.8-stable_linux.x86_64.zip
 cd ..
+
 ./lancer.sh
 ```
 
-Les quatre modèles du launcher sont dans le dépôt (`runs/`, environ 9 Mo) : rien à réentraîner pour l'essayer. Les autres
-entraînements cités dans le rapport et le journal ne sont pas versionnés ;
-leurs évaluations finales sont dans `runs/final_eval/`. `scripts/make_figs.py` a besoin de leurs journaux, donc du PC d'origine.
-
-## Commandes
-
-```bash
-# --- conduite, RL pur (configuration finale) ---
-.venv/bin/python -m autodrive.train --run-name rl_final --dist beta --total-steps 60000000 \
-    --gamma 0.99 --ent-coef 0.005 --curriculum --curriculum-start 1 --no-norm-obs \
-    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
-    --env zone_approach=true --env obs_fine_dist=true --env yellow_rule=true      # version finale v10
-
-# --- stationnement (bataille, épi, créneau) ---
-.venv/bin/python -m autodrive.train --env-name parking --run-name park --total-steps 40000000 --curriculum
-
-# entraînement de nuit : arrêt propre au bout de 8 h, reprise possible
-.venv/bin/python -m autodrive.train ... --max-hours 8
-.venv/bin/python -m autodrive.train ... --resume runs/rl_final/latest.pt
-
-# évaluer sur des cartes jamais vues (5 scénarios : routes vides, feux/stops, piétons, trafic, tout)
-.venv/bin/python -m autodrive.evaluate runs/rl_v10_s1/final_40M.pt
-.venv/bin/python -m autodrive.evaluate --baseline expert          # ou --baseline pursuit
-.venv/bin/python -m autodrive.evaluate_parking runs/park_v2/latest.pt --episodes 1000
-
-# courbes d'apprentissage, figures du rapport, tests
-.venv/bin/python -m autodrive.plot runs/rl_v5_beta runs/rl_v5_beta_s2 -o comparaison.png
-.venv/bin/python scripts/make_figs.py
-.venv/bin/python -m pytest -q
-```
-
-Les paramètres de l'environnement se changent sans toucher au code : `--env w_lat=0.05 --env ped_prob=1.0`.
-L'expérience de comparaison par imitation (hors cadre « RL pur ») reste disponible : `python -m autodrive.rl.bc`
-puis `--init-from runs/bc/bc.pt`.
-
-## Launcher 3D : regarder le modèle conduire
-
-```bash
-./lancer.sh
-```
 ![Menu du launcher](docs/images/launcher_menu.png)
 
-On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule, les
-imprévus, la manœuvre, le moment, la météo, le modèle (nouveau ou d'avant le réentraînement) et l'affichage des
-décisions. Le modèle conduit **en direct**, sur une carte de test ; la course est montrée telle quelle, réussie ou
-non. « Démonstration » enchaîne des scénarios variés tout seul.
+On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule, les imprévus,
+l'heure et la météo. Le modèle conduit **en direct** ; la course est montrée telle quelle, réussie ou non.
 
-| Pendant la course | |
+| Touche | Effet |
 |---|---|
-| `E` `F` `V` `O` | **provoquer** : un enfant ou un animal surgit, la voiture de devant pile, une voiture mal garée, feu orange |
-| `1` à `5` | caméras (5 : dans l'habitacle) |
-| `L` `S` `G` | décisions du modèle, son, ralenti automatique sur les imprévus |
+| `E` `F` `V` `O` | **provoquer un imprévu** : enfant ou animal, voiture de devant qui pile, voiture mal garée, feu orange |
+| `1` à `5` | caméras : poursuite, dessus, orbite, cinéma, conducteur |
+| `L` | afficher ou masquer ce que le modèle perçoit et décide |
+| `G` `S` | ralenti automatique sur les imprévus, son |
 | `P` | garder la course pour la revoir depuis le menu |
 | `N` `R` `Échap` | nouvelle course, revoir, menu |
 
-- **Imprévus** (`sim/hazards.py`) : un enfant (ville) ou un animal (campagne) surgit au dernier moment, sans rien
-  qui l'annonce ; la voiture de devant pile ; une voiture mal garée déborde sur la voie. Les modèles ont été
-  réentraînés pour y réagir.
-- **Parkings réalistes** (`messy`) : voisins décalés ou de travers, places serrées, voiture devant, derrière, les deux
-  ou aucune, largeur de rue variable.
-- **Météo** : sous la pluie, 30 % d'adhérence en moins et capteurs brouillés ; dans le brouillard, capteurs imprécis.
-- **Deux réseaux distincts.** La conduite et le stationnement sont entraînés séparément. « Conduire, puis se garer » les enchaîne : le premier reçoit l'arrêt devant les places
-  comme un stop, puis un superviseur scripté passe la main au second.
-- **Trafic complet et foule** (`src/autodrive/live/`) : voitures en face et aux carrefours, piétons nombreux.
-  À l'entraînement, l'agent n'a vu que des voitures devant lui et en face ; aux carrefours, les autres voitures lui laissent la priorité
-  quand son feu n'est pas rouge.
-- **Décisions affichées** : rayons du lidar, éléments perçus, vitesse visée, volant, et l'effet réel de chaque
-  cause (on redemande sa décision au réseau sans le feu, sans les piétons ou sans les voitures).
+Le panneau « décisions » montre l'effet réel de chaque cause : à chaque instant, on redemande au réseau ce qu'il ferait
+**sans** le feu, **sans** les piétons ou **sans** les voitures, et on affiche la différence.
 
 ![Décisions du modèle en circulation très dense](docs/images/launcher_decisions.png)
 
-![Un chevreuil traverse : la voiture s'est arrêtée à temps](docs/images/launcher_animal.png)
+## Comment ça marche
 
-![Un enfant surgit sous la pluie](docs/images/launcher_pluie_enfant.png)
+![Architecture](docs/images/fig_architecture.png)
+
+**L'idée centrale : l'entraînement ne se fait pas dans la 3D.** La voiture apprend dans une simulation vue de dessus, écrite en
+numpy, qui fait rouler 256 voitures en parallèle sans rien afficher. Une heure de calcul simule 1 700 à
+2 000 heures de conduite. La 3D (Godot) ne fait que montrer le résultat : elle ne contient aucune logique de conduite.
+
+### Le monde
+
+![Cartes procédurales](docs/images/galerie_cartes.png)
+
+Chaque carte vient d'un simple numéro : une ville (grille de rues déformée) ou une campagne (routes sinueuses), avec ses feux,
+ses stops, ses passages piétons, ses limitations de vitesse et son décor. L'entraînement utilise 96 cartes, le test 24 autres.
+Un calcul d'itinéraire classique (Dijkstra) joue le rôle du GPS : **le RL s'occupe du volant, de la vitesse et des règles**.
+En 3D, tout est aussi généré par code : bâtiments, voitures, piétons, animaux, habitacle. Aucun modèle ni texture téléchargé.
+
+### Ce que l'agent voit, et ce qu'il fait
+
+- **Il voit** 112 nombres, pas une image : sa vitesse, sa position dans la voie, les 60 prochains mètres de l'itinéraire, un
+  lidar de 32 rayons, le prochain feu ou stop, le prochain passage piéton, les trois piétons les plus proches, la voiture de
+  devant, un éventuel obstacle surgi sur la route, l'adhérence.
+- **Il décide** deux nombres toutes les 0,4 s : l'angle du volant et la vitesse visée. Une partie de la plage de vitesse
+  veut dire « arrêt ».
+
+### Ce qui le récompense
+
+| Événement | Récompense |
+|---|---|
+| Avancer sur l'itinéraire, à une vitesse qui permet de s'arrêter à temps | + 0,1 par mètre |
+| Respecter une règle qui imposait l'arrêt (feu rouge, stop, piéton) | + 2 |
+| Arriver | + 5 |
+| Trop vite, mal centré, à-coups | petites pénalités |
+| Feu grillé, stop ignoré, priorité refusée, sortie de route, accrochage | − 3, fin du trajet |
+| Rester bloqué sans raison | − 5, fin du trajet |
+| Percuter un enfant ou un animal surgi | − 5, et plus si le choc est rapide, fin du trajet |
+| Percuter un piéton sur un passage | − 10, fin du trajet |
+
+### L'algorithme
+
+PPO, un algorithme acteur-critique, écrit à la main en PyTorch ([`rl/ppo.py`](src/autodrive/rl/ppo.py), 500 lignes). Deux petits réseaux
+(2 couches de 256 neurones) : l'un choisit l'action, l'autre estime la valeur de la situation. L'action est tirée d'une loi
+Beta. L'apprentissage suit un **curriculum** : des situations courtes et faciles d'abord, puis de plus en plus complètes.
+
+## Ce qu'on a fait, étape par étape
+
+Le détail, avec toutes les impasses, est dans le [journal de bord](docs/journal.md).
+
+### 1. Rouler
+
+La première version a appris… à ne pas bouger. Un accident coûtait − 10, donc rester immobile était le plus sûr. Avec un accident
+à − 3 et le blocage plus puni que l'accident, l'agent suit son itinéraire sur des cartes inconnues, **100 % d'arrivées après
+15 minutes d'entraînement**.
+
+### 2. Ajouter les règles : l'échec
+
+Feux, stops, piétons et trafic ajoutés d'un coup : **10 % de réussite**, autant qu'un contrôleur qui ignore les règles. L'agent
+avait appris à suivre une voiture, mais il ignorait totalement les feux.
+
+### 3. Une douzaine de tentatives ratées
+
+Horizon plus long, pénalité de vitesse, feux rouges raccourcis, départs juste devant un feu, bonus de freinage : jamais d'arrêt
+fiable, et jusqu'à 64 % de feux grillés. Une pénalité mal bornée a même appris à l'agent à quitter la route exprès, pour en finir
+plus vite.
+
+Pour comprendre, on a fait conduire des **conducteurs scriptés** dans la même récompense : un qui s'arrête au rouge, un qui
+ralentit, un qui fonce.
+
+![Paysage de récompense](docs/images/fig_paysage_recompense.png)
+
+S'arrêter rapporte bien deux fois plus. La récompense était donc correcte. Mais entre « foncer » et « ralentir », presque aucune
+différence : **rien ne guidait l'agent vers l'arrêt complet**, qu'il ne découvrait jamais par hasard.
+
+### 4. Le déblocage
+
+Un test minimal (une situation très courte, apprise de zéro) a prouvé que PPO savait apprendre à s'arrêter. Quatre
+ingrédients ensemble ont débloqué le vrai problème :
+
+1. l'agent choisit une **vitesse visée** avec une zone « arrêt », et décide toutes les 0,4 s au lieu de 0,1 s ;
+2. des **épisodes courts** qui démarrent devant un feu, puis de plus en plus loin ;
+3. un **bonus immédiat** quand la règle est respectée ;
+4. apprendre les feux **en même temps** que la conduite. Une politique qui sait déjà rouler vite ne découvre jamais l'arrêt.
+
+![Taux de feux grillés selon les tentatives](docs/images/fig_feux_tentatives.png)
+
+Les feux grillés tombent de 22-30 % à 2-4 % en un million de décisions.
+
+### 5. Le scénario complet, et un agent qui triche
+
+La même recette marche pour les stops, les piétons et le trafic. Trois découvertes en regardant les échecs un par un :
+
+- **L'agent exploitait une faille.** Il s'arrêtait juste avant la zone où le stop est validé, là où attendre ne coûtait rien.
+  Rendre la règle cohérente a suffi.
+- **Il s'arrêtait à 17 m des feux.** Le taux de réussite ne le montrait pas, la vue 3D si. Corrigé : 2 à 3 m pour v10.
+- **Il passait à l'orange.** Notre simulation l'autorisait toujours, le Code de la route non. Avec la vraie règle, plus stricte,
+  les feux grillés ont disparu.
+
+**Résultat : 98,5 % ± 0,1** dans le scénario complet (v10, 40 millions de décisions, 2 h 30 de calcul par entraînement).
+
+### 6. Se garer
+
+![Scènes de stationnement](docs/images/parking_scenes.png)
+
+C'est un second réseau, avec marche arrière et un lidar de 48 rayons. En partant de loin, il ne découvrait jamais le créneau. On
+l'a donc fait démarrer **au milieu de la manœuvre**, puis de plus en plus tôt : il a appris à reculer en biais, à se redresser et
+à s'aligner.
+
+### 7. La 3D et le launcher
+
+Le monde du launcher est plus riche que celui de l'entraînement : voitures en face et aux carrefours, foule, places le long des
+rues. Il a révélé deux défauts que les évaluations ne montraient pas :
+
+- en circulation très dense, 10 % d'échecs, surtout des accrochages au pas dans les files d'attente ;
+- le créneau, à 93 % dans la rue d'entraînement (6 m de large), tombait à **0 % dans une rue de 8 m**. Il avait appris par cœur
+  la position du trottoir d'en face.
+
+Pour « conduire, puis se garer », un petit superviseur programmé amène la voiture devant la place, puis passe la main du réseau
+de conduite au réseau de stationnement.
+
+### 8. Les imprévus
+
+Un enfant ou un animal s'élance au dernier moment, sans que rien ne l'annonce. Une voiture mal garée déborde. Celle de devant
+pile. La route glisse. **v10 ne faisait pas mieux que le hasard**, et c'est normal : il n'avait jamais vu ça.
+
+Sur des trajets complets, il n'apprenait presque rien, car l'imprévu y est trop rare. Le remède a été le même que pour les feux :
+90 % d'épisodes courts, lancés juste avant l'événement. Les règles déjà apprises sont restées intactes.
+
+### 9. Des parkings réalistes
+
+Voisins décalés, de travers ou qui débordent, voiture devant, derrière, les deux ou aucune, rue de 5,6 à 9 m de large. Après
+réentraînement, le créneau réaliste passe de **31 à 85 %**.
+
+### 10. Tout ensemble, en direct
+
+Résultats dans le monde complet du launcher, sur des scénarios tirés à la suite, sans tri :
+
+| Scénario | Réussite |
+|---|---|
+| Ville, circulation très dense, sans imprévu | 60 / 60 |
+| Conduire puis créneau | 119 / 120 |
+| Conduire puis épi | 59 / 60 |
+| Conduire puis bataille | 56 / 60 |
+| Ville, imprévus rares, pluie | 37 / 40 |
+| Ville, imprévus rares, brouillard | 38 / 40 |
+| Ville, imprévus fréquents | 64 / 80 (23 / 60 avec l'ancien modèle) |
+| Campagne, imprévus fréquents | 63 / 80 |
+
+![Vue conducteur : un chevreuil sur la route](docs/images/launcher_animal.png)
+
+## Limites
+
+- **C'est une simulation simplifiée.** L'agent lit directement l'état du feu ou la position des piétons ; une vraie voiture devrait
+  les percevoir. Ce modèle ne se transfère pas tel quel à un vrai véhicule.
+- **Capteurs très bruités** : v10 tombe à 69 % de réussite avec des erreurs de 2 à 4 m.
+- **Il freine mais n'esquive pas mieux.** Quand il est trop tard pour s'arrêter, il ne fait pas mieux qu'un freinage à fond.
+- **Il reste parfois bloqué** devant un piéton immobile, quand une voiture mal garée se trouve juste derrière.
+- **Bataille dans une place très étroite** : 6 % de réussite sous 2,8 m, 100 % au-delà de 3,6 m.
+- **Créneau en arrivant avant la place** : 0 %. Il faut l'avoir dépassée ; le launcher le présente toujours du bon côté.
+- **Arrêt au feu un peu tôt** : 5 m avant la ligne pour v14, contre 2 à 3 m pour v10.
+- **La récompense contient des connaissances humaines** (zones d'arrêt, bonus de règle). Ce n'est pas de l'imitation, mais ce n'est
+  pas non plus un apprentissage à partir de rien.
+
+## Ce qu'on a appris
+
+1. **La puissance de calcul n'était pas le problème.** Tout tient dans environ 53 heures de calcul sur un portable, échecs compris.
+   Les difficultés sont venues de la formulation.
+2. **Vérifier la récompense avant d'accuser l'algorithme**, en y faisant conduire des conducteurs scriptés.
+3. **L'ordre d'apprentissage compte** autant que la récompense.
+4. **L'agent exploite chaque incohérence des règles**, et ses erreurs révèlent les trous de la spécification.
+5. **Le taux de réussite ne suffit pas** : c'est en regardant la voiture qu'on a vu les arrêts à 17 m.
+6. **Un modèle ne sait gérer que ce qu'il a vu** : la largeur de rue, les files d'attente et les imprévus l'ont montré trois fois.
+7. **Une seule graine ne prouve rien.** Un gain de « + 12 points » mesuré une fois n'était pas significatif avec trois entraînements.
+
+## Reproduire les entraînements
 
 ```bash
-./lancer.sh --lancer=enchaine,city,1,1,creneau,12,2 --weather=rain      # course directe, scénario n° 12
-.venv/bin/python scripts/hazard_eval.py runs/rl_v14_s1/final_14M.pt     # réaction aux imprévus
-.venv/bin/python scripts/parking_realism_eval.py runs/park_v5_s2/final_30M.pt
-.venv/bin/python scripts/eval_live.py route --traffic 2 --crowd 2       # taux de réussite de ces scénarios
-tools/godot --disable-vsync --path viewer res://tests/launcher_test.tscn                # test de bout en bout du launcher
+# évaluer les modèles fournis
+.venv/bin/python -m autodrive.evaluate runs/rl_v14_s1/final_14M.pt              # 5 scénarios, cartes de test
+.venv/bin/python scripts/hazard_eval.py runs/rl_v14_s1/final_14M.pt             # imprévus
+.venv/bin/python scripts/parking_realism_eval.py runs/park_v5_s2/final_30M.pt   # stationnement
+.venv/bin/python scripts/eval_live.py route --traffic 2 --crowd 2               # monde du launcher
+.venv/bin/python -m pytest -q                                                   # 60 tests
 ```
 
-## Visualiseur 3D : rejouer un épisode enregistré
-
-Tout est généré par code : 5 modèles de voitures, piétons animés, feux sur potence, immeubles variés,
-végétation, cycle jour/nuit. Détails, touches et options : [`viewer/README.md`](viewer/README.md).
+<details>
+<summary><b>Commandes d'entraînement</b></summary>
 
 ```bash
-# exporter un épisode de conduite (carte + trajectoires) ou de stationnement
-.venv/bin/python -m autodrive.export3d runs/rl_v10_s1/final_40M.pt --kind city --require-goal --out viewer/data/rl_city.json
-.venv/bin/python -m autodrive.export_parking3d --kind creneau        # bataille | epi | creneau
-# le rejouer
-tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_demo_city.json
-tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_demo_city.json --hour=22     # de nuit
-tools/godot --path viewer -- --episode=$PWD/viewer/data/parking_creneau.json
-```
-Touches : `Espace` pause, `←` `→` ±5 s, `+` `−` vitesse, `1` poursuite, `2` vue de dessus, `3` orbite,
-`4` cinéma, `5` conducteur, `M` mini-carte, `L` lidar, `F2` capture.
+# conduite v10 : 40 M de décisions, 2 h 30 sur 8 cœurs (mêmes options avec --seed 2 et 3)
+.venv/bin/python -m autodrive.train --run-name rl_v10_s1 --seed 1 --dist beta --total-steps 40000000 \
+    --gamma 0.99 --ent-coef 0.005 --curriculum --curriculum-start 1 --no-norm-obs \
+    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
+    --env zone_approach=true --env obs_fine_dist=true --env yellow_rule=true
 
-![Agent RL pur arrêté au feu rouge](docs/images/3d_rl_feu_rouge.png)
+# conduite v14 : reprend un modèle déjà entraîné et ajoute les imprévus
+# (le modèle publié est passé par une étape intermédiaire, v13, sans voiture mal garée ni sol glissant)
+.venv/bin/python -m autodrive.train --run-name rl_v14 --init-from runs/rl_v10_s1/final_40M.pt --dist beta \
+    --total-steps 25000000 --gamma 0.99 --ent-coef 0.005 --no-norm-obs --lr 0.0002 --critic-warmup 4 \
+    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
+    --env zone_approach=true --env obs_fine_dist=true --env yellow_rule=true \
+    --env obs_hazard=true --env obs_extra=true --env hazard_prob=0.8 --env hazard_start=0.9 \
+    --env "hazard_gap=[40.0,180.0]" --env "hazard_brake=[3.0,8.0]" --env hazard_hard=0.2 --env hazard_parked=0.35 \
+    --env lead_panic=0.015 --env oncoming=0.6 --env wet_prob=0.5 --env obs_noise=0.4 \
+    --env traffic_max=5 --env ped_prob=0.6 --env traffic_prob=0.6
+
+# stationnement : apprentissage initial, puis parkings réalistes
+.venv/bin/python -m autodrive.train --env-name parking --run-name park_v2 --total-steps 40000000 --curriculum
+.venv/bin/python -m autodrive.train --env-name parking --run-name park_v5 --init-from runs/park_v2/latest.pt \
+    --total-steps 30000000 --lr 0.0002 --curriculum --curriculum-start 4 --env messy=0.8
+
+# arrêt propre après 8 h, reprise possible avec --resume runs/<nom>/latest.pt
+.venv/bin/python -m autodrive.train ... --max-hours 8
+```
+Les autres entraînements cités dans le journal ne sont pas dans le dépôt ; les évaluations finales sont dans `runs/final_eval/`.
+</details>
 
 ## Organisation du code
 
-| Module | Rôle |
+| Dossier | Rôle |
 |---|---|
-| `world/roadnet.py` | Génération du réseau routier : ville (grille déformée) ou campagne (routes sinueuses) |
-| `world/routes.py` | Voies, raccords de carrefour (Bézier), itinéraires denses avec vitesses limite et conseillée |
-| `world/raster.py` | Chaussée rasterisée et champ de distance signé (SDF) |
-| `world/pool.py` | Banque de cartes pré-générées, stockées à plat pour l'accès vectorisé, avec cache disque |
-| `sim/vehicle.py` | Modèle bicyclette cinématique, limites de braquage et d'adhérence |
-| `sim/lidar.py` | Lidar par sphere tracing sur la SDF, et contre des obstacles mobiles |
-| `sim/drive_env.py` | Environnement RL vectorisé : observation, récompense, fins d'épisode |
-| `rl/ppo.py` | PPO avec GAE, normalisations, bootstrap des épisodes tronqués et checkpoints |
-| `world/rules.py` | Feux (phases, orange, rouge intégral), stops, passages piétons |
-| `world/decor.py` | Décor procédural (immeubles, arbres, lampadaires), purement visuel |
-| `sim/pedestrians.py` | Piétons scriptés (attente, intention, traversée), règle d'équité des 3 s |
-| `sim/hazards.py` | Imprévus : enfant ou animal qui surgit, voiture mal garée (règles d'équité) |
-| `sim/traffic.py` | Trafic IDM qui respecte feux, stops et piétons |
-| `sim/parking_env.py` | Stationnement bataille, épi, créneau (géométrie exacte, marche arrière) |
-| `rl/bc.py` | Clonage comportemental de l'expert (expérience de comparaison, hors RL pur) |
-| `evaluate_parking.py`, `export_parking3d.py` | Évaluation et export 3D du stationnement |
-| `baselines.py` | Pure pursuit et expert à règles (pure pursuit + IDM) |
-| `viz/topdown.py`, `viz/parking_view.py` | Galerie de cartes, GIF d'épisodes vus de dessus |
-| `export3d.py` + `viewer/` | Export JSON et visualiseur 3D Godot |
-| `live/` | Launcher : trafic complet, foule, places le long des rues, enchaînement des deux politiques |
+| `src/autodrive/world/` | cartes procédurales : routes, voies, signalisation, décor |
+| `src/autodrive/sim/` | simulation vectorisée : véhicule, lidar, piétons, trafic, imprévus, conduite, stationnement |
+| `src/autodrive/rl/` | PPO, et le clonage de l'expert (simple comparaison, non utilisé par nos modèles) |
+| `src/autodrive/live/` | moteur du launcher : trafic complet, foule, explication des décisions |
+| `src/autodrive/` | entraînement, évaluation, conducteurs de référence, export vers la 3D |
+| `viewer/` | launcher et visualiseur 3D (Godot 4), détails dans [`viewer/README.md`](viewer/README.md) |
+| `scripts/`, `tests/` | mesures et figures, tests automatiques |
+| `runs/` | les quatre modèles du launcher et leurs évaluations |
 
-## Formulation RL (conduite)
+**Pour aller plus loin** : [journal de bord](docs/journal.md) · [recherche bibliographique](docs/recherche_rl.md) (83 références)
 
-- **Observation** (102 valeurs, 112 depuis v14 avec les imprévus et l'adhérence) : vitesse, braquage, actions précédentes ; limite et vitesse conseillée ;
-  écart à la voie ; aperçu de l'itinéraire (9 points) ; lidar 32 rayons (bords, piétons, véhicules) ;
-  prochaine ligne d'arrêt (distance, feu vert/orange/rouge, stop marqué ou non) ; prochain passage
-  piéton (distance, occupé) ; 3 piétons les plus proches ; véhicule devant (écart, vitesses).
-- **Action** : [volant, vitesse visée] dans [−1, 1], suivie par un régulateur. Toute action ≤ −0,6
-  signifie « arrêt ». Décision toutes les 0,4 s.
-- **Récompense** : progression (plafonnée à une vitesse sûre, nulle dans les zones d'arrêt), bonus de
-  décélération dans ces zones, +2 par règle respectée (feu rouge, stop, piéton), +5 à l'arrivée,
-  −3 pour une infraction ou un accident, −10 pour un piéton percuté, −5 en cas de blocage, petites
-  pénalités de vitesse, d'écart et d'à-coups.
-- **Curriculum** : épisodes courts devant un feu (souvent rouge), puis itinéraires complets ; même
-  schéma pour les stops et les piétons ; puis le trafic ; enfin tout combiné.
+## Licence
 
-L'histoire complète, y compris les nombreuses impasses, est dans `docs/journal.md`. Le rapport est
-dans `docs/rapport.md`, la recherche bibliographique dans `docs/recherche_rl.md`.
-
-## Feuille de route
-
-- [x] **Phase 1** : simulation, génération procédurale, PPO, suivi d'itinéraire
-- [x] **Phase 2** : feux, stops, passages piétons et piétons, trafic IDM, expert à règles
-- [x] **Phase 3** : règles apprises en RL pur : 98,5 % ± 0,1 dans le scénario complet (3 graines), 100 % aux feux et stops
-- [x] **Phase 4** : visualiseur 3D (Godot 4, tout généré par code)
-- [x] **Phase 5 (bonus)** : stationnement bataille 90 %, épi 99,7 %, créneau 93 % (PPO + curriculum inversé)
-- [x] **Phase 6** : launcher en direct, imprévus (98,7 % évités quand un freinage suffit), parkings réalistes, météo
+[MIT](LICENSE). Projet de fin d'année, cours d'apprentissage par renforcement.

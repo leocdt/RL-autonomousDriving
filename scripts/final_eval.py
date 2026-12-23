@@ -1,4 +1,4 @@
-"""Évaluation finale complète d'un checkpoint de conduite (pour le rapport).
+"""Évaluation finale complète d'un checkpoint de conduite.
 
     python scripts/final_eval.py runs/rl_v8_s1/latest.pt v8_s1
 

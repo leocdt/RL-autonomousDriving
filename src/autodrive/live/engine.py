@@ -427,7 +427,7 @@ class Engine:
         """(position minimale, position visée) du centre de la voiture au moment du relais, le long de la rue.
 
         En créneau, il faut être à hauteur de la voiture de devant ou plus loin : d'avant la place, l'agent de
-        stationnement ne sait pas partir (0 % de réussite, voir docs/rapport.md, section 5.8)."""
+        stationnement ne sait pas partir (0 % de réussite, voir docs/journal.md)."""
         if kind != CRENEAU:
             return -11.5, STOP_X[kind]
         front = float(np.ptp(park.spot[0][:, 0])) / 2 + CAR_LEN / 2

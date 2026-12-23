@@ -1,6 +1,6 @@
 # Journal de bord
 
-Notes au fil du projet : choix, problèmes rencontrés, résultats. C'est la matière première du rapport.
+Notes au fil du projet : choix, problèmes rencontrés, résultats.
 
 ## 2026-12-21 : faisabilité et phase 1
 
@@ -624,7 +624,6 @@ Certains chiffres notés à la volée ci-dessus étaient approximatifs. Valeurs 
 - Les checkpoints `rl_v5_beta/final.pt` et `rl_v5_beta_s2/final.pt` contiennent **25,0 M** et
   **18,0 M** de décisions (et non ~22 M et ~15 M). `final_16M.pt` contient 17,1 M de décisions.
 - La Beta v5 franchit le palier « piétons, épisodes courts » en ~1,5 M de décisions (et non ~1 M).
-Le rapport (`docs/rapport.md`) utilise les valeurs vérifiées.
 
 ### Troisième graine v8, évaluation complète (`rl_v8_s3/final_24M.pt`, 23,8 M de décisions)
 Tout : **96,4 %** (entraînement 96,5 %), feux et stops 97,8 %, piétons 99,0 %, trafic et routes vides
@@ -818,7 +817,7 @@ mesuraient pas un trafic dense. Corrigé (un emplacement par véhicule, test aut
 La conclusion (robuste à un trafic plus dense) tient, avec cette fois une vraie mesure.
 
 ## Launcher : trafic complet, foule, conduite puis stationnement
-Demande : un menu pour choisir décor, circulation, foule, route ou parking, décisions affichées ou non.
+Objectif : un menu pour choisir décor, circulation, foule, route ou parking, décisions affichées ou non.
 `./lancer.sh` ouvre un menu Godot qui pilote `python -m autodrive.live` (connexion locale, images envoyées
 au fil du calcul). Nouveau dans la simulation : trafic complet (`live/ambient.py`), foule (`live/crowd.py`),
 places le long des rues (`live/site.py`), explication des décisions par contrefactuels (`live/engine.py`).
@@ -845,8 +844,8 @@ Ce que la mise au point a révélé :
 - Un piéton scripté frôlait une voiture correctement arrêtée au ras du passage (corrigé).
 
 ## 22/12, après-midi : imprévus, parkings réalistes, direct, météo
-Demande : des événements rares (enfant, animal qui surgit au dernier moment) auxquels le modèle doit vraiment réagir, et
-des voitures garées comme dans la vraie vie. Puis carte blanche jusqu'à 14 h.
+Objectif : des événements rares (enfant, animal qui surgit au dernier moment) auxquels le modèle doit vraiment réagir, et
+des voitures garées comme dans la vraie vie.
 
 **Constat de départ.** v10 évite 32 à 40 % des imprévus, un conducteur qui ne les voit pas 34 % : il ne réagit pas.
 `park_v2` tombe de 93 à 31 % en créneau réaliste, et à 0 % sans voiture autour.
@@ -863,10 +862,89 @@ des voitures garées comme dans la vraie vie. Puis carte blanche jusqu'à 14 h.
   résultats identiques au bit près.
 
 **Choix à signaler.** `rl_v13` devait durer 20 M de décisions ; je l'ai arrêté à 11 M, quand il plafonnait vers 85 % à
-l'entraînement, pour enchaîner sur `rl_v14` (14 M) avant 14 h. Décision prise sans regarder les cartes de test. Le launcher
+l'entraînement, pour enchaîner sur `rl_v14` (14 M), par manque de temps. Décision prise sans regarder les cartes de test. Le launcher
 utilise la graine 1 de v14 et la graine 2 de `park_v5` (la première terminée), choisies avant l'évaluation.
 
-Résultats : rapport, section 5.8.
+### Résultats de `rl_v14` et `park_v5`
+*Imprévus évités (300 trajets du scénario complet par graine, trois graines, cartes de test ;
+`scripts/hazard_eval.py`). « Sans réaction » est un conducteur à règles qui ne voit pas l'imprévu : c'est la part de
+chance. « Pile » est le même qui freine à fond, avec la cadence de décision de l'agent (0,4 s).*
+
+| Situation | Sans réaction | v10 (avant) | v14 (après) | Conducteur qui pile |
+|---|---|---|---|---|
+| Enfant ou animal, freinage suffisant | 34,0 % | 36,4 % ± 4,3 | **98,7 % ± 1,8** | 100,0 % |
+| … surgi trop tard pour freiner à coup sûr | 39,5 % | 35,7 % ± 5,7 | **70,2 % ± 2,4** | 73,2 % |
+| … sur sol glissant | — | 36,1 % ± 8,0 | **98,2 % ± 1,5** | 99,9 % |
+| Voiture mal garée qui déborde | — | 0,0 % ± 0,0 | **99,0 % ± 0,6** | — |
+| Voiture de devant qui pile : trajets réussis | 99,7 % | 95,2 % ± 0,7 | **98,4 % ± 0,8** | 99,7 % |
+
+v10 ne faisait pas mieux que le hasard. v14 évite presque tout quand le freinage suffit, et contourne la voiture mal garée que v10 percutait à chaque fois. Sur
+les cas tardifs, il fait jeu égal avec le conducteur qui pile, sans le dépasser : il a appris le freinage d'urgence, pas
+l'évitement acrobatique. La graine 2 est un peu en retrait (96,6 % contre 99,8 et 99,6 %).
+
+*Scénarios habituels, sans imprévu : ce que le réentraînement a coûté (500 épisodes par graine).*
+
+| Scénario | v10 (40 M) | v14 |
+|---|---|---|
+| Routes vides | 100,0 % ± 0,0 | 100,0 % ± 0,0 |
+| Feux et stops | 100,0 % ± 0,0 | 100,0 % ± 0,0 |
+| Piétons | 99,9 % ± 0,1 | 99,9 % ± 0,2 |
+| Trafic | 100,0 % ± 0,0 | 100,0 % ± 0,0 |
+| **Tout** | 98,5 % ± 0,1 | 98,7 % ± 0,9 |
+
+Les règles apprises sont intactes. Le réentraînement a tout de même un coût : l'arrêt au feu rouge se fait à 4,7 à 5,0 m de
+la ligne en médiane (2,3 à 3,3 m pour v10), et l'écart moyen au centre de la voie passe de 0,10 à 0,15-0,18 m.
+
+**Parkings réalistes** (`messy`). Voisins décalés, de travers ou qui débordent, places de 5,4 à 7,6 m en créneau, avec
+une voiture devant, derrière, les deux ou aucune, rue de 5,6 à 9 m de large. `park_v5` reprend `park_v2` pour 30 M de pas.
+
+*Stationnement, difficulté 1, 1 000 épisodes par ligne (`scripts/parking_realism_eval.py`).*
+
+| | `park_v2` | `park_v5` (graines 1 / 2) |
+|---|---|---|
+| Bataille, places idéales | 91,0 % | **91,9 / 92,5 %** |
+| Bataille, parking réaliste | 81,8 % | **82,6 / 84,1 %** |
+| Épi, places idéales | 99,7 % | **100,0 / 99,9 %** |
+| Épi, parking réaliste | 91,5 % | **98,5 / 98,8 %** |
+| Créneau, places idéales | 92,6 % | **86,3 / 85,8 %** |
+| Créneau, parking réaliste | 30,8 % | **85,0 / 85,3 %** |
+
+Le surapprentissage de `park_v2` a disparu : la réussite en créneau ne dépend plus de la largeur de la rue. Mais
+elle dépend du départ : 98,4 % quand la voiture arrive à hauteur de la voiture de devant (36,3 % pour `park_v2`), et
+**0 %** quand elle arrive avant la place (15 % des épisodes) : l'agent n'a pas découvert qu'il faut d'abord la dépasser.
+En bataille, les échecs se concentrent sur les places étroites : 6 % de réussite s'il reste moins de 2,8 m entre les
+voisines, 100 % au-delà de 3,6 m.
+
+**Dans le monde complet du launcher.** Trafic en face et aux carrefours, foule, parkings réalistes le long des rues.
+
+*Launcher, v14 graine 1 et `park_v5` graine 2, numéros de scénario à partir de 300 (`scripts/eval_live.py`).*
+
+| Scénario | Réussite | Imprévus évités | Échecs |
+|---|---|---|---|
+| Ville, dense, imprévus fréquents — **avant** (v10) | **23/60** (38 %) | 49 sur 85 | 34 imprévus percutés, 3 accrochages |
+| Ville, dense, imprévus fréquents | **64/80** (80 %) | 166 sur 181 | 9 imprévus percutés, 3 blocages, 2 temps écoulé, 1 orange grillé, 1 accrochage |
+| Campagne, dense, imprévus fréquents | **63/80** (79 %) | 431 sur 447 | 16 imprévus percutés, 1 accrochage |
+| Ville, très dense, sans imprévu | **60/60** (100 %) | — | aucun |
+| Ville, dense, imprévus rares, pluie | **37/40** (92 %) | 17 sur 20 | 2 temps écoulé, 1 imprévu percuté |
+| Ville, dense, imprévus rares, brouillard | **38/40** (95 %) | 19 sur 21 | 1 imprévu percuté, 1 accrochage |
+| Conduire puis créneau (numéros neufs, ville et campagne) | **119/120** (99 %) | — | 1 refus de priorité |
+| Conduire puis bataille | **56/60** (93 %) | — | 4 collisions en se garant |
+| Conduire puis épi | **59/60** (98 %) | — | 1 accrochage |
+| Se garer seul : créneau | **100/100** (100 %) | — | aucun |
+| Se garer seul : bataille | **78/100** (78 %) | — | 21 collisions en se garant, 1 temps écoulé |
+| Se garer seul : épi | **98/100** (98 %) | — | 1 temps écoulé, 1 collision en se garant |
+
+Le défaut des files d'attente (90 % en très dense avec v10) a disparu : l'entraînement avec des voitures qui
+pilent et restent arrêtées l'a corrigé. En ville avec des imprévus fréquents, 80 % des courses aboutissent, contre 38 % avant.
+Reste une hésitation : quelques courses s'arrêtent pour de bon quand un piéton immobile attend près d'un passage et qu'une
+voiture mal garée se trouve juste derrière. Un utilisateur simulé qui provoque un imprévu toutes les 6 s
+(`scripts/eval_provoke.py`, 42 courses) voit le modèle en éviter 195 sur 198, et 39 courses aboutir.
+La pluie (adhérence réduite de 30 %) et le brouillard (capteurs imprécis) coûtent quelques points ; les effectifs (40 courses)
+ne permettent pas de les distinguer finement.
+
+Un défaut du relais a été trouvé et corrigé pendant ces mesures : v14 marque ses arrêts plus tôt que v10, donc trop court pour
+un créneau (80 % de réussite, tous les échecs à cette cause). Le superviseur fait maintenant avancer la voiture jusqu'à la bonne
+hauteur ; la ligne du tableau vient de numéros qui n'ont pas servi à la mise au point.
 
 **Launcher** : calcul en direct (une seconde d'avance), imprévus provoqués au clavier, météo (pluie : adhérence 0,7),
 mode démonstration, courses gardées, bilan de fin de course, frise avec repères, ralenti automatique, son généré par code

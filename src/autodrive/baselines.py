@@ -2,7 +2,7 @@
 
 Il utilise exactement la même observation que l'agent RL. Deux usages :
 - vérifier que l'environnement est solvable (test automatique) ;
-- servir de point de comparaison dans le rapport (RL contre contrôle classique).
+- servir de point de comparaison (RL contre contrôle classique).
 """
 from __future__ import annotations
 

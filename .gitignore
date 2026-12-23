@@ -5,7 +5,7 @@ __pycache__/
 cache/
 runs/*/
 !runs/.gitkeep
-# exceptions : les 4 modèles du launcher et les résultats cités dans le rapport
+# exceptions : les 4 modèles du launcher et les évaluations finales
 !runs/rl_v14_s1/
 runs/rl_v14_s1/*
 !runs/rl_v14_s1/final_14M.pt
