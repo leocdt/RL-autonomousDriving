@@ -1,8 +1,8 @@
 extends VBoxContainer
 ## Ce que voit la voiture : les deux petites images que reçoit le modèle caméra, telles quelles, agrandies.
 
-const SCALE := 4.5
-const NAMES := ["Grand-angle (110°)", "Longue portée (36°)"]
+const SCALE := 3.6
+const NAMES := ["Grand-angle (90°)", "Longue portée (32°)"]
 const DIM := Color(0.72, 0.76, 0.82)
 
 var views: Array = []
@@ -22,7 +22,7 @@ func _init() -> void:
 		l.add_theme_color_override("font_color", DIM)
 		add_child(l)
 		var r := TextureRect.new()
-		r.custom_minimum_size = Vector2(64, 32) * SCALE
+		r.custom_minimum_size = Vector2(80, 40) * SCALE
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(r)

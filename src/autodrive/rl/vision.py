@@ -2,7 +2,7 @@
 
     python -m autodrive.rl.vision --run-name yeux_v1 --max-hours 8
 
-- L'acteur (celui qui conduit) voit deux images de 32 x 64 et ce qu'une voiture sait d'elle-même. Il ne reçoit ni lidar,
+- L'acteur (celui qui conduit) voit deux images de 40 x 80 et ce qu'une voiture sait d'elle-même. Il ne reçoit ni lidar,
   ni état du feu, ni position des piétons ou des voitures, ni sa position dans la voie.
 - Le critique (celui qui note, inutile une fois l'entraînement fini) lit l'état exact du simulateur : c'est le critique
   asymétrique de Pinto et al. (2018). Aucune démonstration, aucune copie d'un autre modèle : du RL pur.
@@ -92,26 +92,33 @@ class Eyes:
 
 # ------------------------------------------------------------------------------------------- réseaux
 class Eye(nn.Module):
-    """Une caméra : trois convolutions puis une couche dense."""
+    """Une caméra : trois convolutions puis une couche dense.
+
+    La deuxième convolution travaille à mi-résolution, sans réduire l'image : un piéton à 10 m ne fait que quelques
+    pixels, et une première version qui réduisait à chaque étage les perdait. « Y en a-t-il un quelque part ? » (maximum
+    de chaque filtre) complète « où ? » (carte aplatie).
+    """
 
     def __init__(self, ch, out):
         super().__init__()
         a, b, c = ch
-        self.net = nn.Sequential(nn.Conv2d(CH, a, 5, 2, 2), nn.ReLU(), nn.Conv2d(a, b, 3, 2, 1), nn.ReLU(),
-                                 nn.Conv2d(b, c, 3, 2, 1), nn.ReLU(), nn.Flatten(), nn.Linear(c * (H // 8) * (W // 8), out))
-        for m in self.net:
+        self.look = nn.Sequential(nn.Conv2d(CH, a, 3, 2, 1), nn.ReLU(), nn.Conv2d(a, b, 3, 1, 1), nn.ReLU(), nn.MaxPool2d(2),
+                                  nn.Conv2d(b, c, 3, 1, 1), nn.ReLU())
+        self.pool, self.out = nn.MaxPool2d(2), nn.Linear(c * (H // 8) * (W // 8) + c, out)
+        for m in (*self.look, self.out):
             if isinstance(m, (nn.Conv2d, nn.Linear)):
                 nn.init.orthogonal_(m.weight, math.sqrt(2))
                 nn.init.zeros_(m.bias)
 
     def forward(self, x):
-        return self.net(x)
+        z = self.look(x)
+        return self.out(torch.cat([self.pool(z).flatten(1), z.amax((2, 3))], 1))
 
 
 class VisionActor(nn.Module):
     """Images et état propre -> loi de l'action (volant, vitesse visée), plus sa propre estimation de la valeur."""
 
-    def __init__(self, own_dim: int, act_dim: int = 2, ch=(16, 32, 32), feat: int = 128, hidden: int = 256):
+    def __init__(self, own_dim: int, act_dim: int = 2, ch=(16, 24, 32), feat: int = 128, hidden: int = 256):
         super().__init__()
         self.eyes = nn.ModuleList([Eye(ch, feat) for _ in range(N_CAM)])
         self.norm = nn.LayerNorm(feat * N_CAM)
@@ -192,7 +199,7 @@ class VisionConfig:
     num_envs: int = 512
     workers: int = 8
     n_steps: int = 64
-    epochs: int = 3
+    epochs: int = 2
     critic_epochs: int = 4
     minibatch_size: int = 2048
     lr: float = 3e-4
@@ -205,7 +212,7 @@ class VisionConfig:
                                         # (0,25 sur les retours bruts, trop bruités : bloqué à 70 % devant les piétons)
     soon_coef: float = 0.15             # poids des tâches annexes (récompenses à venir)
     max_grad_norm: float = 0.5
-    channels: tuple = (16, 32, 32)
+    channels: tuple = (16, 24, 32)
     feat: int = 128
     hidden: int = 256
     gps_noise: float = 0.0              # erreur du GPS (m, écart-type)

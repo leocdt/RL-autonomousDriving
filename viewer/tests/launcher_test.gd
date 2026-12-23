@@ -156,7 +156,7 @@ func _models() -> void:
 			_check(not v.hud.eyes_box.visible, "prio : pas d'image de caméra")
 		else:
 			var tex: Texture2D = v.hud.eyes.views[0].texture
-			_check(v.hud.eyes_box.visible and tex != null and tex.get_width() == 64, "caméra : ce que voit la voiture est affiché")
+			_check(v.hud.eyes_box.visible and tex != null and tex.get_width() == 80, "caméra : ce que voit la voiture est affiché")
 			_check(not v.frames[0].has("lid"), "caméra : aucun lidar")
 			await _key(KEY_Y)
 			_check(not v.hud.eyes_box.visible, "caméra : la touche Y masque les images")

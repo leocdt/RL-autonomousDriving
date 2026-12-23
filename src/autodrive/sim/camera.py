@@ -1,10 +1,10 @@
 """Les yeux de la voiture : deux caméras avant simplifiées, calculées sans carte graphique.
 
-- Grand-angle (110°) : la rue proche, les piétons, les voitures d'à côté, le feu quand on est arrêté à la ligne.
-- Longue portée (36°) : le même axe, agrandi, pour lire un feu ou un panneau de loin.
+- Grand-angle (90°) : la rue proche, les piétons, les voitures d'à côté, le feu quand on est arrêté à la ligne.
+- Longue portée (32°) : le même axe, agrandi, pour lire un feu ou un panneau de loin.
 
 Le rendu suit la géométrie du monde 3D du launcher (mêmes bâtiments, arbres, mâts de feux, panneaux et passages),
-en images de 32 x 64 pixels. Il est écrit en boucles compilées par numba : quelques centaines de microsecondes par
+en images de 40 x 80 pixels. Il est écrit en boucles compilées par numba : quelques centaines de microsecondes par
 voiture. La politique « caméra » ne reçoit que ces images, sa vitesse, son volant et l'itinéraire GPS.
 
 Repère image : ligne 0 en haut ; la caméra est horizontale, à 1,35 m du sol, derrière le pare-brise.
@@ -27,11 +27,11 @@ from .hazards import ACTIVE, ANIMAL, CHILD, PARKED
 from .pedestrians import CROSSING
 
 f32 = np.float32
-H, W = 32, 64                                     # taille de chaque image
+H, W = 40, 80                                     # taille de chaque image
 N_CAM = 2
 CAM_X, CAM_Z = 0.4, 1.35                          # position de la caméra dans la voiture (m)
-HORIZON = 17.0                                    # ligne de l'horizon
-FOCAL = np.array([W / 2 / math.tan(math.radians(110 / 2)), W / 2 / math.tan(math.radians(36 / 2))], f32)
+HORIZON = 21.0                                    # ligne de l'horizon
+FOCAL = np.array([W / 2 / math.tan(math.radians(90 / 2)), W / 2 / math.tan(math.radians(32 / 2))], f32)
 FAR = np.array([70.0, 130.0], f32)                # portée de chaque caméra (m)
 GRID_VERSION = 1
 
