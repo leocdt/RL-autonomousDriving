@@ -42,9 +42,11 @@ MEMORY = 2                            # son propre dernier arrêt : depuis quell
 class Eyes:
     """Observation de l'agent à partir d'un `DriveEnv` : images, puis ce que la voiture sait d'elle-même."""
 
-    def __init__(self, env: DriveEnv, scenery: Scenery | None = None, gps_noise: float = 0.0, seed: int = 0, vary: bool = True):
+    def __init__(self, env: DriveEnv, scenery: Scenery | None = None, gps_noise: float = 0.0, seed: int = 0, vary: bool = True,
+                 night: float = 0.0, fog: float = 0.0):
         self.env, self.cam = env, Cameras(env, scenery, vary)
         self.gps_noise, self.rng = gps_noise, np.random.default_rng(seed + 77)
+        self.night, self.fog = night, fog
         n = env.n
         self.own_idx = np.concatenate([np.arange(env.obs_slices[k].start, env.obs_slices[k].stop) for k in OWN])
         self.own_dim = len(self.own_idx) + MEMORY
@@ -58,6 +60,8 @@ class Eyes:
     def reset(self, e: np.ndarray):
         self.since[e], self.still[e] = 1e3, 0.0
         self.gps[e] = self.rng.normal(0, self.gps_noise, (len(e), 2)) if self.gps_noise > 0 else 0.0
+        if self.night > 0 or self.fog > 0:
+            self.cam.weather(e, self.rng, self.night, self.fog)
 
     def look(self, obs: np.ndarray, img: np.ndarray, own: np.ndarray, fresh: np.ndarray | None = None):
         """Remplit img (n, 2, H, W, 4) et own (n, own_dim). fresh : envs qui commencent un épisode."""
@@ -199,6 +203,8 @@ class VisionConfig:
     feat: int = 128
     hidden: int = 256
     gps_noise: float = 0.0              # erreur du GPS (m, écart-type)
+    night: float = 0.0                  # part d'épisodes de nuit
+    fog: float = 0.0                    # part d'épisodes dans le brouillard
     train_seeds: str = "0:96"
     seed: int = 1
     save_every: int = 20
@@ -296,7 +302,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
     N, T = cfg.num_envs // cfg.workers, cfg.n_steps
     env = DriveEnv(pool, DriveConfig(num_envs=N, **env_kw), seed=cfg.seed * 1000 + rank)
-    eyes = Eyes(env, scenery, cfg.gps_noise, cfg.seed * 1000 + rank)
+    eyes = Eyes(env, scenery, cfg.gps_noise, cfg.seed * 1000 + rank, night=cfg.night, fog=cfg.fog)
     actor, critic = _models(cfg, own_dim, full_dim)
     opt = torch.optim.Adam(actor.parameters(), lr=cfg.lr, eps=1e-5, fused=True)
     opt_c = torch.optim.Adam(critic.parameters(), lr=cfg.lr, eps=1e-5, fused=True)

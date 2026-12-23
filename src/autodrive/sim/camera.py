@@ -102,9 +102,15 @@ class Scenery:
 
 
 # ------------------------------------------------------------------------------------------- rendu compilé
+FOG = 205.0                                       # gris du brouillard
+
+
 @njit(cache=True, fastmath=True)
-def _paint(img, zb, depth, u0, u1, v0, v1, r, g, b, alpha):
-    """Rectangle plein, bords adoucis selon la part de pixel couverte, caché par ce qui est plus près."""
+def _paint(img, zb, depth, u0, u1, v0, v1, r, g, b, alpha, air):
+    """Rectangle plein, bords adoucis selon la part de pixel couverte, caché par ce qui est plus près.
+    air = (brouillard, 1 / luminosité) : au loin, tout tire vers le gris."""
+    k = 1.0 - math.exp(-depth * air[0])
+    r, g, b = r + k * (FOG - r), g + k * (FOG - g), b + k * (FOG - b)
     if u1 <= 0 or u0 >= W or v1 <= 0 or v0 >= H:
         return
     for c in range(max(0, int(u0)), min(W, int(math.ceil(u1)))):
@@ -149,13 +155,14 @@ def _slab(ox, oy, dx, dy, cx, cy, ch, sh, hl, hw):
 
 
 @njit(cache=True, fastmath=True)
-def _ground(img, f, cx, cy, ch, sh, grid, off, w, h, x0, y0, res, city, cws, n_cw, lns, n_ln):
+def _ground(img, f, cx, cy, ch, sh, grid, off, w, h, x0, y0, res, city, cws, n_cw, lns, n_ln, air):
     for q in range(int(HORIZON), H):
         z = f * CAM_Z / (q + 0.5 - HORIZON) if q + 0.5 > HORIZON else 1e9
         if z > 160:
             z = 160.0
         fp = z / f                                                   # largeur d'un pixel au sol (m)
         fz = min(z * z / (f * CAM_Z), 40.0)                          # et sa profondeur
+        mist = 1.0 - math.exp(-z * air[0])
         for c in range(W):
             lat = -(c + 0.5 - W / 2) * fp
             wx, wy = cx + ch * z - sh * lat, cy + sh * z + ch * lat
@@ -199,11 +206,11 @@ def _ground(img, f, cx, cy, ch, sh, grid, off, w, h, x0, y0, res, city, cws, n_c
                 r, g, b = 132.0, 130.0, 112.0
             else:
                 r, g, b = 104.0, 126.0, 74.0
-            img[q, c, 0], img[q, c, 1], img[q, c, 2] = r, g, b
+            img[q, c, 0], img[q, c, 1], img[q, c, 2] = r + mist * (FOG - r), g + mist * (FOG - g), b + mist * (FOG - b)
 
 
 @njit(cache=True, fastmath=True)
-def _buildings(img, zb, f, cx, cy, ch, sh, far, bld):
+def _buildings(img, zb, f, cx, cy, ch, sh, far, bld, air):
     idx = np.empty(256, np.int64)
     n = 0
     for i in range(len(bld)):                                        # ceux qui sont devant et à portée
@@ -232,6 +239,7 @@ def _buildings(img, zb, f, cx, cy, ch, sh, far, bld):
             t, q, face = hit_t[p], bld[hit_i[p] // 4], hit_i[p] % 4
             sh_ = 0.78 if face == 2 else 0.95
             haze = min(t / far, 1.0) * 0.45
+            mist = 1.0 - math.exp(-t * air[0])
             top, bot = HORIZON - f * (q[4] - CAM_Z) / t, HORIZON + f * CAM_Z / t
             for v in range(max(0, int(top)), min(H, int(math.ceil(bot)))):
                 a = min(bot, v + 1.0) - max(top, v)
@@ -240,13 +248,14 @@ def _buildings(img, zb, f, cx, cy, ch, sh, far, bld):
                 for s in range(3):
                     col = q[6 + s] * sh_ * win
                     col += haze * (190 - col)
+                    col += mist * (FOG - col)
                     img[v, c, s] += a * (col - img[v, c, s])
         if m:
             zb[c] = hit_t[m - 1]
 
 
 @njit(cache=True, fastmath=True)
-def _car(img, zb, f, cx, cy, ch, sh, o):
+def _car(img, zb, f, cx, cy, ch, sh, o, air):
     """Voiture : caisse, vitres, feux arrière rouges (vifs au freinage), phares blancs."""
     cc, cs = math.cos(o[2]), math.sin(o[2])
     dx, dy = o[0] - cx, o[1] - cy
@@ -263,6 +272,7 @@ def _car(img, zb, f, cx, cy, ch, sh, o):
             if t <= 0 or t > zb[c]:
                 continue
             shade = 0.8 if face == 2 else 1.0
+            mist = 1.0 - math.exp(-t * air[0])
             hx, hy = cx + rx * t - o[0], cy + ry * t - o[1]
             side = abs(-cs * hx + cc * hy)                           # 0 au milieu de la face, 0,92 au bord
             for v in range(max(0, int(HORIZON - f * (1.5 - CAM_Z) / t)), min(H, int(math.ceil(HORIZON + f * CAM_Z / t)))):
@@ -278,6 +288,7 @@ def _car(img, zb, f, cx, cy, ch, sh, o):
                         r, g, b = 45.0, 55.0, 66.0
                     else:
                         r, g, b = o[3] * shade, o[4] * shade, o[5] * shade
+                    r, g, b = r + mist * (FOG - r), g + mist * (FOG - g), b + mist * (FOG - b)
                     img[v, c, 0] += 0.5 * a * (r - img[v, c, 0])
                     img[v, c, 1] += 0.5 * a * (g - img[v, c, 1])
                     img[v, c, 2] += 0.5 * a * (b - img[v, c, 2])
@@ -288,21 +299,24 @@ def _car(img, zb, f, cx, cy, ch, sh, o):
                             r, g, b = (255.0, 40.0, 30.0) if o[6] > 0 else (150.0, 20.0, 20.0)
                         else:
                             r, g, b = 250.0, 250.0, 235.0
+                        if air[1] > 1.6 or o[6] > 0:                 # la nuit, les feux sont allumés
+                            r, g, b = r * air[1], g * air[1], b * air[1]
+                        r, g, b = r + mist * (FOG - r), g + mist * (FOG - g), b + mist * (FOG - b)
                         img[v, c, 0] += 0.5 * a * (r - img[v, c, 0])
                         img[v, c, 1] += 0.5 * a * (g - img[v, c, 1])
                         img[v, c, 2] += 0.5 * a * (b - img[v, c, 2])
 
 
 @njit(cache=True, fastmath=True)
-def _blob(img, zb, f, z, u, height, half, r, g, b, alpha, least):
+def _blob(img, zb, f, z, u, height, half, r, g, b, alpha, least, air):
     """Pastille lumineuse ou plaque centrée à une hauteur ; jamais plus petite que `least` pixels (éblouissement)."""
     s = max(f * half / z, least / 2)
     v = HORIZON - f * (height - CAM_Z) / z
-    _paint(img, zb, z, u - s, u + s, v - s, v + s, r, g, b, alpha)
+    _paint(img, zb, z, u - s, u + s, v - s, v + s, r, g, b, alpha, air)
 
 
 @njit(cache=True, fastmath=True)
-def _signal(img, zb, f, cx, cy, ch, sh, sg, state):
+def _signal(img, zb, f, cx, cy, ch, sh, sg, state, air):
     """Mât de feu (boîtier sur potence et répétiteur à hauteur des yeux), panneau stop ou « cédez le passage »."""
     dx, dy = sg[4] - cx, sg[5] - cy
     z, lat = ch * dx + sh * dy, -sh * dx + ch * dy
@@ -313,7 +327,7 @@ def _signal(img, zb, f, cx, cy, ch, sh, sg, state):
     facing = (ch * math.cos(sg[2]) + sh * math.sin(sg[2])) > 0.35    # face avant tournée vers nous
     top = 6.0 if sg[3] == 1 else 2.55
     hw = max(0.08 * sc, 0.25)
-    _paint(img, zb, z, u - hw, u + hw, HORIZON - sc * (top - CAM_Z), HORIZON + sc * CAM_Z, 60, 62, 66, min(1.0, 0.16 * sc / (2 * hw) + 0.35))
+    _paint(img, zb, z, u - hw, u + hw, HORIZON - sc * (top - CAM_Z), HORIZON + sc * CAM_Z, 60, 62, 66, min(1.0, 0.16 * sc / (2 * hw) + 0.35), air)
     if sg[3] == 1:
         ax, ay = sg[4] - math.sin(sg[2]) * 2.9 - cx, sg[5] + math.cos(sg[2]) * 2.9 - cy      # bout de la potence
         zz, ll = ch * ax + sh * ay, -sh * ax + ch * ay
@@ -323,18 +337,19 @@ def _signal(img, zb, f, cx, cy, ch, sh, sg, state):
                 continue
             uu, k = W / 2 - f * l2 / z2, f / z2
             v = HORIZON - k * (hh - CAM_Z)
-            _paint(img, zb, z2, uu - 0.3 * s * k, uu + 0.3 * s * k, v - 0.54 * s * k, v + 0.54 * s * k, 18, 18, 20, 1.0)
+            _paint(img, zb, z2, uu - 0.3 * s * k, uu + 0.3 * s * k, v - 0.54 * s * k, v + 0.54 * s * k, 18, 18, 20, 1.0, air)
             if facing:
                 r, g, b = (40.0, 255.0, 110.0) if state == 0 else ((255.0, 175.0, 20.0) if state == 1 else (255.0, 30.0, 25.0))
+                r, g, b = r * air[1], g * air[1], b * air[1]       # une lampe garde son éclat la nuit
                 y = hh + (0.27 * s if state == 2 else (0.0 if state == 1 else -0.27 * s))
-                _blob(img, zb, f, z2, uu, y, 0.3 * s, r, g, b, 0.35, 1.6)      # halo
-                _blob(img, zb, f, z2, uu, y, 0.14 * s, r, g, b, 1.0, 1.0)
+                _blob(img, zb, f, z2, uu, y, 0.3 * s, r, g, b, 0.35, 1.6, air)      # halo
+                _blob(img, zb, f, z2, uu, y, 0.14 * s, r, g, b, 1.0, 1.0, air)
     elif not facing:
-        _blob(img, zb, f, z, u, 2.2, 0.4, 150, 152, 155, 1.0, 0.0)
+        _blob(img, zb, f, z, u, 2.2, 0.4, 150, 152, 155, 1.0, 0.0, air)
     elif sg[3] == 2:
-        _blob(img, zb, f, z, u, 2.2, 0.46, 235, 235, 235, 1.0, 0.0)
-        _blob(img, zb, f, z, u, 2.2, 0.4, 200, 12, 16, 1.0, 0.8)
-        _paint(img, zb, z, u - 0.3 * sc, u + 0.3 * sc, HORIZON - sc * (2.3 - CAM_Z), HORIZON - sc * (2.1 - CAM_Z), 235, 235, 235, 0.8)
+        _blob(img, zb, f, z, u, 2.2, 0.46, 235, 235, 235, 1.0, 0.0, air)
+        _blob(img, zb, f, z, u, 2.2, 0.4, 200, 12, 16, 1.0, 0.8, air)
+        _paint(img, zb, z, u - 0.3 * sc, u + 0.3 * sc, HORIZON - sc * (2.3 - CAM_Z), HORIZON - sc * (2.1 - CAM_Z), 235, 235, 235, 0.8, air)
     else:                                                            # triangle pointe en bas, bord rouge
         for part in range(2):
             size = 0.5 if part == 0 else 0.32
@@ -343,11 +358,11 @@ def _signal(img, zb, f, cx, cy, ch, sh, sg, state):
                 y1, y0 = 2.2 + size * (0.9 - 0.36 * j) , 2.2 + size * (0.54 - 0.36 * j)
                 half = size * (1.0 - 0.2 * j - 0.1)
                 _paint(img, zb, z, u - half * sc, u + half * sc, HORIZON - sc * (y1 - CAM_Z), HORIZON - sc * (y0 - CAM_Z),
-                       col[0], col[1], col[2], 1.0)
+                       col[0], col[1], col[2], 1.0, air)
 
 
 @njit(cache=True, fastmath=True)
-def _figure(img, zb, f, cx, cy, ch, sh, o):
+def _figure(img, zb, f, cx, cy, ch, sh, o, air):
     """Piéton, enfant, animal ou arbre : quelques plaques debout, face à la caméra."""
     dx, dy = o[0] - cx, o[1] - cy
     z, lat = ch * dx + sh * dy, -sh * dx + ch * dy
@@ -357,25 +372,25 @@ def _figure(img, zb, f, cx, cy, ch, sh, o):
     y = lambda h: HORIZON - sc * (h - CAM_Z)  # noqa: E731
     if kind == TREE:
         k = o[3]
-        _paint(img, zb, z, u - 0.18 * sc, u + 0.18 * sc, y(2.2 * k), y(0.0), 92, 70, 48, 1.0)
-        _paint(img, zb, z, u - 1.7 * k * sc, u + 1.7 * k * sc, y(5.0 * k), y(2.0 * k), 62, 104, 52, 0.95)
-        _paint(img, zb, z, u - 1.0 * k * sc, u + 1.0 * k * sc, y(6.0 * k), y(5.0 * k), 66, 110, 56, 0.95)
+        _paint(img, zb, z, u - 0.18 * sc, u + 0.18 * sc, y(2.2 * k), y(0.0), 92, 70, 48, 1.0, air)
+        _paint(img, zb, z, u - 1.7 * k * sc, u + 1.7 * k * sc, y(5.0 * k), y(2.0 * k), 62, 104, 52, 0.95, air)
+        _paint(img, zb, z, u - 1.0 * k * sc, u + 1.0 * k * sc, y(6.0 * k), y(5.0 * k), 66, 110, 56, 0.95, air)
     elif kind == BEAST:
-        _paint(img, zb, z, u - 0.65 * sc, u + 0.65 * sc, y(1.05), y(0.5), 128, 84, 46, 1.0)
-        _paint(img, zb, z, u - 0.55 * sc, u - 0.35 * sc, y(0.5), y(0.0), 110, 72, 40, 1.0)
-        _paint(img, zb, z, u + 0.35 * sc, u + 0.55 * sc, y(0.5), y(0.0), 110, 72, 40, 1.0)
-        _paint(img, zb, z, u + 0.4 * sc, u + 0.8 * sc, y(1.5), y(0.95), 134, 90, 50, 1.0)
+        _paint(img, zb, z, u - 0.65 * sc, u + 0.65 * sc, y(1.05), y(0.5), 128, 84, 46, 1.0, air)
+        _paint(img, zb, z, u - 0.55 * sc, u - 0.35 * sc, y(0.5), y(0.0), 110, 72, 40, 1.0, air)
+        _paint(img, zb, z, u + 0.35 * sc, u + 0.55 * sc, y(0.5), y(0.0), 110, 72, 40, 1.0, air)
+        _paint(img, zb, z, u + 0.4 * sc, u + 0.8 * sc, y(1.5), y(0.95), 134, 90, 50, 1.0, air)
     else:
         s = 1.0 if kind == PED else 0.68
-        _paint(img, zb, z, u - 0.17 * s * sc, u + 0.17 * s * sc, y(0.85 * s), y(0.0), 40, 44, 62, 1.0)
-        _paint(img, zb, z, u - 0.25 * s * sc, u + 0.25 * s * sc, y(1.45 * s), y(0.85 * s), o[4], o[5], o[6], 1.0)
-        _paint(img, zb, z, u - 0.12 * s * sc, u + 0.12 * s * sc, y(1.73 * s), y(1.45 * s), 214, 168, 138, 1.0)
+        _paint(img, zb, z, u - 0.17 * s * sc, u + 0.17 * s * sc, y(0.85 * s), y(0.0), 40, 44, 62, 1.0, air)
+        _paint(img, zb, z, u - 0.25 * s * sc, u + 0.25 * s * sc, y(1.45 * s), y(0.85 * s), o[4], o[5], o[6], 1.0, air)
+        _paint(img, zb, z, u - 0.12 * s * sc, u + 0.12 * s * sc, y(1.73 * s), y(1.45 * s), 214, 168, 138, 1.0, air)
         if o[3] > 0:                                                 # il veut traverser : bras levé
-            _paint(img, zb, z, u + 0.22 * s * sc, u + 0.36 * s * sc, y(2.05 * s), y(1.2 * s), o[4], o[5], o[6], 1.0)
+            _paint(img, zb, z, u + 0.22 * s * sc, u + 0.36 * s * sc, y(2.05 * s), y(1.2 * s), o[4], o[5], o[6], 1.0, air)
 
 
 @njit(cache=True, fastmath=True, nogil=True)
-def render(out, pose, maps, light, buildings, b_off, trees, t_off, signals, s_off, states, a_off, crossings, c_off, ground,
+def render(out, pose, maps, light, fog, buildings, b_off, trees, t_off, signals, s_off, states, a_off, crossings, c_off, ground,
            g_off, g_w, g_h, g_x0, g_y0, res, city, cars, figs):
     """out (n, 2, H, W, 3) uint8. pose (n, 3) ; cars (n, m, 8) : x, y, cap, r, g, b, freine, présent ;
     figs (n, k, 8) : x, y, genre, bras levé ou taille, r, g, b, présent."""
@@ -387,6 +402,7 @@ def render(out, pose, maps, light, buildings, b_off, trees, t_off, signals, s_of
         ch, sh = math.cos(yaw), math.sin(yaw)
         cx, cy = x + CAM_X * ch, y + CAM_X * sh
         n_cw = n_ln = 0
+        air = (float(fog[e]), 1.0 / float(light[e]))
         for i in range(c_off[m], c_off[m + 1]):
             if abs(crossings[i, 0] - x) < 75 and abs(crossings[i, 1] - y) < 75 and n_cw < 8 \
                     and ch * (crossings[i, 0] - x) + sh * (crossings[i, 1] - y) > -4:
@@ -407,10 +423,13 @@ def render(out, pose, maps, light, buildings, b_off, trees, t_off, signals, s_of
                 k = q / HORIZON
                 for c in range(W):
                     img[q, c, 0], img[q, c, 1], img[q, c, 2] = 120 + 70 * k, 160 + 45 * k, 205 + 15 * k
+                    if air[0] > 0:
+                        for s in range(3):
+                            img[q, c, s] += min(1.0, 25 * air[0]) * (FOG - img[q, c, s])
             _ground(img, f, cx, cy, ch, sh, ground, g_off[m], g_w[m], g_h[m], g_x0[m], g_y0[m], res, city[m],
-                    near_cw, n_cw, near_ln, n_ln)
+                    near_cw, n_cw, near_ln, n_ln, air)
             zb[:] = 1e9
-            _buildings(img, zb, f, cx, cy, ch, sh, far, buildings[b_off[m]:b_off[m + 1]])
+            _buildings(img, zb, f, cx, cy, ch, sh, far, buildings[b_off[m]:b_off[m + 1]], air)
             # tout le reste, du plus loin au plus près
             n = 0
             half = W / 2 / f
@@ -447,14 +466,14 @@ def render(out, pose, maps, light, buildings, b_off, trees, t_off, signals, s_of
             for p in range(n):
                 src, i = objs_i[p] % 4, objs_i[p] // 4
                 if src == 0:
-                    _car(img, zb, f, cx, cy, ch, sh, cars[e, i])
+                    _car(img, zb, f, cx, cy, ch, sh, cars[e, i], air)
                 elif src == 1:
-                    _figure(img, zb, f, cx, cy, ch, sh, figs[e, i])
+                    _figure(img, zb, f, cx, cy, ch, sh, figs[e, i], air)
                 elif src == 2:
-                    _signal(img, zb, f, cx, cy, ch, sh, signals[i], states[e, i - s_off[m]])
+                    _signal(img, zb, f, cx, cy, ch, sh, signals[i], states[e, i - s_off[m]], air)
                 else:
                     tree[0], tree[1], tree[2], tree[3] = trees[i, 0], trees[i, 1], TREE, trees[i, 2]
-                    _figure(img, zb, f, cx, cy, ch, sh, tree)
+                    _figure(img, zb, f, cx, cy, ch, sh, tree, air)
             for q in range(H):
                 for c in range(W):
                     for s in range(3):
@@ -475,9 +494,16 @@ class Cameras:
         self.env, pool = env, env.pool
         self.scene = scenery or Scenery(pool)
         self.pool = pool
-        self.vary = vary                             # luminosité différente à chaque épisode
+        self.vary = vary                             # luminosité différente selon l'itinéraire
+        self.light = np.ones(env.n, f32)             # luminosité : 1 en plein jour, 0,25 à 0,5 la nuit
+        self.fog = np.zeros(env.n, f32)              # brouillard : 1 / distance de visibilité (m), 0 = air clair
         self.most = int(np.diff(self.scene.signals_off).max()) if len(self.scene.signals) else 0
         self._signs = {}
+
+    def weather(self, e, rng, night: float, fog: float) -> None:
+        """Tire l'heure et le temps qu'il fait pour des épisodes qui commencent (probabilités de nuit et de brouillard)."""
+        self.light[e] = np.where(rng.random(len(e)) < night, rng.uniform(0.28, 0.6, len(e)), 1.0)
+        self.fog[e] = np.where(rng.random(len(e)) < fog, 1.0 / rng.uniform(35.0, 120.0, len(e)), 0.0)
 
     def signs(self, hide=()) -> np.ndarray:
         """Feux et panneaux du monde ; ceux que le scénario désactive n'existent pas."""
@@ -544,8 +570,9 @@ class Cameras:
             out = np.empty((len(e), N_CAM, H, W, 3), np.uint8)
         cars, figs = self.shown(e, hide)
         gain = 0.8 + 0.35 * ((np.asarray(env.route_k)[e] * 0.618 + env.rtotal[e]) % 1.0) if self.vary else np.ones(len(e))
+        gain = gain * self.light[e]
         states = self.signal_states(e, maps)
-        render(out, np.stack([env.x[e], env.y[e], env.yaw[e]], 1).astype(np.float64), maps, gain.astype(f32), s.buildings, s.buildings_off,
+        render(out, np.stack([env.x[e], env.y[e], env.yaw[e]], 1).astype(np.float64), maps, gain.astype(f32), self.fog[e], s.buildings, s.buildings_off,
                s.trees, s.trees_off, self.signs(hide), s.signals_off, states, p.appr_off, s.crossings, s.crossings_off, s.ground,
                p.map_off, p.map_w, p.map_h, p.map_x0, p.map_y0, p.res, s.city, cars, figs)
         return out

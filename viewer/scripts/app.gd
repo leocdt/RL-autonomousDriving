@@ -133,7 +133,7 @@ func _run(o: Dictionary) -> void:
 
 func _send() -> void:
 	link.send({"cmd": "run", "id": run_id, "mode": opts["mode"], "kind": opts["kind"], "traffic": opts["traffic"],
-			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "surprises": opts["surprises"], "weather": opts["weather"], "model": opts["model"], "seed": opts["seed"], "silenced": silenced, "unpaced": unpaced})
+			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "surprises": opts["surprises"], "weather": opts["weather"], "hour": opts["hour"], "model": opts["model"], "seed": opts["seed"], "silenced": silenced, "unpaced": unpaced})
 
 
 ## Le calcul garde une seconde d'avance sur ce qui est affiché : on lui envoie l'heure dix fois par seconde.

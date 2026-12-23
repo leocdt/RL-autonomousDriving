@@ -61,7 +61,7 @@ OCCUPANCY = (0.4, 0.75, 0.95)                      # parking : proba qu'une plac
 ROW_ENDS = ((0.25, 0.2, 0.2), (0.55, 0.17, 0.16), (0.9, 0.05, 0.05))
 STOP_GAP = 5.9                                     # distance à laquelle l'agent marque l'arrêt avant un stop (mesurée, 4 à 8 m)
 DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "surprises": 1,
-            "weather": "clear", "model": "new", "seed": None, "silenced": ()}
+            "weather": "clear", "hour": 15.0, "model": "new", "seed": None, "silenced": ()}
 
 
 class LiveEnv(DriveEnv):
@@ -431,6 +431,7 @@ class Engine:
         if eyes:
             from .eyes import EyesExplainer
             explain = EyesExplainer(env, agent, self.scenery(), explain.target_kmh)
+            explain.set_sky(float(o["hour"]), o["weather"])
         scope = Scope(env, brain, explain) if brain else None
         rec = _Recorder(env, m, walkers)
 

@@ -80,7 +80,7 @@ def serve(port: int):
         if req.get("cmd") != "run":
             continue
         rid = req.get("id", 0)
-        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "model", "seed", "silenced")}
+        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "hour", "model", "seed", "silenced")}
         for k in ("traffic", "crowd", "surprises", "seed"):
             opts[k] = int(opts[k]) if opts[k] is not None else None      # Godot envoie des nombres à virgule
         try:
@@ -103,7 +103,7 @@ def to_file(args):
     from .engine import Engine
     data, frames = None, []
     for msg in Engine(verbose=True).run(dict(mode=args.mode, kind=args.kind, traffic=args.traffic, crowd=args.crowd,
-                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, model=args.model, seed=args.seed,
+                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, hour=args.hour, model=args.model, seed=args.seed,
                                              silenced=args.silence.split(",") if args.silence else [])):
         if msg["type"] == "start":
             data = msg["data"]
@@ -129,6 +129,7 @@ def main():
     ap.add_argument("--maneuver", choices=TYPES, default="creneau")
     ap.add_argument("--surprises", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--weather", choices=["clear", "rain", "fog"], default="clear")
+    ap.add_argument("--hour", type=float, default=15.0, help="heure (la nuit assombrit les images du modèle caméra)")
     ap.add_argument("--model", choices=["new", "old", "eyes", "prio"], default="new")
     ap.add_argument("--silence", default="", help="zones du réseau à éteindre : regles,obstacles,volant,hasard")
     ap.add_argument("--seed", type=int)

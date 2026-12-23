@@ -28,6 +28,12 @@ class EyesExplainer:
         self.prev = [None] * n
         self.started = False
 
+    def set_sky(self, hour: float, weather: str):
+        """La nuit et le brouillard choisis dans le menu changent aussi ce que voit la voiture."""
+        cam = self.eyes.cam
+        cam.light[:] = 0.35 if hour >= 20.5 or hour < 6.0 else (0.65 if hour >= 18.0 else (0.8 if weather == "rain" else 1.0))
+        cam.fog[:] = {"fog": 1 / 45.0, "rain": 1 / 200.0}.get(weather, 0.0)
+
     @torch.inference_mode()
     def __call__(self, obs: np.ndarray):
         self.eyes.look(obs, self.img[:1], self.own[:1], None if self.started else np.arange(1))
