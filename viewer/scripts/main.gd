@@ -32,6 +32,8 @@ const Cockpit = preload("res://scripts/cockpit.gd")
 signal menu_requested                    # Échap, quand la course vient du launcher
 signal again_requested                   # N : nouvelle course avec les mêmes réglages
 signal event_requested(what: String)     # E, F, O : provoquer un imprévu dans la course en direct
+signal silence_requested(zones: Array)   # zones du réseau de conduite à éteindre (toutes les autres rallumées)
+signal compare_requested                 # C : la même course, cerveau intact
 
 const CAR_COLORS := [Color(0.15, 0.32, 0.7), Color(0.92, 0.92, 0.9), Color(0.1, 0.1, 0.11), Color(0.55, 0.57, 0.6),
 		Color(0.2, 0.42, 0.3), Color(0.85, 0.55, 0.12), Color(0.45, 0.12, 0.14), Color(0.75, 0.76, 0.78),
@@ -60,6 +62,10 @@ var turn_side := 0                       # clignotant : -1 gauche, +1 droite
 var head := Vector2.ZERO                 # regard du conducteur (lacet, tangage), à la souris
 var head_rest := Vector2.ZERO            # regard au repos (--look=lacet,tangage)
 var show_perception := false
+var show_map := true
+var show_brain := false                  # réseau ouvert (touche B)
+var silenced: Array = []                 # zones que l'utilisateur a éteintes
+var marked_off: Array = []               # zones éteintes à la dernière image examinée (repères de la frise)
 var show_route := true
 var goal_w: Array = []                   # place visée [x, y, cap] dans le repère du monde
 var hazard: Node3D                       # enfant ou animal qui surgit
@@ -221,6 +227,8 @@ func _ready() -> void:
 	# perception affichée par défaut au stationnement (comme avant), sinon à la demande (touche L)
 	show_perception = scene == "parking" if perception_arg < 0 else perception_arg == 1
 	show_perception = preset.get("perception", show_perception) and not backdrop
+	silenced = preset.get("silenced", []).duplicate()
+	show_brain = preset.get("brain", "--brain=1" in args) and data.has("brain")
 	if scene == "parking" and not from_menu and not "--loop=0" in OS.get_cmdline_user_args():
 		loop = true
 	var countryside: bool = scene == "drive" and data["map"]["kind"] != "city"
@@ -300,6 +308,13 @@ func _scan_marks() -> void:
 	for i in range(marks_done, frames.size()):
 		var a: Dictionary = frames[i]
 		var b: Dictionary = frames[maxi(i - 1, 0)]
+		if a.has("br") and a["br"]["off"] != marked_off:
+			var gone: Array = a["br"]["off"].filter(func(k): return not k in marked_off)
+			if not gone.is_empty():
+				hud.add_mark(i * dt, Color(1.0, 0.42, 0.32), "Zone éteinte : " + _zone_names(gone))
+			else:
+				hud.add_mark(i * dt, Color(0.45, 1.0, 0.55), "Zone rallumée : " + _zone_names(marked_off.filter(func(k): return not k in a["br"]["off"])))
+			marked_off = a["br"]["off"]
 		if a.has("hz") and (not b.has("hz") or int(b["hz"][5]) != int(a["hz"][5])):
 			hud.add_mark(i * dt, Color(1.0, 0.25, 0.7), _hazard_name(a["hz"]))
 		if int(a.get("ph", 0)) > 0 and int(b.get("ph", 0)) == 0 and i > 0:
@@ -537,7 +552,12 @@ func _setup_hud() -> void:
 	hud.with_toolbar = from_menu
 	add_child(hud)
 	hud.visible = show_hud
+	if data.has("brain"):
+		hud.brain.setup(data["brain"])
+	hud.show_brain(show_brain)
 	hud.show_decision(show_perception)
+	hud.brain_toggled.connect(_toggle_brain)
+	hud.zone_clicked.connect(_toggle_zone)
 	hud.camera_picked.connect(_set_camera)
 	hud.perception_toggled.connect(_toggle_perception)
 	hud.menu_pressed.connect(func(): menu_requested.emit())
@@ -548,7 +568,7 @@ func _setup_hud() -> void:
 	hud.set_timeline(from_menu)
 	hud.set_events(from_menu and scene == "drive", "animal" if data.get("map", {}).get("kind", "city") != "city" else "enfant")
 	if from_menu:
-		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · G ralenti · P garder la course · R revoir · N nouvelle · Échap menu"
+		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · B cerveau · G ralenti · P garder la course · R revoir · N nouvelle · Échap menu"
 	if screenshot_path != "":
 		hud.help.visible = false
 	if scene == "drive":
@@ -571,7 +591,7 @@ func _setup_hud() -> void:
 		hud.add_child(minimap_panel)
 		for a in OS.get_cmdline_user_args():
 			if a == "--minimap=0":
-				minimap_panel.visible = false
+				show_map = false
 	else:
 		hud.set_parking_mode(true)
 
@@ -618,6 +638,48 @@ func _toggle_perception() -> void:
 	hud.show_decision(show_perception)
 
 
+## Ouvre ou referme le réseau : ses neurones en direct, et de quoi en éteindre.
+func _toggle_brain() -> void:
+	if not data.has("brain"):
+		show_toast("Ce réseau n'a pas été cartographié", false)
+		hud.show_brain(false)
+		return
+	show_brain = not show_brain
+	hud.show_brain(show_brain)
+	hud.show_decision(show_perception)
+
+
+func _toggle_zone(key: String) -> void:
+	if not from_menu or not data.has("brain"):
+		return
+	if finished and preset.get("finished", true):
+		show_toast("Course enregistrée : ses neurones ne changent plus", false)
+		return
+	if key in silenced:
+		silenced.erase(key)
+	else:
+		silenced.append(key)
+	if finished:
+		show_toast("Ce sera pour la prochaine course (N)")
+	silence_requested.emit(silenced)
+
+
+func _zone_names(keys: Array) -> String:
+	var out: Array = []
+	for g in data["brain"]["groups"]:
+		if g["key"] in keys:
+			out.append("« %s »" % g["label"])
+	return ", ".join(out)
+
+
+## État du réseau à l'image i : il ne décide que toutes les 0,4 s.
+func _brain_at(i: int) -> Dictionary:
+	for j in range(i, maxi(i - 6, -1), -1):
+		if frames[j].has("br"):
+			return frames[j]["br"]
+	return {}
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if backdrop:
 		return
@@ -642,12 +704,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5:
 				_set_camera(event.keycode - KEY_KP_1)
 			KEY_M:
-				if minimap_panel:
-					minimap_panel.visible = not minimap_panel.visible
+				show_map = not show_map
 			KEY_I:
 				show_route = not show_route
 			KEY_L:
 				_toggle_perception()
+			KEY_B:
+				_toggle_brain()
+			KEY_6, KEY_7, KEY_8, KEY_9:
+				if show_brain and event.keycode - KEY_6 < data["brain"]["groups"].size():
+					_toggle_zone(data["brain"]["groups"][event.keycode - KEY_6]["key"])
+			KEY_C:
+				if from_menu and scene == "drive":
+					compare_requested.emit()
 			KEY_P:
 				_save_run()
 			KEY_S:
@@ -822,7 +891,7 @@ func _update_cockpit(fr: Dictionary, ex: float, ey: float, yaw: float, v: float,
 		(ego.get_child(0) as Node3D).visible = not inside        # carrosserie extérieure
 		hud.set_cockpit(inside)
 		if minimap_panel and not backdrop:
-			minimap_panel.visible = not inside                   # le plan est sur l'écran central (touche M : les deux)
+			show_map = not inside                                # le plan est sur l'écran central (touche M : les deux)
 	if inside:
 		cockpit.update({"speed": absf(v) * 3.6, "limit": roundi(float(fr["e"][5]) * 3.6), "reverse": v < -0.05,
 				"stopped": absf(v) < 0.05, "turn": turn_side, "blink": fmod(t, 0.7) < 0.38, "steer": steer,
@@ -1069,6 +1138,9 @@ func _update_camera(target: Vector3, yaw: float, v: float, delta: float, snap: b
 	var yaw_rate := 3.0 if view == "drive" else 2.0
 	cam_yaw = _lerp_angle(cam_yaw, yaw, 1.0 if snap else 1.0 - exp(-yaw_rate * delta))
 	var fwd := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
+	if not backdrop:                                         # petite fenêtre : la voiture se décale pour rester visible à côté du réseau
+		var room := get_viewport().get_visible_rect().size.x
+		camera.h_offset = lerpf(camera.h_offset, 2.2 if show_brain and cam_mode == 0 and room < 1400.0 else 0.0, k)
 	match cam_mode:
 		0:
 			if view == "parking":
@@ -1212,6 +1284,11 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		clock = "n° %d   " % int(data["options"]["seed"]) + clock
 	if show_perception:
 		hud.set_decision(fr, v, view)
+	if minimap_panel:                                        # petite fenêtre : la carte laisse la place au réseau
+		minimap_panel.visible = show_map and not (show_brain and get_viewport().get_visible_rect().size.y < 780.0)
+	if show_brain:
+		var br := _brain_at(i) if view == "drive" else {}
+		hud.brain.show_state(br, fr["a"], silenced if from_menu and not preset.get("finished", true) else br.get("off", []), view == "parking")
 	hud.set_parking_mode(view == "parking")
 	if view == "parking":
 		var kind: String = parking.get("kind_name", data.get("scenario", ""))
@@ -1245,19 +1322,24 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 	if int(av[0]) > hazard_avoided and playing:
 		show_toast("Évité !")
 	hazard_avoided = int(av[0])
+	hud.center_on(hud.banner_panel)
 	if last:
 		var reason: String = data["reason"]
 		var what: String = REASONS_FR.get(reason, reason)
 		if reason == "hazard_hit" and fr.has("hz"):
 			what = _hazard_name(fr["hz"]) + " percuté"
 		hud.set_banner(what, reason == "goal" or reason == "parked")
-		hud.set_banner_hint("R : revoir   ·   N : nouvelle course   ·   Échap : menu" if from_menu else "")
+		var hint := "R : revoir   ·   N : nouvelle course   ·   Échap : menu" if from_menu else ""
+		if from_menu and not marked_off.is_empty():
+			hint = "Zone éteinte : %s\nC : la même course, cerveau intact   ·   " % _zone_names(marked_off) + hint
+		hud.set_banner_hint(hint)
 		if from_menu and scene == "drive" and report == null:
 			report = Report.new()
 			hud.add_child(report)
 			report.fill(frames, dt, data["map"]["kind"] == "city", what, reason == "goal" or reason == "parked")
 		if report:
 			report.visible = true
+			hud.center_on(report)
 		hud.show_events(false)
 	else:
 		if report:

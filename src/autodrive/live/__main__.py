@@ -5,9 +5,10 @@
 
 Protocole : une ligne JSON par message, sur une connexion TCP locale (127.0.0.1).
 Reçu : {"cmd": "run", "id": 3, "mode": ..., "kind": ..., "traffic": 0..2, "crowd": 0..2, "maneuver": ...,
-        "surprises": 0..2, "seed": ...}
+        "surprises": 0..2, "seed": ..., "silenced": ["regles", ...]}      zones du réseau éteintes au départ
        {"cmd": "clock", "t": 12.3, "speed": 1}      instant affiché : le calcul garde 1 s d'avance
        {"cmd": "event", "what": "crossing" | "panic" | "parked" | "amber"}      imprévu provoqué par l'utilisateur
+       {"cmd": "silence", "zones": ["regles", ...]}      éteint exactement ces zones du réseau de conduite
        {"cmd": "stop"}
 Envoyé : {"type": "ready"}, puis pour chaque scénario start / frames / notice / end (ou error), avec le même "id".
 Un nouveau « run » ou un « stop » reçu pendant un calcul l'interrompt.
@@ -79,7 +80,7 @@ def serve(port: int):
         if req.get("cmd") != "run":
             continue
         rid = req.get("id", 0)
-        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "model", "seed")}
+        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "model", "seed", "silenced")}
         for k in ("traffic", "crowd", "surprises", "seed"):
             opts[k] = int(opts[k]) if opts[k] is not None else None      # Godot envoie des nombres à virgule
         try:
@@ -102,7 +103,8 @@ def to_file(args):
     from .engine import Engine
     data, frames = None, []
     for msg in Engine(verbose=True).run(dict(mode=args.mode, kind=args.kind, traffic=args.traffic, crowd=args.crowd,
-                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, model=args.model, seed=args.seed)):
+                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, model=args.model, seed=args.seed,
+                                             silenced=args.silence.split(",") if args.silence else [])):
         if msg["type"] == "start":
             data = msg["data"]
             frames = data["frames"]
@@ -128,6 +130,7 @@ def main():
     ap.add_argument("--surprises", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--weather", choices=["clear", "rain", "fog"], default="clear")
     ap.add_argument("--model", choices=["new", "old"], default="new")
+    ap.add_argument("--silence", default="", help="zones du réseau à éteindre : regles,obstacles,volant,hasard")
     ap.add_argument("--seed", type=int)
     args = ap.parse_args()
     if args.connect:

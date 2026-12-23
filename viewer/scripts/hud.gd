@@ -5,12 +5,15 @@ extends CanvasLayer
 
 signal camera_picked(mode: int)
 signal perception_toggled
+signal brain_toggled
+signal zone_clicked(key: String)
 signal menu_pressed
 signal sound_toggled
 signal event_pressed(what: String)
 signal seek_requested(time: float)
 
 const DecisionPanel = preload("res://scripts/decision_panel.gd")
+const BrainPanel = preload("res://scripts/brain_panel.gd")
 const CAMERAS := ["Poursuite", "Dessus", "Orbite", "Cinéma", "Conducteur"]
 const BG := Color(0.04, 0.05, 0.07, 0.66)
 const DIM := Color(0.72, 0.76, 0.82)
@@ -46,6 +49,9 @@ var frac := 0.0
 var mouse_x := -1.0
 var decision: DecisionPanel
 var decision_box: PanelContainer
+var brain: BrainPanel
+var brain_box: PanelContainer              # remplace le panneau de décision quand il est ouvert
+var brain_button: Button
 
 
 func _panel(pos_anchor: Vector2, offset := Vector2.ZERO) -> PanelContainer:
@@ -193,6 +199,12 @@ func _ready() -> void:
 	decision = DecisionPanel.new()
 	decision_box.add_child(decision)
 	decision_box.visible = false
+	brain_box = _panel(Vector2(1, 0), Vector2(-14, 62 if with_toolbar else 12))
+	brain = BrainPanel.new()
+	brain.zone_clicked.connect(func(key: String): zone_clicked.emit(key))
+	(brain_box.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.86
+	brain_box.add_child(brain)
+	brain_box.visible = false
 
 
 func _build_toolbar() -> void:
@@ -213,6 +225,9 @@ func _build_toolbar() -> void:
 	sight_button = _tool_button("L  Décisions")
 	sight_button.pressed.connect(func(): perception_toggled.emit())
 	bar.add_child(sight_button)
+	brain_button = _tool_button("B  Cerveau")
+	brain_button.pressed.connect(func(): brain_toggled.emit())
+	bar.add_child(brain_button)
 	sound_button = _tool_button("S  Son")
 	sound_button.pressed.connect(func(): sound_toggled.emit())
 	bar.add_child(sound_button)
@@ -283,27 +298,50 @@ func mark_camera(mode: int) -> void:
 		(cam_buttons[k] as Button).set_pressed_no_signal(k == mode)
 
 
+func show_brain(on: bool) -> void:
+	brain_box.visible = on
+	if brain_button:
+		brain_button.set_pressed_no_signal(on)
+
+
+## Milieu de l'espace laissé libre par le réseau ouvert (fraction de la largeur) : bandeau et bilan s'y placent.
+func free_center() -> float:
+	var w := get_viewport().get_visible_rect().size.x
+	if not brain_box.visible or w < 1200.0:
+		return 0.5
+	var shift := (brain_box.size.x + 14.0) / w / 2.0
+	return 0.5 + shift if brain_box.anchor_left < 0.5 else 0.5 - shift
+
+
+func center_on(box: Control) -> void:
+	var c := free_center()
+	if box.anchor_left != c:
+		box.anchor_left = c
+		box.anchor_right = c
+
+
 func show_decision(on: bool) -> void:
-	decision_box.visible = on
+	decision_box.visible = on and not brain_box.visible
 	if sight_button:
 		sight_button.set_pressed_no_signal(on)
 
 
-## Vue conducteur : le panneau de décision passe à gauche pour ne pas cacher le rétroviseur.
+## Vue conducteur : ces panneaux passent à gauche pour ne pas cacher le rétroviseur.
 func set_cockpit(on: bool) -> void:
 	var x := 0.0 if on else 1.0
-	decision_box.anchor_left = x
-	decision_box.anchor_right = x
-	decision_box.grow_horizontal = Control.GROW_DIRECTION_END if on else Control.GROW_DIRECTION_BEGIN
-	decision_box.offset_left = 14 if on else -14
-	decision_box.offset_right = decision_box.offset_left
-	decision_box.offset_top = 82 if on else (62 if with_toolbar else 12)
-	decision_box.offset_bottom = decision_box.offset_top
-	decision_box.reset_size()
+	for box: PanelContainer in [decision_box, brain_box]:
+		box.anchor_left = x
+		box.anchor_right = x
+		box.grow_horizontal = Control.GROW_DIRECTION_END if on else Control.GROW_DIRECTION_BEGIN
+		box.offset_left = 14 if on else -14
+		box.offset_right = box.offset_left
+		box.offset_top = 82 if on else (62 if with_toolbar else 12)
+		box.offset_bottom = box.offset_top
+		box.reset_size()
 
 
 func set_decision(fr: Dictionary, v: float, view: String) -> void:
-	decision_box.visible = fr.has("a")
+	decision_box.visible = fr.has("a") and not brain_box.visible
 	if fr.has("a"):
 		decision.show_state(fr, v, view)
 

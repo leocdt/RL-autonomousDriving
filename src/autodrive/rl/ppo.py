@@ -100,7 +100,10 @@ class ActorCritic(nn.Module):
         return self.critic(obs).squeeze(-1)
 
     def dist(self, obs):
-        out = self.actor(obs)
+        return self.head(self.actor(obs))
+
+    def head(self, out):
+        """Loi de l'action à partir de la sortie du dernier étage de l'acteur."""
         if self.dist_type == "beta":
             a, b = out.chunk(2, -1)
             return BetaAction(nn.functional.softplus(a) + 1.0, nn.functional.softplus(b) + 1.0)

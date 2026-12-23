@@ -9,9 +9,11 @@ runs/*/
 !runs/rl_v14_s1/
 runs/rl_v14_s1/*
 !runs/rl_v14_s1/final_14M.pt
+!runs/rl_v14_s1/cerveau.json
 !runs/rl_v10_s1/
 runs/rl_v10_s1/*
 !runs/rl_v10_s1/final_40M.pt
+!runs/rl_v10_s1/cerveau.json
 !runs/park_v5_s2/
 runs/park_v5_s2/*
 !runs/park_v5_s2/final_30M.pt

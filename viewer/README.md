@@ -74,6 +74,8 @@ c'est ce qui permet de provoquer un imprévu en pleine course. Le scénario est 
 | `L` | perception et décisions de l'agent : lidar, éléments pris en compte, trajectoire commandée, panneau « ce qui le fait ralentir » (épisodes du launcher ; lidar seul pour les anciens épisodes de stationnement) |
 | `N` | launcher : nouvelle course avec les mêmes réglages |
 | `E` `F` `V` `O` | launcher : provoquer un enfant ou un animal, l'arrêt brusque de la voiture de devant, une voiture mal garée, un feu orange |
+| `B` | ouvre le réseau de conduite : ses 512 neurones en direct, l'effet de chaque zone ; un clic sur une zone (ou `6` à `9`) l'éteint ou la rallume |
+| `C` | rejoue la même course, cerveau intact |
 | `G` `S` | ralenti automatique quand un imprévu surgit ; son |
 | `P` | launcher : garder la course (dans `viewer/data/courses/`, à revoir depuis le menu) |
 | `U` | masquer toute l'interface |

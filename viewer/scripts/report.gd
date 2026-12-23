@@ -26,7 +26,7 @@ func _init() -> void:
 	anchor_left = 0.5
 	anchor_right = 0.5
 	anchor_top = 0.0
-	offset_top = 158
+	offset_top = 178
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 

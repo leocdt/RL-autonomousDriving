@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..brain import MappedBrain
 from ..evaluate import EVAL_OVERRIDES, SCENARIOS
 from ..export3d import R2, export_map
 from ..export_parking3d import _is_car, _layout, _rect_params, export_episode
@@ -56,7 +57,7 @@ OCCUPANCY = (0.4, 0.75, 0.95)                      # parking : proba qu'une plac
 ROW_ENDS = ((0.25, 0.2, 0.2), (0.55, 0.17, 0.16), (0.9, 0.05, 0.05))
 STOP_GAP = 5.9                                     # distance à laquelle l'agent marque l'arrêt avant un stop (mesurée, 4 à 8 m)
 DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "surprises": 1,
-            "weather": "clear", "model": "new", "seed": None}
+            "weather": "clear", "model": "new", "seed": None, "silenced": ()}
 
 
 class LiveEnv(DriveEnv):
@@ -182,6 +183,7 @@ class Control:
         self.lead = 1.0
         self.batch = 2 if poll else 10                  # images par message
         self.wanted: list[str] = []
+        self.silenced: set[str] = set()                 # zones du réseau de conduite éteintes par l'utilisateur
 
     def sync(self, t: float):
         while True:
@@ -191,6 +193,8 @@ class Control:
                     self.lead = max(1.0, 0.6 * float(msg.get("speed", 1.0)))
                 elif msg.get("cmd") == "event":
                     self.wanted.append(str(msg.get("what")))
+                elif msg.get("cmd") == "silence":
+                    self.silenced = {str(z) for z in msg.get("zones", [])}
             if t <= self.shown + self.lead:
                 return
             time.sleep(0.004)
@@ -276,6 +280,32 @@ class Explainer:
         c = lidar_circles(env.x, env.y, env.yaw, env.ray_angles, np.concatenate(cx, 1), np.concatenate(cy, 1),
                           np.concatenate(rad), rng)
         return np.minimum(d, c)[0] / rng
+
+
+class Scope:
+    """Ce qui se passe dans le réseau à chaque décision, au format attendu par le visualiseur."""
+
+    def __init__(self, env: LiveEnv, brain: MappedBrain, explain: Explainer):
+        self.env, self.brain, self.explain = env, brain, explain
+        self.last: dict | None = None
+
+    def header(self) -> dict:
+        b = self.brain
+        return {"groups": [{"key": g["key"], "label": g["label"], "neurons": g["neurons"][1]} for g in b.spec["groups"]],
+                "links": b.spec["links"], "family": b.spec["family"], "alive": b.spec["alive_idx"]}
+
+    def update(self, obs: np.ndarray) -> None:
+        r = self.brain.inspect(obs)
+        keys = list(r["zones"])
+        a = np.stack([r["intact"]] + [q for k in keys for q in r["zones"][k]])
+        v = self.explain.target_kmh(a[:, 1])
+        level = np.clip(np.round(np.abs(r["act"]) * 9), 0, 9).astype(int)      # 0 au repos, 9 = écart de 1 ou plus
+        self.last = {"n": "".join(map(str, level)),
+                     "full": [round(float(a[0, 0]), 2), round(float(v[0]), 1)],
+                     # effet de chaque zone sur la décision : [volant, vitesse visée], zone allumée moins zone éteinte
+                     "z": {k: [round(float(a[1 + 2 * i, 0] - a[2 + 2 * i, 0]), 2), round(float(v[1 + 2 * i] - v[2 + 2 * i]), 1)]
+                           for i, k in enumerate(keys)},
+                     "off": sorted(self.brain.silenced)}
 
 
 class Engine:
@@ -369,7 +399,10 @@ class Engine:
             env.park_line = site.s + x_stop + CAR_LEN / 2 + STOP_GAP
         walkers = Strollers(pool.nets[m], n_walk, np.random.default_rng(o["seed"] + 1),
                             avoid=(lambda x, y: site.contains(x, y, 0.6)) if site else None)
-        explain = Explainer(env, agent)
+        brain = MappedBrain.load(agent, ROOT / self._path(DRIVE_CKPT, o["model"]))
+        ctl.silenced = set(o["silenced"] or ())
+        explain = Explainer(env, brain or agent)
+        scope = Scope(env, brain, explain) if brain else None
         rec = _Recorder(env, m, walkers)
 
         world = export_map(pool, m)
@@ -381,6 +414,8 @@ class Engine:
                   "map": world, "route": R2(route[::4, [RX, RY]]),
                   "sense": {"angles": R2(env.ray_angles), "range": env.cfg.ray_range,
                             "preview": list(env.cfg.preview_dists)}}
+        if scope:
+            header["brain"] = scope.header()
         if site is not None:
             header["park_policy"] = self._path(PARK_CKPT, o["model"])
             self.park_agent = self.park(o["model"])
@@ -391,8 +426,13 @@ class Engine:
         handover, moved = False, 0.0
         while True:
             if t % repeat == 0:
+                if scope:
+                    brain.set_groups(ctl.silenced)
+                    scope.update(obs)
                 decision = explain(obs)
             batch.append(rec.frame(decision))
+            if scope and t % repeat == 0:
+                batch[-1]["br"] = scope.last                               # seulement aux instants où le réseau décide
             if len(batch) >= (1 if first else ctl.batch):
                 yield {"type": "start", "data": {**header, "frames": batch}} if first else {"type": "frames", "frames": batch}
                 first, batch = False, []

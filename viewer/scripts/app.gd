@@ -19,6 +19,7 @@ var pending := false                     # course demandée, premières images p
 var shot := ""
 var unpaced := false                     # calcul au plus vite, sans attendre l'affichage (captures, tests)
 var clock_wait := 0.0
+var silenced: Array = []                 # zones du réseau éteintes, gardées d'une course à la suivante
 var demo := false                        # démonstration : les scénarios s'enchaînent
 var demo_wait := 0.0
 var demo_count := 0
@@ -52,6 +53,7 @@ func _ready() -> void:
 	launcher = Launcher.new()
 	launcher.launch.connect(func(o: Dictionary):
 		demo = false
+		silenced = o.get("silenced", [])
 		_run(o))
 	launcher.demo_requested.connect(_start_demo)
 	launcher.replay_requested.connect(_replay)
@@ -89,6 +91,10 @@ func _parse(txt: String) -> Dictionary:
 			o["weather"] = a.substr(10)
 		elif a.begins_with("--cam="):
 			o["cam"] = int(a.substr(6))
+		elif a.begins_with("--silence="):
+			silenced = Array(a.substr(10).split(",", false))
+		elif a.begins_with("--brain="):
+			o["brain"] = a.substr(8) != "0"
 	return o
 
 
@@ -127,7 +133,7 @@ func _run(o: Dictionary) -> void:
 
 func _send() -> void:
 	link.send({"cmd": "run", "id": run_id, "mode": opts["mode"], "kind": opts["kind"], "traffic": opts["traffic"],
-			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "surprises": opts["surprises"], "weather": opts["weather"], "model": opts["model"], "seed": opts["seed"], "unpaced": unpaced})
+			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "surprises": opts["surprises"], "weather": opts["weather"], "model": opts["model"], "seed": opts["seed"], "silenced": silenced, "unpaced": unpaced})
 
 
 ## Le calcul garde une seconde d'avance sur ce qui est affiché : on lui envoie l'heure dix fois par seconde.
@@ -146,6 +152,7 @@ func _process(delta: float) -> void:
 
 func _start_demo() -> void:
 	demo = true
+	silenced = []
 	demo_count = 0
 	_run(_demo_options())
 
@@ -194,6 +201,8 @@ func _show(preset: Dictionary) -> void:
 	v.menu_requested.connect(_back_to_menu)
 	v.again_requested.connect(_again)
 	v.event_requested.connect(_provoke)
+	v.silence_requested.connect(_silence)
+	v.compare_requested.connect(_compare)
 	v.hud.mark_camera(v.cam_mode)
 	launcher.visible = false
 	launcher.set_status("")
@@ -202,6 +211,27 @@ func _show(preset: Dictionary) -> void:
 func _provoke(what: String) -> void:
 	if not viewer.finished:
 		link.send({"cmd": "event", "what": what})
+
+
+func _silence(zones: Array) -> void:
+	silenced = zones.duplicate()
+	link.send({"cmd": "silence", "zones": silenced})
+
+
+## Le même scénario, toutes zones rallumées.
+func _compare() -> void:
+	if pending or not viewer.data.has("options"):
+		return
+	silenced = []
+	_keep_view()
+	var o := opts.duplicate()
+	o["seed"] = int(viewer.data["options"]["seed"])
+	_run(o)
+
+
+func _keep_view() -> void:
+	opts["perception"] = viewer.show_perception
+	opts["brain"] = viewer.show_brain
 
 
 func _on_ready() -> void:
@@ -221,7 +251,7 @@ func _on_message(msg: Dictionary) -> void:
 			if viewer and not viewer.backdrop and not demo:
 				cam = viewer.cam_mode                        # nouvelle course : garder la même caméra
 			_show({"data": msg["data"], "finished": false, "hour": opts["hour"], "cam": cam,
-					"perception": opts["perception"], "from_menu": true})
+					"perception": opts["perception"], "brain": opts.get("brain", false), "silenced": silenced, "from_menu": true})
 		"frames":
 			viewer.push_frames(msg["frames"])
 		"notice":
@@ -238,7 +268,7 @@ func _on_message(msg: Dictionary) -> void:
 func _again() -> void:
 	if pending:
 		return
-	opts["perception"] = viewer.show_perception
+	_keep_view()
 	var o := opts.duplicate()
 	o["seed"] = null
 	_run(o)

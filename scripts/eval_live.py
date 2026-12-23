@@ -44,18 +44,20 @@ if __name__ == "__main__":
     ap.add_argument("--surprises", type=int, default=0)
     ap.add_argument("--weather", default="clear")
     ap.add_argument("--model", default="new")
+    ap.add_argument("--silence", default="", help="zones du réseau de conduite éteintes : regles,obstacles,volant,hasard")
     ap.add_argument("--episodes", type=int, default=60)
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--first", type=int, default=0)
     ap.add_argument("--out", default="")
     a = ap.parse_args()
-    todo = [dict(mode=a.mode, kind=a.kind, traffic=a.traffic, crowd=a.crowd, maneuver=a.maneuver, surprises=a.surprises, weather=a.weather, model=a.model, seed=s)
+    todo = [dict(mode=a.mode, kind=a.kind, traffic=a.traffic, crowd=a.crowd, maneuver=a.maneuver, surprises=a.surprises, weather=a.weather, model=a.model, seed=s,
+                 silenced=[z for z in a.silence.split(",") if z])
             for s in range(a.first, a.first + a.episodes)]
     with get_context("spawn").Pool(a.jobs) as pool:
         res = pool.map(one, todo, chunksize=2)
     c = Counter(r["reason"] for r in res)
     ok = c["goal"] if a.mode == "route" else c["parked"]
-    print(f"[{a.model}] {a.mode} {a.kind} trafic {a.traffic} foule {a.crowd} imprévus {a.surprises} {a.weather} {a.maneuver if a.mode != 'route' else ''} : "
+    print(f"[{a.model}] {a.mode} {a.kind} trafic {a.traffic} foule {a.crowd} imprévus {a.surprises} {a.weather} {a.maneuver if a.mode != 'route' else ''}{' sans ' + a.silence if a.silence else ''} : "
           f"{ok}/{len(res)} = {ok / len(res):.1%} | " + ", ".join(f"{k} {v}" for k, v in c.most_common())
           + (f" | relais {sum(r['handover'] for r in res)}/{len(res)}" if a.mode == "enchaine" else "")
           + (f" | imprévus évités {sum(r['hazards'][0] for r in res)}/{sum(r['hazards'][1] for r in res)}" if a.surprises else "")

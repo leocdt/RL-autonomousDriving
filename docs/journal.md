@@ -950,3 +950,38 @@ hauteur ; la ligne du tableau vient de numéros qui n'ont pas servi à la mise a
 mode démonstration, courses gardées, bilan de fin de course, frise avec repères, ralenti automatique, son généré par code
 (non écouté : seul le signal a été vérifié), choix du modèle avant ou après réentraînement.
 
+## 2026-12-23 : ouvrir le réseau de conduite (`src/autodrive/brain.py`, touche `B`)
+**Question.** Les 512 neurones cachés (2 couches de 256) ont-ils des rôles, et peut-on le prouver ?
+
+**Méthode** (`scripts/brain_map.py`, cartes d'entraînement). Pour chaque instant où une situation change la décision, on
+reconstruit l'observation sans elle : feu passé au vert, stop, piétons, voitures ou imprévu retirés (lidar recalculé), route
+redressée. La part de chaque neurone dans l'écart vient de gradients intégrés entre les deux. Une zone = les 20 neurones de la
+2e couche les plus forts sur ses situations et les plus faibles sur les autres. Éteindre = figer à la moyenne sur route libre.
+
+**Résultat 1 : trois familles, sans qu'on les ait demandées.** Corrélation des parts (couche 2, `rl_v14_s1`) : feu et stop 0,92 ;
+piétons, voiture et imprévu 0,79 à 0,93 ; virage et voiture mal garée 0,77 ; entre familles, −0,26 à 0,17. Même structure pour
+les graines 2 et 3 (au sein des familles 0,61 à 0,92, entre elles 0,38 au plus) et pour v10. Entre v10 et v14 (graine 1, réentraînée
+sur les imprévus), 16 des 20 neurones de la zone des règles sont restés les mêmes (1,6 attendu au hasard).
+
+**Résultat 2 : ils sont bien la cause** (`scripts/brain_eval.py`, 24 cartes de test, moyenne des trois graines v14, 200 trajets
+par case et par graine ; témoin : cinq tirages de 20 neurones actifs hors des zones) :
+| Zone éteinte | Routes vides | Feux et stops | Piétons | Trafic | Imprévus | Mal garée |
+|---|---|---|---|---|---|---|
+| aucune | 99,3 % | 99,3 % | 99,3 % | 99,0 % | 92,8 % | 97,0 % |
+| feux et stops | 99,3 % | **17,8 %** | 98,3 % | 99,3 % | 39,2 % | 45,3 % |
+| piétons, voitures, imprévus | 99,3 % | 99,3 % | **71,0 %** | 99,2 % | **5,0 %** | **18,5 %** |
+| volant | 83,5 % | 81,3 % | 85,0 % | 88,8 % | 78,5 % | 81,2 % |
+| 20 au hasard | 99,5 % | 97,7 % | 98,2 % | 99,3 % | 91,3 % | 93,5 % |
+
+Les scénarios « imprévus » et « mal garée » contiennent aussi des feux et des stops : la première zone y fait donc chuter la
+réussite, mais pas la part d'imprévus évités (97 %, contre 53 % sans la deuxième zone).
+
+Dans le monde du launcher (ville, circulation dense, sans imprévu, mêmes 40 numéros, `scripts/eval_live.py --silence`) :
+intact 40/40, sans les règles 19/40, sans les obstacles 0/40, sans le volant 34/40, 20 au hasard 39/40.
+
+**Ce qui n'a pas marché.** Séparer plus finement (feu sans stop, piéton sans voiture) : un masque appris par gradient demande
+40 à 100 neurones, surtout dans la 1re couche, et déborde (feu effacé à 80 %, mais stop aussi à 58 %). Il n'y a pas de « neurone du
+feu rouge ». Le volant est réparti : 20 neurones n'en portent que 30 à 50 %.
+
+**Limites.** Les zones expliquent ce modèle, pas l'apprentissage en général. Sans la zone des obstacles, le scénario « trafic »
+seul reste à 99 % : la 1re couche et les neurones restants suffisent tant que personne ne s'arrête devant.

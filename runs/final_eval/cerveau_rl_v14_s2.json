@@ -1,0 +1,337 @@
+{
+ "model": "runs/rl_v14_s2/final_14M.pt",
+ "episodes": 200,
+ "draws": 5,
+ "results": {
+  "intact": {
+   "routes_vides": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "feux_stops": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "pietons": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "trafic": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "imprevus": {
+    "success": 0.865,
+    "reasons": {
+     "goal": 0.865,
+     "hazard_hit": 0.095,
+     "ped_yield": 0.01,
+     "car_hit": 0.01,
+     "stuck": 0.01,
+     "lane_departure": 0.005,
+     "offroad": 0.005
+    },
+    "worst": 0.865,
+    "hazards_avoided": 0.9669
+   },
+   "mal_garee": {
+    "success": 0.97,
+    "reasons": {
+     "goal": 0.97,
+     "ped_yield": 0.015,
+     "car_hit": 0.01,
+     "red_light": 0.005
+    },
+    "worst": 0.97,
+    "hazards_avoided": 1.0
+   }
+  },
+  "regles": {
+   "routes_vides": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "feux_stops": {
+    "success": 0.18,
+    "reasons": {
+     "red_light": 0.49,
+     "stop_sign": 0.31,
+     "goal": 0.18,
+     "yellow_light": 0.02
+    },
+    "worst": 0.18,
+    "hazards_avoided": null
+   },
+   "pietons": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "trafic": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "imprevus": {
+    "success": 0.38,
+    "reasons": {
+     "goal": 0.38,
+     "stop_sign": 0.305,
+     "red_light": 0.15,
+     "hazard_hit": 0.11,
+     "yellow_light": 0.03,
+     "ped_yield": 0.025
+    },
+    "worst": 0.38,
+    "hazards_avoided": 0.9329
+   },
+   "mal_garee": {
+    "success": 0.45,
+    "reasons": {
+     "goal": 0.45,
+     "stop_sign": 0.33,
+     "red_light": 0.16,
+     "yellow_light": 0.04,
+     "ped_yield": 0.015,
+     "car_hit": 0.005
+    },
+    "worst": 0.45,
+    "hazards_avoided": 0.9192
+   }
+  },
+  "obstacles": {
+   "routes_vides": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "feux_stops": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "pietons": {
+    "success": 0.695,
+    "reasons": {
+     "goal": 0.695,
+     "ped_yield": 0.295,
+     "lane_departure": 0.01
+    },
+    "worst": 0.695,
+    "hazards_avoided": null
+   },
+   "trafic": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.01
+    },
+    "worst": 0.99,
+    "hazards_avoided": null
+   },
+   "imprevus": {
+    "success": 0.065,
+    "reasons": {
+     "car_hit": 0.475,
+     "hazard_hit": 0.3,
+     "ped_yield": 0.105,
+     "goal": 0.065,
+     "red_light": 0.025,
+     "offroad": 0.015,
+     "stop_sign": 0.015
+    },
+    "worst": 0.065,
+    "hazards_avoided": 0.6135
+   },
+   "mal_garee": {
+    "success": 0.175,
+    "reasons": {
+     "car_hit": 0.64,
+     "goal": 0.175,
+     "ped_yield": 0.13,
+     "red_light": 0.035,
+     "stop_sign": 0.02
+    },
+    "worst": 0.175,
+    "hazards_avoided": 0.9538
+   }
+  },
+  "volant": {
+   "routes_vides": {
+    "success": 0.9,
+    "reasons": {
+     "goal": 0.9,
+     "lane_departure": 0.1
+    },
+    "worst": 0.9,
+    "hazards_avoided": null
+   },
+   "feux_stops": {
+    "success": 0.9,
+    "reasons": {
+     "goal": 0.9,
+     "lane_departure": 0.1
+    },
+    "worst": 0.9,
+    "hazards_avoided": null
+   },
+   "pietons": {
+    "success": 0.915,
+    "reasons": {
+     "goal": 0.915,
+     "lane_departure": 0.075,
+     "offroad": 0.005,
+     "ped_yield": 0.005
+    },
+    "worst": 0.915,
+    "hazards_avoided": null
+   },
+   "trafic": {
+    "success": 0.89,
+    "reasons": {
+     "goal": 0.89,
+     "lane_departure": 0.11
+    },
+    "worst": 0.89,
+    "hazards_avoided": null
+   },
+   "imprevus": {
+    "success": 0.765,
+    "reasons": {
+     "goal": 0.765,
+     "car_hit": 0.1,
+     "hazard_hit": 0.06,
+     "lane_departure": 0.045,
+     "offroad": 0.025,
+     "ped_yield": 0.005
+    },
+    "worst": 0.765,
+    "hazards_avoided": 0.9662
+   },
+   "mal_garee": {
+    "success": 0.82,
+    "reasons": {
+     "goal": 0.82,
+     "car_hit": 0.11,
+     "lane_departure": 0.03,
+     "ped_yield": 0.015,
+     "offroad": 0.015,
+     "stuck": 0.005,
+     "stop_sign": 0.005
+    },
+    "worst": 0.82,
+    "hazards_avoided": 0.9719
+   }
+  },
+  "hasard": {
+   "routes_vides": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.005,
+     "offroad": 0.005
+    },
+    "worst": 0.975,
+    "hazards_avoided": null
+   },
+   "feux_stops": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.005,
+     "offroad": 0.005
+    },
+    "worst": 0.975,
+    "hazards_avoided": null
+   },
+   "pietons": {
+    "success": 0.98,
+    "reasons": {
+     "goal": 0.98,
+     "lane_departure": 0.005,
+     "ped_yield": 0.01,
+     "offroad": 0.005
+    },
+    "worst": 0.95,
+    "hazards_avoided": null
+   },
+   "trafic": {
+    "success": 0.99,
+    "reasons": {
+     "goal": 0.99,
+     "lane_departure": 0.005,
+     "offroad": 0.005
+    },
+    "worst": 0.975,
+    "hazards_avoided": null
+   },
+   "imprevus": {
+    "success": 0.915,
+    "reasons": {
+     "goal": 0.915,
+     "hazard_hit": 0.04,
+     "lane_departure": 0.005,
+     "yellow_light": 0.005,
+     "ped_yield": 0.01,
+     "offroad": 0.02,
+     "car_hit": 0.005
+    },
+    "worst": 0.875,
+    "hazards_avoided": 0.98
+   },
+   "mal_garee": {
+    "success": 0.95,
+    "reasons": {
+     "goal": 0.95,
+     "ped_yield": 0.02,
+     "offroad": 0.015,
+     "car_hit": 0.01,
+     "stop_sign": 0.005
+    },
+    "worst": 0.9,
+    "hazards_avoided": 0.9893
+   }
+  }
+ }
+}

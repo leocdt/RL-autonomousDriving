@@ -1,6 +1,6 @@
 extends Node
 ## Test de bout en bout du launcher (menu, simulation Python, affichage) :
-##   tools/godot --disable-vsync --path viewer res://tests/launcher_test.tscn [-- --direct]      (--direct : course en direct seulement)
+##   tools/godot --disable-vsync --path viewer res://tests/launcher_test.tscn [-- --direct]      (--direct : course en direct seulement ; --brain : réseau ouvert seulement)
 ## Joue les trois épreuves, change de caméra, relance, revient au menu. Code de sortie 0 si tout passe.
 
 const App = preload("res://scripts/app.gd")
@@ -85,6 +85,52 @@ func _live() -> void:
 	_check(L.visible and not app.demo, "démonstration : Échap l'arrête")
 
 
+## Réseau ouvert : le panneau, une zone éteinte au clic puis au clavier, et la même course cerveau intact.
+func _brain() -> void:
+	app.unpaced = false
+	var L = app.launcher
+	for k in [["mode", 0], ["kind", 0], ["traffic", 0], ["crowd", 0], ["surprises", 0]]:
+		L.choice[k[0]] = k[1]
+	L._refresh()
+	L.seed_edit.text = "4"
+	L.go.pressed.emit()
+	_check(await _wait(_running, 15.0), "cerveau : la course démarre")
+	var v: Node3D = app.viewer
+	await _key(KEY_B)
+	var panel: Control = v.hud.brain
+	_check(v.hud.brain_box.visible and not v.hud.decision_box.visible, "cerveau : B ouvre le réseau à la place des décisions")
+	await _wait(func(): return v.t > 1.5, 10.0)
+	var lit := 0
+	for a in panel.level:
+		lit += int(a > 0.2)
+	_check(panel.pos2.size() == 256 and lit > 20, "cerveau : %d neurones actifs affichés" % lit)
+	var off_now := func(want: Array): return func(): return panel.state.get("off", []) == want
+	var card: Rect2 = panel.get_global_transform_with_canvas() * panel._card(0)
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = card.get_center()
+		e.global_position = e.position
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+	_check(v.silenced == ["regles"], "cerveau : un clic éteint la zone des feux")
+	_check(await _wait(off_now.call(["regles"]), 5.0), "cerveau : la simulation l'applique")
+	await _key(KEY_8)
+	_check(await _wait(off_now.call(["regles", "volant"]), 5.0), "cerveau : la touche 8 éteint le volant")
+	await _key(KEY_6)
+	_check(await _wait(off_now.call(["volant"]), 5.0), "cerveau : la touche 6 rallume les feux")
+	var before := v.get_instance_id()
+	v = null
+	await _key(KEY_C)
+	_check(await _wait(func(): return _running() and app.viewer.get_instance_id() != before, 15.0), "cerveau : C relance la course")
+	_check(int(app.viewer.data["options"]["seed"]) == 4 and app.viewer.show_brain and app.viewer.silenced.is_empty(),
+			"cerveau : même scénario, réseau intact, panneau gardé")
+	await _key(KEY_B)
+	_check(not app.viewer.hud.brain_box.visible, "cerveau : B referme le panneau")
+	await _key(KEY_ESCAPE)
+
+
 func _running() -> bool:
 	return app.viewer != null and not app.viewer.backdrop
 
@@ -95,6 +141,11 @@ func _ready() -> void:
 	add_child(app)
 	_check(app.launcher.visible and app.viewer.backdrop, "le menu s'ouvre sur un décor animé")
 	_check(await _wait(func(): return app.link.is_ready, 30.0), "la simulation Python répond")
+	if "--brain" in OS.get_cmdline_user_args():
+		await _brain()
+		print("%d échec(s)" % failures)
+		get_tree().quit(1 if failures > 0 else 0)
+		return
 	for mode in (0 if "--direct" in OS.get_cmdline_user_args() or "--demo" in OS.get_cmdline_user_args() else 3):
 		for kind in 2:
 			if mode == 1 and kind == 1:
@@ -147,5 +198,6 @@ func _ready() -> void:
 			await _key(KEY_ESCAPE)
 			_check(L.visible and app.viewer.backdrop, name_ + " : Échap revient au menu")
 	await _live()
+	await _brain()
 	print("%d échec(s)" % failures)
 	get_tree().quit(1 if failures > 0 else 0)

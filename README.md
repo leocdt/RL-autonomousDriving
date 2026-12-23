@@ -78,6 +78,7 @@ l'heure et la météo. Le modèle conduit **en direct** ; la course est montrée
 | `E` `F` `V` `O` | **provoquer un imprévu** : enfant ou animal, voiture de devant qui pile, voiture mal garée, feu orange |
 | `1` à `5` | caméras : poursuite, dessus, orbite, cinéma, conducteur |
 | `L` | afficher ou masquer ce que le modèle perçoit et décide |
+| `B` | **ouvrir le cerveau** : voir ses neurones, en éteindre d'un clic (`6` à `9`), puis `C` pour comparer avec le cerveau intact |
 | `G` `S` | ralenti automatique sur les imprévus, son |
 | `P` | garder la course pour la revoir depuis le menu |
 | `N` `R` `Échap` | nouvelle course, revoir, menu |
@@ -236,6 +237,28 @@ Résultats dans le monde complet du launcher, sur des scénarios tirés à la su
 
 ![Vue conducteur : un chevreuil sur la route](docs/images/launcher_animal.png)
 
+### 11. Ouvrir le cerveau
+
+Le réseau de conduite a 512 neurones cachés. Que font-ils ? On a mesuré la part de chacun dans la décision quand un feu, un piéton
+ou un virage apparaît. **Il s'est organisé tout seul en trois familles** : s'arrêter à une ligne (feux et stops), éviter ce qui est
+devant (piétons, voitures, imprévus), tourner. Personne ne le lui a demandé, et on retrouve ces familles dans les trois
+entraînements indépendants.
+
+Pour vérifier que ces neurones sont bien la cause, on les éteint et on le laisse conduire, sur les cartes de test :
+
+| 20 neurones éteints sur 512 | Routes vides | Feux et stops | Piétons | Imprévus |
+|---|---|---|---|---|
+| aucun | 99 % | 99 % | 99 % | 93 % |
+| zone « feux et stops » | 99 % | **18 %** | 98 % | 39 % |
+| zone « piétons, voitures, imprévus » | 99 % | 99 % | **71 %** | **5 %** |
+| zone « volant » | 84 % | 81 % | 85 % | 79 % |
+| 20 au hasard (témoin) | 99 % | 98 % | 98 % | 91 % |
+
+![Zone des feux éteinte : il vise 17 km/h, intact il viserait l'arrêt](docs/images/anim_cerveau.webp)
+
+Il n'existe pas de « neurone du feu rouge » : feux et stops partagent les mêmes. Et le volant est réparti dans tout le réseau, en
+éteindre 20 neurones le gêne sans le paralyser. Dans le launcher, touche `B`, on peut éteindre une zone en pleine course.
+
 ## Limites
 
 - **C'est une simulation simplifiée.** L'agent lit directement l'état du feu ou la position des piétons ; une vraie voiture devrait
@@ -268,7 +291,9 @@ Résultats dans le monde complet du launcher, sur des scénarios tirés à la su
 .venv/bin/python scripts/hazard_eval.py runs/rl_v14_s1/final_14M.pt             # imprévus
 .venv/bin/python scripts/parking_realism_eval.py runs/park_v5_s2/final_30M.pt   # stationnement
 .venv/bin/python scripts/eval_live.py route --traffic 2 --crowd 2               # monde du launcher
-.venv/bin/python -m pytest -q                                                   # 60 tests
+.venv/bin/python scripts/brain_map.py runs/rl_v14_s1/final_14M.pt               # quels neurones font quoi
+.venv/bin/python scripts/brain_eval.py runs/rl_v14_s1/final_14M.pt              # conduire avec une zone éteinte
+.venv/bin/python -m pytest -q                                                   # 67 tests
 ```
 
 <details>
