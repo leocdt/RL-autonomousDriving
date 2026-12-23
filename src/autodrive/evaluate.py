@@ -1,8 +1,8 @@
 """Évaluer une politique sur des cartes JAMAIS vues à l'entraînement (graines de test).
 
 Exemples :
-    python -m autodrive.evaluate runs/urban_v1/best.pt                    # batterie de scénarios
-    python -m autodrive.evaluate runs/urban_v1/best.pt --scenario tout --gif demo.gif
+    python -m autodrive.evaluate runs/rl_v14_s1/final_14M.pt                    # batterie de scénarios
+    python -m autodrive.evaluate runs/rl_v14_s1/final_14M.pt --scenario tout --gif demo.gif
     python -m autodrive.evaluate --baseline expert                       # expert à règles
     python -m autodrive.evaluate --baseline pursuit                      # pure pursuit (ignore les règles)
 """

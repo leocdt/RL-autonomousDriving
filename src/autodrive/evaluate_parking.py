@@ -1,7 +1,7 @@
 """Évaluer une politique de stationnement par type de place et par difficulté.
 
-    python -m autodrive.evaluate_parking runs/park_v2/best.pt --episodes 1000 --json runs/park_v2/eval.json
-    python -m autodrive.evaluate_parking runs/park_v2/best.pt --gif docs/images/parking_creneau.gif --kind creneau
+    python -m autodrive.evaluate_parking runs/park_v5_s2/final_30M.pt --episodes 1000 --json runs/park_v2/eval.json
+    python -m autodrive.evaluate_parking runs/park_v5_s2/final_30M.pt --gif docs/images/parking_creneau.gif --kind creneau
 """
 from __future__ import annotations
 

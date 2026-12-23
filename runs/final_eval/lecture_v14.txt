@@ -1,0 +1,6 @@
+v14 évite presque tout quand le freinage suffit, et contourne la voiture mal garée que v10 percutait à chaque fois. Sur
+les cas tardifs, il fait jeu égal avec le conducteur qui pile, sans le dépasser : il a appris le freinage d'urgence, pas
+l'évitement acrobatique. La graine 2 est un peu en retrait (96,6 % contre 99,8 et 99,6 %).
+---
+Les règles apprises sont intactes. Le réentraînement a tout de même un coût : l'arrêt au feu rouge se fait à 4,7 à 5,0 m de
+la ligne en médiane (2,3 à 3,3 m pour v10), et l'écart moyen au centre de la voie passe de 0,10 à 0,15-0,18 m.

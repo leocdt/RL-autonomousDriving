@@ -1,0 +1,1142 @@
+[
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 500,
+  "reason": "parked",
+  "time": 174.3,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 501,
+  "reason": "parked",
+  "time": 128.5,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 502,
+  "reason": "parked",
+  "time": 116.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 503,
+  "reason": "parked",
+  "time": 313.3,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 504,
+  "reason": "parked",
+  "time": 110.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 505,
+  "reason": "parked",
+  "time": 151.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 506,
+  "reason": "parked",
+  "time": 113.4,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 507,
+  "reason": "parked",
+  "time": 114.6,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 508,
+  "reason": "parked",
+  "time": 119.3,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 509,
+  "reason": "parked",
+  "time": 171.9,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 510,
+  "reason": "parked",
+  "time": 110.5,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 511,
+  "reason": "parked",
+  "time": 164.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 512,
+  "reason": "parked",
+  "time": 210.4,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 513,
+  "reason": "parked",
+  "time": 240.0,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 514,
+  "reason": "parked",
+  "time": 110.0,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 515,
+  "reason": "parked",
+  "time": 169.1,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 516,
+  "reason": "parked",
+  "time": 166.3,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 517,
+  "reason": "parked",
+  "time": 85.5,
+  "handover": true,
+  "gears": 3,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 518,
+  "reason": "parked",
+  "time": 75.2,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 519,
+  "reason": "parked",
+  "time": 329.4,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 520,
+  "reason": "parked",
+  "time": 199.0,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 521,
+  "reason": "parked",
+  "time": 114.4,
+  "handover": true,
+  "gears": 3,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 522,
+  "reason": "parked",
+  "time": 135.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 523,
+  "reason": "parked",
+  "time": 203.0,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 524,
+  "reason": "parked",
+  "time": 124.6,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 525,
+  "reason": "parked",
+  "time": 115.5,
+  "handover": true,
+  "gears": 3,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 526,
+  "reason": "parked",
+  "time": 148.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 527,
+  "reason": "parked",
+  "time": 93.4,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 528,
+  "reason": "parked",
+  "time": 77.6,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 529,
+  "reason": "parked",
+  "time": 217.3,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 530,
+  "reason": "parked",
+  "time": 139.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 531,
+  "reason": "parked",
+  "time": 175.7,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 532,
+  "reason": "parked",
+  "time": 220.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 533,
+  "reason": "parked",
+  "time": 128.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 534,
+  "reason": "parked",
+  "time": 217.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 535,
+  "reason": "parked",
+  "time": 101.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 536,
+  "reason": "parked",
+  "time": 139.1,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 537,
+  "reason": "parked",
+  "time": 136.8,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 538,
+  "reason": "parked",
+  "time": 42.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 539,
+  "reason": "parked",
+  "time": 119.2,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 540,
+  "reason": "parked",
+  "time": 93.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 541,
+  "reason": "parked",
+  "time": 120.4,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 542,
+  "reason": "parked",
+  "time": 139.3,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 543,
+  "reason": "parked",
+  "time": 141.6,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 544,
+  "reason": "parked",
+  "time": 167.1,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 545,
+  "reason": "parked",
+  "time": 141.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 546,
+  "reason": "parked",
+  "time": 114.3,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 547,
+  "reason": "parked",
+  "time": 252.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 548,
+  "reason": "parked",
+  "time": 118.2,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 549,
+  "reason": "parked",
+  "time": 94.3,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 550,
+  "reason": "parked",
+  "time": 97.2,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 551,
+  "reason": "parked",
+  "time": 146.0,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 552,
+  "reason": "parked",
+  "time": 154.0,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 553,
+  "reason": "parked",
+  "time": 144.1,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 554,
+  "reason": "parked",
+  "time": 181.9,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 555,
+  "reason": "parked",
+  "time": 243.7,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 556,
+  "reason": "parked",
+  "time": 270.3,
+  "handover": true,
+  "gears": 3,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 557,
+  "reason": "parked",
+  "time": 312.9,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 558,
+  "reason": "parked",
+  "time": 106.8,
+  "handover": true,
+  "gears": 1,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "new",
+  "seed": 559,
+  "reason": "ped_yield",
+  "time": 9.7,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ }
+]

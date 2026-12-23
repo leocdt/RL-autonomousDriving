@@ -1,0 +1,83 @@
+{
+ "tout": {
+  "km_driven": 165.16892056181433,
+  "infractions_per_100km": 0.0,
+  "episodes": 300,
+  "success_rate": 1.0,
+  "reasons": {
+   "goal": 1.0
+  },
+  "mean_progress": 0.99476906478405,
+  "mean_return": 56.61559928988469,
+  "mean_speed_kmh": 24.62056080150604,
+  "stop_lines_per_episode": 2.11,
+  "hazards": 0,
+  "hazards_avoided": 0.0
+ },
+ "imprevus": {
+  "km_driven": 164.49428130483628,
+  "infractions_per_100km": 0.6079238694911391,
+  "episodes": 300,
+  "success_rate": 0.9966666666666667,
+  "reasons": {
+   "goal": 0.9966666666666667,
+   "yellow_light": 0.0033333333333333335
+  },
+  "mean_progress": 0.9925882438818614,
+  "mean_return": 61.7129496902898,
+  "mean_speed_kmh": 19.739078996658325,
+  "stop_lines_per_episode": 2.1066666666666665,
+  "hazards": 914,
+  "hazards_avoided": 1.0
+ },
+ "imprevus_durs": {
+  "km_driven": 105.45910447318555,
+  "infractions_per_100km": 153.61404860136165,
+  "episodes": 300,
+  "success_rate": 0.44,
+  "reasons": {
+   "hazard_hit": 0.5366666666666666,
+   "goal": 0.44,
+   "timeout": 0.02,
+   "yellow_light": 0.0033333333333333335
+  },
+  "mean_progress": 0.7136016110082467,
+  "mean_return": 32.77355513464402,
+  "mean_speed_kmh": 21.1994334332943,
+  "stop_lines_per_episode": 1.6333333333333333,
+  "hazards": 606,
+  "hazards_avoided": 0.7316666666666667
+ },
+ "devant_pile": {
+  "km_driven": 165.04770964955094,
+  "infractions_per_100km": 0.6058854146618089,
+  "episodes": 300,
+  "success_rate": 0.9966666666666667,
+  "reasons": {
+   "goal": 0.9966666666666667,
+   "yellow_light": 0.0033333333333333335
+  },
+  "mean_progress": 0.9936389297246933,
+  "mean_return": 54.7566751441548,
+  "mean_speed_kmh": 19.706462335109713,
+  "stop_lines_per_episode": 2.11,
+  "hazards": 0,
+  "hazards_avoided": 0.0
+ },
+ "sol_glissant": {
+  "km_driven": 164.55534018528465,
+  "infractions_per_100km": 0.6076982970434313,
+  "episodes": 300,
+  "success_rate": 0.9966666666666667,
+  "reasons": {
+   "goal": 0.9966666666666667,
+   "hazard_hit": 0.0033333333333333335
+  },
+  "mean_progress": 0.9929051479697227,
+  "mean_return": 61.288880648971194,
+  "mean_speed_kmh": 19.791633459091187,
+  "stop_lines_per_episode": 2.1066666666666665,
+  "hazards": 895,
+  "hazards_avoided": 0.9988826815642458
+ }
+}

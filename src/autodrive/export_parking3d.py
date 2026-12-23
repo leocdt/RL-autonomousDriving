@@ -1,7 +1,7 @@
 """Exporter un épisode de stationnement (bataille, épi, créneau) pour le visualiseur 3D (Godot).
 
     python -m autodrive.export_parking3d --kind creneau
-    python -m autodrive.export_parking3d runs/park_v2/best.pt --kind bataille --out viewer/data/parking_bataille.json
+    python -m autodrive.export_parking3d runs/park_v5_s2/final_30M.pt --kind bataille --out viewer/data/parking_bataille.json
 
 La politique entraînée joue un épisode de `ParkingEnv` (difficulté réaliste, départ normal) ; on
 enregistre la géométrie exacte du parking (voitures garées, trottoirs, place visée) et la pose de la
@@ -180,7 +180,7 @@ def export_episode(policy, kind: int, seed: int, difficulty: float, name: str, o
 def main(argv=None):
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("checkpoint", nargs="?", default="runs/park_v2/best.pt")
+    ap.add_argument("checkpoint", nargs="?", default="runs/park_v5_s2/final_30M.pt")
     ap.add_argument("--kind", choices=TYPES, default="creneau")
     ap.add_argument("--difficulty", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=0, help="première graine essayée")

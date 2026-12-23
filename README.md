@@ -13,7 +13,7 @@ aux feux rouges et pour les piétons, gérer le trafic. Bonus : se garer seule (
   par seconde d'entraînement sur un portable 8 cœurs.
 - L'agent reçoit des **mesures**, pas des images : lidar simulé (32 rayons), vitesse, écart à la
   voie, aperçu de l'itinéraire à venir, limitations de vitesse.
-- La **3D** (Godot 4, phase 4) affichera la même simulation, sans aucune logique.
+- La **3D** (Godot 4) affiche la même simulation, sans aucune logique de conduite.
 - **L'itinéraire** est calculé par Dijkstra sur le graphe routier. Le RL s'occupe du volant, de
   l'accélérateur, du frein et du respect des règles.
 - **Cartes d'entraînement et cartes de test séparées** (graines disjointes) : on mesure la
@@ -25,7 +25,18 @@ aux feux rouges et pour les piétons, gérer le trafic. Bonus : se garer seule (
 python3 -m venv .venv
 .venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv/bin/pip install -e ".[dev]"
+
+# Godot 4.8 (affichage 3D), Linux x86_64 ; autres systèmes : https://godotengine.org/download/archive/4.8-stable/
+mkdir -p tools && cd tools
+curl -LO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+unzip Godot_v4.8-stable_linux.x86_64.zip && mv Godot_v4.8-stable_linux.x86_64 godot && rm Godot_v4.8-stable_linux.x86_64.zip
+cd ..
+./lancer.sh
 ```
+
+Les quatre modèles du launcher sont dans le dépôt (`runs/`, environ 9 Mo) : rien à réentraîner pour l'essayer. Les autres
+entraînements cités dans le rapport et le journal ne sont pas versionnés ;
+leurs évaluations finales sont dans `runs/final_eval/`. `scripts/make_figs.py` a besoin de leurs journaux, donc du PC d'origine.
 
 ## Commandes
 
@@ -152,7 +163,7 @@ Touches : `Espace` pause, `←` `→` ±5 s, `+` `−` vitesse, `1` poursuite, `
 
 ## Formulation RL (conduite)
 
-- **Observation** (102 valeurs) : vitesse, braquage, actions précédentes ; limite et vitesse conseillée ;
+- **Observation** (102 valeurs, 112 depuis v14 avec les imprévus et l'adhérence) : vitesse, braquage, actions précédentes ; limite et vitesse conseillée ;
   écart à la voie ; aperçu de l'itinéraire (9 points) ; lidar 32 rayons (bords, piétons, véhicules) ;
   prochaine ligne d'arrêt (distance, feu vert/orange/rouge, stop marqué ou non) ; prochain passage
   piéton (distance, occupé) ; 3 piétons les plus proches ; véhicule devant (écart, vitesses).
@@ -174,5 +185,5 @@ dans `docs/rapport.md`, la recherche bibliographique dans `docs/recherche_rl.md`
 - [x] **Phase 2** : feux, stops, passages piétons et piétons, trafic IDM, expert à règles
 - [x] **Phase 3** : règles apprises en RL pur : 98,5 % ± 0,1 dans le scénario complet (3 graines), 100 % aux feux et stops
 - [x] **Phase 4** : visualiseur 3D (Godot 4, tout généré par code)
-- [x] **Phase 6** : launcher en direct, imprévus (98,7 % évités quand un freinage suffit), parkings réalistes, météo
 - [x] **Phase 5 (bonus)** : stationnement bataille 90 %, épi 99,7 %, créneau 93 % (PPO + curriculum inversé)
+- [x] **Phase 6** : launcher en direct, imprévus (98,7 % évités quand un freinage suffit), parkings réalistes, météo

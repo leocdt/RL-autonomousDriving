@@ -5,6 +5,20 @@ __pycache__/
 cache/
 runs/*/
 !runs/.gitkeep
+# exceptions : les 4 modèles du launcher et les résultats cités dans le rapport
+!runs/rl_v14_s1/
+runs/rl_v14_s1/*
+!runs/rl_v14_s1/final_14M.pt
+!runs/rl_v10_s1/
+runs/rl_v10_s1/*
+!runs/rl_v10_s1/final_40M.pt
+!runs/park_v5_s2/
+runs/park_v5_s2/*
+!runs/park_v5_s2/final_30M.pt
+!runs/park_v2/
+runs/park_v2/*
+!runs/park_v2/latest.pt
+!runs/final_eval/
 *.gif
 tools/
 !docs/images/*.gif

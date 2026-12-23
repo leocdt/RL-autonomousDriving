@@ -1,0 +1,116 @@
+[
+ {
+  "type": "creneau",
+  "bord_oppose": null,
+  "depart_y": null,
+  "reussite": 0.918
+ },
+ {
+  "type": "creneau",
+  "bord_oppose": 5.5,
+  "depart_y": null,
+  "reussite": 0.171
+ },
+ {
+  "type": "creneau",
+  "bord_oppose": 6.0,
+  "depart_y": null,
+  "reussite": 0.918
+ },
+ {
+  "type": "creneau",
+  "bord_oppose": 6.5,
+  "depart_y": null,
+  "reussite": 0.92
+ },
+ {
+  "type": "creneau",
+  "bord_oppose": 7.0,
+  "depart_y": null,
+  "reussite": 0.634
+ },
+ {
+  "type": "creneau",
+  "bord_oppose": 7.5,
+  "depart_y": null,
+  "reussite": 0.041
+ },
+ {
+  "type": "creneau",
+  "bord_oppose": 8.0,
+  "depart_y": null,
+  "reussite": 0.0
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": null,
+  "depart_y": null,
+  "reussite": 0.908
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": 7.0,
+  "depart_y": null,
+  "reussite": 0.891
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": 8.0,
+  "depart_y": null,
+  "reussite": 0.914
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": 9.0,
+  "depart_y": null,
+  "reussite": 0.923
+ },
+ {
+  "type": "epi",
+  "bord_oppose": null,
+  "depart_y": null,
+  "reussite": 0.999
+ },
+ {
+  "type": "epi",
+  "bord_oppose": 8.0,
+  "depart_y": null,
+  "reussite": 0.998
+ },
+ {
+  "type": "epi",
+  "bord_oppose": 9.0,
+  "depart_y": null,
+  "reussite": 0.988
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": null,
+  "depart_y": 2.5,
+  "reussite": 0.63
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": null,
+  "depart_y": 2.75,
+  "reussite": 0.823
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": null,
+  "depart_y": 3.0,
+  "reussite": 0.916
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": null,
+  "depart_y": 3.5,
+  "reussite": 0.967
+ },
+ {
+  "type": "bataille",
+  "bord_oppose": null,
+  "depart_y": 4.0,
+  "reussite": 0.981
+ }
+]

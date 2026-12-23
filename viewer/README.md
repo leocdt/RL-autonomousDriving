@@ -13,15 +13,15 @@ bâtiments, arbres, voitures, piétons, mobilier urbain, ciel. Aucun fichier 3D 
 
 ## Lancer
 
-Godot 4.8 est fourni dans `tools/godot`. Depuis la racine du projet :
+Godot 4.8 est attendu dans `tools/godot` (voir « Installation » dans le [README](../README.md)). Depuis la racine du projet :
 
 ```bash
 # conduite : exporter un épisode puis le rejouer
-.venv/bin/python -m autodrive.export3d runs/bc_ppo/best.pt --kind city --out viewer/data/episode.json
+.venv/bin/python -m autodrive.export3d runs/rl_v14_s1/final_14M.pt --kind city --out viewer/data/episode.json
 tools/godot --path viewer -- --episode=$PWD/viewer/data/episode.json
-tools/godot --path viewer -- --episode=$PWD/viewer/data/episode_campagne.json --hour=19.5
+tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_countryside.json --hour=19.5
 
-# stationnement : la politique entraînée (runs/park_v2/best.pt) joue un épisode de chaque type
+# stationnement : la politique entraînée (runs/park_v5_s2/final_30M.pt) joue un épisode de chaque type
 .venv/bin/python -m autodrive.export_parking3d --kind creneau     # -> viewer/data/parking_creneau.json
 .venv/bin/python -m autodrive.export_parking3d --kind bataille
 .venv/bin/python -m autodrive.export_parking3d --kind epi
@@ -105,7 +105,7 @@ Vidéo de démonstration (Movie Maker de Godot, fichier AVI MJPEG lisible par VL
 | `--quality=low` | GPU modeste : ombres sur 2 cascades sans pénombre, sans SSAO ni MSAA (FXAA) |
 | `--novsync`, `--bench=10` | mesure : affiche les images par seconde moyennes sur 10 s puis quitte |
 
-Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/episode.json --time=22 --cam=3 --hour=18 --screenshot=/tmp/ville.png`
+Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/rl_demo_city.json --time=22 --cam=3 --hour=18 --screenshot=/tmp/ville.png`
 
 ## Interface
 

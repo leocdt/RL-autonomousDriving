@@ -1,0 +1,210 @@
+{
+  "checkpoint": "runs/rl_v14_s1/final_14M.pt",
+  "decisions": 13991936,
+  "test": {
+    "routes_vides": {
+      "km_driven": 268.6618110172272,
+      "infractions_per_100km": 0.0,
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9988220392465591,
+      "mean_return": 57.322774851513095,
+      "mean_speed_kmh": 35.61150318489075,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "feux_stops": {
+      "km_driven": 268.6463903596878,
+      "infractions_per_100km": 0.0,
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9986279969215393,
+      "mean_return": 61.3724898321221,
+      "mean_speed_kmh": 28.48955655899048,
+      "stop_lines_per_episode": 1.988,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "pietons": {
+      "km_driven": 267.94868242931364,
+      "infractions_per_100km": 0.7464115821982484,
+      "episodes": 500,
+      "success_rate": 0.996,
+      "reasons": {
+        "goal": 0.996,
+        "ped_yield": 0.004
+      },
+      "mean_progress": 0.9965249063372612,
+      "mean_return": 59.39717793324697,
+      "mean_speed_kmh": 31.922624185180666,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "trafic": {
+      "km_driven": 268.65566802330017,
+      "infractions_per_100km": 0.0,
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9988086385726929,
+      "mean_return": 57.81134810797591,
+      "mean_speed_kmh": 36.16205009422303,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "tout": {
+      "km_driven": 267.97357747936246,
+      "infractions_per_100km": 0.7463422397135504,
+      "episodes": 500,
+      "success_rate": 0.996,
+      "reasons": {
+        "goal": 0.996,
+        "ped_yield": 0.004
+      },
+      "mean_progress": 0.995716910213232,
+      "mean_return": 62.96586883990036,
+      "mean_speed_kmh": 24.72285499763489,
+      "stop_lines_per_episode": 1.982,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    }
+  },
+  "train": {
+    "routes_vides": {
+      "km_driven": 116.44282458839417,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9985423302650451,
+      "mean_return": 61.6437858800753,
+      "mean_speed_kmh": 35.21194622898102,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "feux_stops": {
+      "km_driven": 116.44037971553803,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.99888915091753,
+      "mean_return": 66.60194859432136,
+      "mean_speed_kmh": 27.133718290328982,
+      "stop_lines_per_episode": 2.365,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "pietons": {
+      "km_driven": 116.15935192594529,
+      "infractions_per_100km": 0.8608863457137114,
+      "episodes": 200,
+      "success_rate": 0.995,
+      "reasons": {
+        "goal": 0.995,
+        "ped_yield": 0.005
+      },
+      "mean_progress": 0.9944751577079296,
+      "mean_return": 64.23333710257131,
+      "mean_speed_kmh": 31.324046612262727,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "trafic": {
+      "km_driven": 116.46982102127076,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9990313076972961,
+      "mean_return": 62.22057561757043,
+      "mean_speed_kmh": 35.70661880207062,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "tout": {
+      "km_driven": 115.59447032566071,
+      "infractions_per_100km": 1.730186568929692,
+      "episodes": 200,
+      "success_rate": 0.99,
+      "reasons": {
+        "goal": 0.99,
+        "ped_yield": 0.01
+      },
+      "mean_progress": 0.9916107464581728,
+      "mean_return": 68.06233224466037,
+      "mean_speed_kmh": 23.23630655193329,
+      "stop_lines_per_episode": 2.36,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    }
+  },
+  "by_kind": {
+    "city": {
+      "km_driven": 119.06639427528381,
+      "infractions_per_100km": 0.8398675428836625,
+      "episodes": 300,
+      "success_rate": 0.9966666666666667,
+      "reasons": {
+        "goal": 0.9966666666666667,
+        "ped_yield": 0.0033333333333333335
+      },
+      "mean_progress": 0.9947336728870869,
+      "mean_return": 51.64525194492201,
+      "mean_speed_kmh": 16.5110102519989,
+      "stop_lines_per_episode": 2.62,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "countryside": {
+      "km_driven": 203.02997000560762,
+      "infractions_per_100km": 0.0,
+      "episodes": 300,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 1.0000689735015234,
+      "mean_return": 74.97927165245545,
+      "mean_speed_kmh": 32.02925094223023,
+      "stop_lines_per_episode": 1.3533333333333333,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    }
+  },
+  "quality": {
+    "policy": "runs/rl_v14_s1/final_14M.pt",
+    "overspeed_time": 0.0,
+    "lane_dev_mean_m": 0.14916470646858215,
+    "lane_dev_p99_m": 0.5340338349342346,
+    "steer_rate_mean_rad_s": 0.04013506695628166,
+    "jerk_mean_m_s3": 2.167103849417199,
+    "speed_moving_kmh": 27.70945167541504,
+    "red_stop_dist_median_m": 5.5590667724609375,
+    "red_stop_dist_p10_p90": [
+      3.3367919921875,
+      17.370391845703125
+    ]
+  },
+  "red_stop_distance": "runs/rl_v14_s1/final_14M.pt : arrêté au rouge à 4.2 / 5.0 / 5.7 m de la ligne (quantiles 10/50/90, n = 7966)"
+}

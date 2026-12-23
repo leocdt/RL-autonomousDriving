@@ -1,6 +1,6 @@
 """Exporter une carte et un épisode pour le visualiseur 3D (Godot), au format JSON.
 
-    python -m autodrive.export3d runs/urban_v1/best.pt --kind city --out viewer/data/episode.json
+    python -m autodrive.export3d runs/rl_v14_s1/final_14M.pt --kind city --out viewer/data/episode.json
     python -m autodrive.export3d --baseline expert --kind countryside
 
 Le visualiseur ne contient aucune logique : il rejoue exactement ce que la simulation a calculé.

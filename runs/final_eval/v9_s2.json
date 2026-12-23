@@ -1,0 +1,194 @@
+{
+  "checkpoint": "runs/rl_v9_s2/final_24M.pt",
+  "decisions": 23756800,
+  "test": {
+    "routes_vides": {
+      "km_driven": 268.770598925209,
+      "infractions_per_100km": 0.0,
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9992657659053803,
+      "mean_return": 58.21780910212919,
+      "mean_speed_kmh": 40.823846912384035,
+      "stop_lines_per_episode": 0.0
+    },
+    "feux_stops": {
+      "km_driven": 265.3552892131805,
+      "infractions_per_100km": 4.145385619641011,
+      "episodes": 500,
+      "success_rate": 0.976,
+      "reasons": {
+        "goal": 0.976,
+        "red_light": 0.022,
+        "stuck": 0.002
+      },
+      "mean_progress": 0.9858269014060498,
+      "mean_return": 60.90720745581166,
+      "mean_speed_kmh": 33.48107208538056,
+      "stop_lines_per_episode": 1.948
+    },
+    "pietons": {
+      "km_driven": 268.15166425323486,
+      "infractions_per_100km": 1.1187698604648169,
+      "episodes": 500,
+      "success_rate": 0.994,
+      "reasons": {
+        "goal": 0.994,
+        "ped_yield": 0.006
+      },
+      "mean_progress": 0.9960387222021818,
+      "mean_return": 60.34176290773658,
+      "mean_speed_kmh": 37.427039433860784,
+      "stop_lines_per_episode": 0.0
+    },
+    "trafic": {
+      "km_driven": 268.73314874725344,
+      "infractions_per_100km": 0.0,
+      "episodes": 500,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9989650349617004,
+      "mean_return": 58.16017769487202,
+      "mean_speed_kmh": 38.717222387695315,
+      "stop_lines_per_episode": 0.0
+    },
+    "tout": {
+      "km_driven": 262.9602916581154,
+      "infractions_per_100km": 7.605711065305158,
+      "episodes": 500,
+      "success_rate": 0.96,
+      "reasons": {
+        "goal": 0.96,
+        "red_light": 0.022,
+        "ped_yield": 0.018
+      },
+      "mean_progress": 0.973184907078743,
+      "mean_return": 61.48200468041562,
+      "mean_speed_kmh": 27.11019718837738,
+      "stop_lines_per_episode": 1.944
+    }
+  },
+  "train": {
+    "routes_vides": {
+      "km_driven": 116.49192552947999,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9991814789175987,
+      "mean_return": 62.64150628978852,
+      "mean_speed_kmh": 40.02681439304352,
+      "stop_lines_per_episode": 0.0
+    },
+    "feux_stops": {
+      "km_driven": 114.4748818796158,
+      "infractions_per_100km": 5.2413244735292475,
+      "episodes": 200,
+      "success_rate": 0.97,
+      "reasons": {
+        "goal": 0.97,
+        "red_light": 0.03
+      },
+      "mean_progress": 0.9794577596336603,
+      "mean_return": 65.87872656778556,
+      "mean_speed_kmh": 31.609354434013365,
+      "stop_lines_per_episode": 2.33
+    },
+    "pietons": {
+      "km_driven": 116.1994653438568,
+      "infractions_per_100km": 1.7211783153060225,
+      "episodes": 200,
+      "success_rate": 0.99,
+      "reasons": {
+        "goal": 0.99,
+        "ped_yield": 0.01
+      },
+      "mean_progress": 0.9945994833111763,
+      "mean_return": 64.97846714523536,
+      "mean_speed_kmh": 36.88473556995392,
+      "stop_lines_per_episode": 0.0
+    },
+    "trafic": {
+      "km_driven": 116.44015596103668,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9987149447202682,
+      "mean_return": 62.61004788970458,
+      "mean_speed_kmh": 38.051763021469114,
+      "stop_lines_per_episode": 0.0
+    },
+    "tout": {
+      "km_driven": 114.4440731280327,
+      "infractions_per_100km": 5.242735456721803,
+      "episodes": 200,
+      "success_rate": 0.97,
+      "reasons": {
+        "goal": 0.97,
+        "red_light": 0.015,
+        "ped_yield": 0.015
+      },
+      "mean_progress": 0.9788368187844754,
+      "mean_return": 67.13132560862026,
+      "mean_speed_kmh": 25.223940856933595,
+      "stop_lines_per_episode": 2.31
+    }
+  },
+  "by_kind": {
+    "city": {
+      "km_driven": 112.67382642269135,
+      "infractions_per_100km": 20.41290398154796,
+      "episodes": 300,
+      "success_rate": 0.9233333333333333,
+      "reasons": {
+        "goal": 0.9233333333333333,
+        "red_light": 0.04666666666666667,
+        "ped_yield": 0.03
+      },
+      "mean_progress": 0.9439955485363801,
+      "mean_return": 47.794165701499075,
+      "mean_speed_kmh": 18.182437302589417,
+      "stop_lines_per_episode": 2.493333333333333
+    },
+    "countryside": {
+      "km_driven": 200.3250725219727,
+      "infractions_per_100km": 2.4959431872670725,
+      "episodes": 300,
+      "success_rate": 0.9833333333333333,
+      "reasons": {
+        "goal": 0.9833333333333333,
+        "red_light": 0.01,
+        "ped_yield": 0.006666666666666667
+      },
+      "mean_progress": 0.9909009684125583,
+      "mean_return": 74.20881333392074,
+      "mean_speed_kmh": 35.68268586730957,
+      "stop_lines_per_episode": 1.3366666666666667
+    }
+  },
+  "quality": {
+    "policy": "runs/rl_v9_s2/final_24M.pt",
+    "overspeed_time": 0.0,
+    "lane_dev_mean_m": 0.09227242320775986,
+    "lane_dev_p99_m": 0.40764546394348145,
+    "steer_rate_mean_rad_s": 0.03551047295331955,
+    "jerk_mean_m_s3": 2.2211920004095687,
+    "speed_moving_kmh": 29.30907440185547,
+    "red_stop_dist_median_m": 12.523727416992188,
+    "red_stop_dist_p10_p90": [
+      3.226104736328125,
+      19.84701156616211
+    ]
+  },
+  "red_stop_distance": "runs/rl_v9_s2/final_24M.pt : arrêté au rouge à 3.6 / 5.6 / 7.6 m de la ligne (quantiles 10/50/90, n = 7734)"
+}
