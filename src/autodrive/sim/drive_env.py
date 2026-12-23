@@ -82,6 +82,8 @@ class DriveConfig:
     event_red: float = 0.8
     end_after_event: bool = False     # épisodes courts : réussite dès le premier événement franchi légalement
     event_cw: float = 0.0             # part des départs « devant un événement » placés devant un passage piéton occupé
+    drill_share: float = 0.0          # part des voitures qui ne font que des situations courtes (départ devant un passage occupé, un
+    drill_cw: float = 0.75            # feu ou un stop ; fin une fois franchi), pendant que les autres font des trajets complets
     red_scale: float = 1.0            # < 1 : l'horloge des feux accélère quand le feu de l'agent est rouge
                                       # (rouges plus courts, pour le curriculum ; 1 = durées réelles)
     stop_signs: bool = True
@@ -219,6 +221,7 @@ class DriveEnv:
             from .cross import CrossTraffic                # numba : chargé seulement si nécessaire
             self.cross = self._make_cross(CrossTraffic, n, pool, cfg.cross_hidden)
         self.micro = z(bool)                               # épisode court centré sur un imprévu
+        self.drill = z(bool)
         self.at_cross = z(bool)                            # épisode court devant un carrefour à priorité
         self.lidar_due = True
         self.swerve = z()                                  # temps restant (s) où quitter sa voie est toléré
@@ -283,7 +286,7 @@ class DriveEnv:
         self.cw_ptr[e] = 0
         self.cw_spawn_ptr[e] = 0
         self.light_clock[e] = rng.uniform(0, 1000, k)
-        if self.cfg.event_start > 0:
+        if self.cfg.event_start > 0 or self.cfg.drill_share > 0:
             self._event_starts(e, routes)
         self.micro[e] = False
         if self.cross is not None:
@@ -406,9 +409,12 @@ class DriveEnv:
         ou, avec la proba event_cw, avant un passage piéton occupé."""
         cfg, p, rng = self.cfg, self.pool, self.rng
         self._cw_started = set()
-        for j in np.nonzero(rng.random(len(e)) < cfg.event_start)[0]:
+        drill = e < cfg.drill_share * self.n
+        self.drill[e] = drill
+        for j in np.nonzero(drill | (rng.random(len(e)) < cfg.event_start))[0]:
             i, k = int(e[j]), int(routes[j])
-            if cfg.event_cw > 0 and rng.random() < cfg.event_cw and self._cw_start(i, k):
+            p_cw = cfg.drill_cw if drill[j] else cfg.event_cw
+            if p_cw > 0 and rng.random() < p_cw and self._cw_start(i, k):
                 self._cw_started.add(i)
                 continue
             evs = p.stops(k)
@@ -800,6 +806,8 @@ class DriveEnv:
         if cfg.end_after_event:
             here = np.zeros(n, bool) if self.cross is None else self.cross.ev >= 0
             goal |= (adv & valid & ~red_run & ~stop_run & ~yellow_run & ~here) | (cw_adv & cvalid & ~ped_yield) | cleared
+        if cfg.drill_share > 0:
+            goal |= self.drill & ((adv & valid & ~red_run & ~stop_run & ~yellow_run) | (cw_adv & cvalid & ~ped_yield))
         goal |= self.micro & (cleared | (hz_cleared & ~self.at_cross))
         timeout = self.t >= self.max_steps
 
