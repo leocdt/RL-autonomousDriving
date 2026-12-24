@@ -89,7 +89,8 @@ func fill(frames: Array, dt: float, city: bool, result: String, good: bool) -> v
 	var cells := [["%d m" % roundi(dist) if dist < 1000.0 else "%.2f km" % (dist / 1000.0), "parcourus"],
 			["%d min %02d" % [int(drive_time) / 60, int(drive_time) % 60], "de conduite"],
 			["%d km/h" % roundi(dist / total * 3.6), "de moyenne"],
-			[str(stops), "%s (%d s d'attente)" % ["arrêt" if stops < 2 else "arrêts", roundi(waiting)]],
+			[str(stops), "%s (%d s d'attente)" % ["arrêt" if stops < 2 else "arrêts", roundi(waiting)]] if not frames[0].has("hw")
+			else [str(int(frames[frames.size() - 1]["hw"]["passed"])), "véhicules dépassés"],
 			["%.1f m/s²" % hardest, "freinage le plus fort"],
 			["%d sur %d" % [int(av[0]), int(av[1])] if int(av[1]) > 0 else "aucun", "imprévus évités" if int(av[1]) > 0 else "imprévu"]]
 	for c in cells:

@@ -7,7 +7,7 @@ runs/*/
 runs/*.log
 runs/*.txt
 !runs/.gitkeep
-# exceptions : les 6 modèles du launcher et les évaluations finales
+# exceptions : les 7 modèles du launcher et les évaluations finales
 !runs/rl_v14_s1/
 runs/rl_v14_s1/*
 !runs/rl_v14_s1/final_14M.pt
@@ -28,6 +28,9 @@ runs/priorites/*
 !runs/yeux/
 runs/yeux/*
 !runs/yeux/final.pt
+!runs/autoroute/
+runs/autoroute/*
+!runs/autoroute/final.pt
 !runs/final_eval/
 *.gif
 tools/

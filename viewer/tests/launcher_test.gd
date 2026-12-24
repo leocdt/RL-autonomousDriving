@@ -178,6 +178,34 @@ func _models() -> void:
 	L.choice["hour"] = 0
 
 
+func _highway() -> void:
+	app.unpaced = true
+	var L = app.launcher
+	if (L.rows["kind"]["buttons"][2] as Button).disabled:
+		print("absent  modèle de l'autoroute : non testé")
+		return
+	for k in [["mode", 0], ["kind", 2], ["traffic", 2], ["surprises", 0], ["hour", 0], ["model", 0]]:
+		L.choice[k[0]] = k[1]
+	L._refresh()
+	_check((L.rows["model"]["buttons"][0] as Button).disabled and (L.rows["crowd"]["buttons"][0] as Button).disabled, "autoroute : modèle et piétons sans objet, grisés")
+	L.seed_edit.text = "2"
+	L.go.pressed.emit()
+	_check(await _wait(_running, 30.0), "autoroute : la course démarre")
+	var v: Node3D = app.viewer
+	_check(v.highway != null and v.data["map"]["kind"] == "highway", "autoroute : la route est construite")
+	await _wait(func(): return v.t > 6.0, 15.0)
+	_check(v.cars.size() > 3 and v.highway.facing.size() > 10, "autoroute : %d véhicules autour, %d en face" % [v.cars.size(), v.highway.facing.size()])
+	_check(v.hud.events_bar.get_child_count() == 4, "autoroute : ses propres imprévus à provoquer")
+	for c in [KEY_5, KEY_2, KEY_4, KEY_1]:
+		await _key(c)
+		await _wait(func(): return false, 0.2)
+	_check(app.viewer == v and v.t > 6.0, "autoroute : toutes les caméras")
+	await _key(KEY_ESCAPE)
+	L.choice["kind"] = 0
+	L._refresh()
+	_check(not (L.rows["model"]["buttons"][0] as Button).disabled, "autoroute : en revenant en ville, le choix du modèle revient")
+
+
 func _running() -> bool:
 	return app.viewer != null and not app.viewer.backdrop
 
@@ -192,6 +220,11 @@ func _ready() -> void:
 		await _models()
 		print("%d échec(s)" % failures)
 		get_tree().quit(1 if failures > 0 else 0)
+		return
+	if "--highway" in OS.get_cmdline_user_args():
+		await _highway()
+		print("%d échec(s)" % failures)
+		get_tree().quit(1 if failures else 0)
 		return
 	if "--brain" in OS.get_cmdline_user_args():
 		await _brain()
@@ -252,5 +285,6 @@ func _ready() -> void:
 	await _live()
 	await _brain()
 	await _models()
+	await _highway()
 	print("%d échec(s)" % failures)
 	get_tree().quit(1 if failures > 0 else 0)

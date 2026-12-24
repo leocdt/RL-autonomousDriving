@@ -9,6 +9,7 @@ const GO := Color(0.3, 0.95, 0.5)
 const BRAKE := Color(1.0, 0.42, 0.32)
 const WHEEL := Color(0.35, 0.7, 1.0)
 const CAUSES := ["Feu ou stop", "Piétons", "Voitures", "Imprévu"]
+const HIGHWAY_CAUSES := ["Devant", "À gauche", "À droite", "La sortie"]
 const CAUSE_COL := [Color(1.0, 0.35, 0.3), Color(1.0, 0.82, 0.25), Color(0.45, 0.7, 1.0), Color(1.0, 0.25, 0.7)]
 const W := 296.0
 
@@ -79,7 +80,7 @@ func _draw() -> void:
 		var y := 124.0 + 28.0 * k
 		var v: float = shown[k]
 		var on := v >= 1.0
-		_txt(Vector2(0, y + 13), CAUSES[k], 14, Color.WHITE if on else Color(1, 1, 1, 0.45))
+		_txt(Vector2(0, y + 13), HIGHWAY_CAUSES[k] if fr.has("hw") else CAUSES[k], 14, Color.WHITE if on else Color(1, 1, 1, 0.45))
 		draw_rect(Rect2(98, y + 4, 118, 9), TRACK)
 		if on:
 			draw_rect(Rect2(98, y + 4, 118.0 * clampf(v / 50.0, 0.0, 1.0), 9), CAUSE_COL[k])

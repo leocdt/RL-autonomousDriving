@@ -80,7 +80,7 @@ static func _a(c: Color, alpha: float) -> Color:
 
 func update(fr: Dictionary, ex: float, ey: float, yaw: float, v: float, i: int, view: String) -> void:
 	im.clear_surfaces()
-	if not (fr.has("lid") or fr.has("see")):
+	if not (fr.has("lid") or fr.has("see") or fr.has("hw")):
 		return
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ego := Vector2(ex, ey)
@@ -104,7 +104,54 @@ func update(fr: Dictionary, ex: float, ey: float, yaw: float, v: float, i: int, 
 	im.surface_end()
 
 
+## Autoroute : les six voisins que reçoit le réseau, et la fenêtre dans la voie d'à côté (verte : personne n'aura à freiner fort).
+func _draw_highway(fr: Dictionary, ego: Vector2, yaw: float, v: float) -> void:
+	var hw: Dictionary = fr["hw"]
+	var way = main.highway
+	var s: float = hw["s"]
+	var lane := int(hw["lane"])
+	var nose := ego + Vector2.from_angle(yaw) * 2.4
+	for side in [["left", 1], ["right", -1]]:
+		if not hw.has(side[0]) or (side[0] == "right" and hw.has("left") and hw.has("front") and float(hw["front"][0]) < 90.0):
+			continue
+		var w: Array = hw[side[0]]
+		var good := int(w[3]) == 1
+		var col := Color(0.25, 0.95, 0.45) if good else Color(1.0, 0.3, 0.25)
+		var y0 := (lane + int(side[1])) * 3.5 + 0.35
+		var a := s - 2.3 - minf(float(w[1]), 70.0)
+		var b := s + 2.3 + minf(float(w[0]), 70.0)
+		if b - a < 1.0:
+			continue
+		var k := maxi(int((b - a) / 5.0), 1)
+		for j in k:
+			var p := lerpf(a, b, float(j) / k)
+			var q := lerpf(a, b, float(j + 1) / k)
+			var al := 0.17 * (1.0 - 0.75 * absf((p + q) / 2.0 - s) / 72.0)
+			_quad(WorldBuilder.v2(way.at(p, y0), 0.03), WorldBuilder.v2(way.at(p, y0 + 2.8), 0.03), WorldBuilder.v2(way.at(q, y0 + 2.8), 0.03),
+					WorldBuilder.v2(way.at(q, y0), 0.03), _a(col, al), _a(col, al))
+	var near: Array = hw["near"]
+	for car in fr["c"]:
+		var at := near.find(int(car[0]))
+		if at < 0:
+			continue
+		var half := 8.25 if int(car[5]) == 0 else 2.3
+		var c := Vector2(car[1], car[2])
+		var f := Vector2.from_angle(float(car[3]))
+		var n := Vector2(-f.y, f.x)
+		var strong := at == 2 or (at == 5 and hw.has("left") and int(hw["left"][3]) == 0)      # celui de devant ; celui qui arrive à gauche
+		var tint := CAR if at != 5 else Color(1.0, 0.55, 0.15)
+		var al := 0.95 if strong else 0.4
+		var cor := [c + f * (half + 0.3) + n * 1.4, c + f * (half + 0.3) - n * 1.4, c - f * (half + 0.3) - n * 1.4, c - f * (half + 0.3) + n * 1.4]
+		for q in 4:
+			_line(cor[q], cor[(q + 1) % 4], 0.12, 0.1, _a(tint, al), _a(tint, al))
+		if at == 2:
+			_line(nose, c - f * half, 0.08, 0.3, _a(tint, 0.15), _a(tint, 0.8))
+
+
 func _draw_road(fr: Dictionary, ego: Vector2, yaw: float, v: float, i: int) -> void:
+	if fr.has("hw"):
+		_draw_highway(fr, ego, yaw, v)
+		return
 	var see: Dictionary = fr.get("see", {})
 	var fx: Array = fr.get("fx", [0.0, 0.0, 0.0])
 	var a: Array = fr.get("a", [0.0, 0.0, 0.0])

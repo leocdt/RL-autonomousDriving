@@ -7,6 +7,7 @@ signal demo_requested
 signal replay_requested(file: String)
 
 const SAVED := "res://data/courses"
+const HIGHWAY_MODEL := "../runs/autoroute/final.pt"
 const NEEDS := {1: "../runs/priorites/final.pt", 2: "../runs/yeux/final.pt"}      # choix grisé si le modèle n'est pas là
 
 const INK := Color(0.93, 0.95, 0.97)
@@ -20,7 +21,7 @@ const HOURS := [15.0, 18.4, 22.0]
 
 const ROWS := [
 	["mode", "Épreuve", ["Conduire", "Se garer", "Conduire, puis se garer"]],
-	["kind", "Décor", ["Ville", "Campagne"]],
+	["kind", "Décor", ["Ville", "Campagne", "Autoroute"]],
 	["traffic", "Circulation", ["Légère", "Dense", "Très dense"]],
 	["crowd", "Piétons", ["Foule légère", "Dense", "Très dense"]],
 	["surprises", "Imprévus", ["Aucun", "Rares", "Fréquents"]],
@@ -30,7 +31,7 @@ const ROWS := [
 	["model", "Modèle", ["Lidar", "Priorités", "Caméra", "Ancien"]],
 	["sight", "Décisions du modèle", ["Affichées", "Masquées"]],
 ]
-const VALUES := {"mode": ["route", "parking", "enchaine"], "kind": ["city", "countryside"],
+const VALUES := {"mode": ["route", "parking", "enchaine"], "kind": ["city", "countryside", "highway"],
 		"maneuver": ["creneau", "bataille", "epi"], "weather": ["clear", "rain", "fog"], "model": ["new", "prio", "eyes", "old"]}
 
 var choice := {"mode": 0, "kind": 0, "traffic": 1, "crowd": 1, "surprises": 1, "maneuver": 0, "hour": 0, "weather": 0, "model": 0, "sight": 0}
@@ -127,12 +128,6 @@ func _ready() -> void:
 	saved_row.add_child(open)
 	outer.add_child(saved_row)
 	refresh_saved()
-	for k in NEEDS:
-		if not FileAccess.file_exists(ProjectSettings.globalize_path("res://").path_join(NEEDS[k]).simplify_path()):
-			var b: Button = rows["model"]["buttons"][k]
-			b.disabled = true
-			b.modulate.a = 0.3
-			b.tooltip_text = "Modèle absent de cette machine"
 	_refresh()
 	go.grab_focus()
 
@@ -247,6 +242,24 @@ func _seed_row() -> Control:
 	return h
 
 
+static func _missing(path: String) -> bool:
+	return not FileAccess.file_exists(ProjectSettings.globalize_path("res://").path_join(path).simplify_path())
+
+
+## Un modèle qui n'est pas sur cette machine ne peut pas être choisi.
+func _grey_missing() -> void:
+	var absent: Array = []
+	for k in NEEDS:
+		if _missing(NEEDS[k]):
+			absent.append(rows["model"]["buttons"][k])
+	if _missing(HIGHWAY_MODEL):
+		absent.append(rows["kind"]["buttons"][2])
+	for b: Button in absent:
+		b.disabled = true
+		b.modulate.a = 0.3
+		b.tooltip_text = "Modèle absent de cette machine"
+
+
 func _enable(key: String, on: bool) -> void:
 	for b in rows[key]["buttons"]:
 		(b as Button).disabled = not on
@@ -264,15 +277,20 @@ func _rename(key: String, title: String, names: Array) -> void:
 ## Adapte le menu à l'épreuve : on ne laisse actif que ce qui a un effet.
 func _refresh() -> void:
 	var lot: bool = choice["mode"] == 1
+	var fast: bool = choice["kind"] == 2 and not lot               # autoroute : conduite seulement, avec son propre modèle
 	_enable("kind", not lot)
-	_enable("crowd", not lot)
+	_enable("crowd", not lot and not fast)
+	_enable("model", not fast)
+	_grey_missing()
 	_enable("surprises", not lot)
-	_enable("maneuver", choice["mode"] != 0)
+	_enable("maneuver", choice["mode"] != 0 and not fast)
 	if lot:
 		_rename("traffic", "Places occupées", ["Peu", "La plupart", "Presque toutes"])
 	else:
 		_rename("traffic", "Circulation", ["Légère", "Dense", "Très dense"])
-	if choice["model"] == 1 and not lot:
+	if fast:
+		note.text = "Autoroute : la voiture s'insère, double les camions et les voitures lentes quand la fenêtre est bonne, se rabat, puis prend sa sortie. Un modèle à part, entraîné pour ça. Tu peux faire arriver un bolide à gauche au pire moment."
+	elif choice["model"] == 1 and not lot:
 		note.text = "Carrefours à stop et à cédez-le-passage : les voitures de la route prioritaire ne s'arrêtent plus pour nous. Le modèle regarde, attend un intervalle suffisant et décide quand y aller. Les bâtiments lui cachent la vue."
 	elif choice["model"] == 2 and not lot:
 		note.text = "Ce modèle n'a ni lidar ni information toute faite : il conduit en regardant deux petites images de caméra, affichées pendant la course. Au stationnement, l'autre modèle prend le relais, au lidar."

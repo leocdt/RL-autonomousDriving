@@ -338,6 +338,7 @@ class Engine:
     def __init__(self, verbose: bool = False):
         self.verbose = verbose
         self._drive, self._park, self._pool, self._scenery = {}, {}, {}, None
+        self._highway = None
 
     # ------------------------------------------------------------------------------------------ ressources
     @staticmethod
@@ -365,6 +366,16 @@ class Engine:
             from ..rl.ppo import Agent
             self._park[model] = Agent.load(ROOT / self._path(PARK_CKPT, model))[0]
         return self._park[model]
+
+    def highway(self):
+        """Réseau de l'autoroute : un modèle à part, comme pour le stationnement."""
+        if self._highway is None:
+            from ..rl.ppo import Agent
+            from .highway import HIGHWAY_CKPT
+            if not (ROOT / HIGHWAY_CKPT).exists():
+                raise FileNotFoundError(f"modèle absent de cette machine : {HIGHWAY_CKPT}")
+            self._highway = Agent.load(ROOT / HIGHWAY_CKPT)
+        return self._highway
 
     def pool(self, model: str = "new") -> MapPool:
         """Cartes de test ; avec routes prioritaires pour le modèle qui a appris à céder le passage."""
@@ -399,7 +410,7 @@ class Engine:
     # ------------------------------------------------------------------------------------------ épisodes
     def run(self, opts: dict, control: Control | None = None):
         o = {**DEFAULTS, **{k: v for k, v in opts.items() if v is not None}}
-        if o["mode"] not in MODES or o["kind"] not in TRAFFIC or o["maneuver"] not in TYPES \
+        if o["mode"] not in MODES or o["kind"] not in (*TRAFFIC, "highway") or o["maneuver"] not in TYPES \
                 or o["traffic"] not in (0, 1, 2) or o["crowd"] not in (0, 1, 2) or o["surprises"] not in (0, 1, 2) \
                 or o["weather"] not in WEATHER or o["model"] not in DRIVE_CKPT:
             raise ValueError(f"options invalides : {opts}")
@@ -411,6 +422,11 @@ class Engine:
                                   occupancy=OCCUPANCY[o["traffic"]], messy=1.0, row_ends=ROW_ENDS[o["traffic"]])
             yield {"type": "start", "data": {**data, "options": o}}
             yield {"type": "end", "reason": data["reason"], "return": data["return"]}
+            return
+        if o["kind"] == "highway":
+            from . import highway
+            agent, ck = self.highway()
+            yield from highway.run(agent, ck["env_cfg"], {**o, "mode": "route"}, control or Control(), highway.HIGHWAY_CKPT)
             return
         yield from self._run_road(o, control or Control())
 

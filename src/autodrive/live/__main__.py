@@ -123,7 +123,7 @@ def main():
     ap.add_argument("--connect", type=int, default=0, help="port local du visualiseur")
     ap.add_argument("--out", default="", help="écrire un épisode JSON au lieu de servir le visualiseur")
     ap.add_argument("--mode", choices=["route", "parking", "enchaine"], default="route")
-    ap.add_argument("--kind", choices=["city", "countryside"], default="city")
+    ap.add_argument("--kind", choices=["city", "countryside", "highway"], default="city")
     ap.add_argument("--traffic", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--crowd", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--maneuver", choices=TYPES, default="creneau")

@@ -120,7 +120,7 @@ class ActorCritic(nn.Module):
 @dataclass
 class PPOConfig:
     run_name: str = "lane_v1"
-    env_name: str = "drive"             # "drive" (conduite) ou "parking" (stationnement)
+    env_name: str = "drive"             # "drive" (conduite), "parking" (stationnement) ou "highway" (autoroute)
     total_steps: int = 20_000_000
     max_hours: float = 0.0              # 0 = pas de limite ; sinon arrêt propre après N heures
     num_envs: int = 256
@@ -282,6 +282,10 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
         from ..sim.parking_env import ParkingConfig, ParkingEnv
         env_cfg = ParkingConfig(num_envs=cfg.num_envs, **cfg.env)
         env = ParkingEnv(env_cfg, seed=cfg.seed)
+    elif cfg.env_name == "highway":
+        from ..sim.highway import HighwayConfig, HighwayEnv
+        env_cfg = HighwayConfig(num_envs=cfg.num_envs, **{k: tuple(v) if isinstance(v, list) else v for k, v in cfg.env.items()})
+        env = HighwayEnv(env_cfg, seed=cfg.seed)
     else:
         if pool is None:   # avant toute opération torch (génération multi-processus)
             pool = MapPool.build(parse_seeds(cfg.train_seeds), routes_per_map=cfg.routes_per_map,
@@ -358,7 +362,7 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
     ret_acc = np.zeros(N)
     success_hist: deque = deque(maxlen=10)
 
-    if cfg.curriculum and cfg.env_name == "parking":
+    if cfg.curriculum and cfg.env_name in ("parking", "highway"):
         env.cfg.difficulty = min(1.0, 0.1 * stage)
     elif cfg.curriculum:
         apply_stage(env, stage, cfg.curriculum_events, cfg.final_rehearsal, plan)
@@ -495,8 +499,8 @@ def train(cfg: PPOConfig, pool: MapPool | None = None):
                   + " ".join(f"{r} {v:.0%}" for v, r in fails) + f" | std {row['std']:.2f}", flush=True)
 
             score = float(np.mean(success_hist)) if len(success_hist) == success_hist.maxlen else -np.inf
-            if cfg.curriculum and cfg.env_name == "parking":
-                if score >= 0.8 and env.cfg.difficulty < 1.0:     # difficulté du parking : +0,1 par palier
+            if cfg.curriculum and cfg.env_name in ("parking", "highway"):
+                if score >= 0.8 and env.cfg.difficulty < 1.0:     # difficulté : +0,1 par palier
                     stage += 1
                     env.cfg.difficulty = min(1.0, 0.1 * stage)
                     success_hist.clear()

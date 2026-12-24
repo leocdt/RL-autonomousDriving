@@ -14,6 +14,8 @@ extends Node3D
 
 const WorldBuilder = preload("res://scripts/world_builder.gd")
 const ParkingBuilder = preload("res://scripts/parking_builder.gd")
+const HighwayBuilder = preload("res://scripts/highway_builder.gd")
+const TruckFactory = preload("res://scripts/truck_factory.gd")
 const Props = preload("res://scripts/props.gd")
 const CarFactory = preload("res://scripts/car_factory.gd")
 const PedFactory = preload("res://scripts/ped_factory.gd")
@@ -43,7 +45,7 @@ const REASONS_FR := {"goal": "Arrivée à destination", "offroad": "Sortie de ro
 		"lane_departure": "Voie d'en face", "wrong_way": "Contresens", "stuck": "Bloqué",
 		"timeout": "Temps écoulé", "red_light": "Feu rouge grillé", "stop_sign": "Stop non marqué",
 		"ped_yield": "Refus de priorité à un piéton", "ped_hit": "Piéton percuté", "car_hit": "Accrochage",
-		"hazard_hit": "Obstacle percuté", "priority": "Refus de priorité", "yellow_light": "Orange grillé", "parked": "Garé !", "collision": "Collision en se garant",
+		"hazard_hit": "Obstacle percuté", "priority": "Refus de priorité", "yellow_light": "Orange grillé", "cut_in": "Queue de poisson", "undertake": "Dépassement par la droite", "missed_exit": "Sortie manquée", "parked": "Garé !", "collision": "Collision en se garant",
 		"out_of_lot": "Sortie du parking"}
 const KIND_FR := {"bataille": "en bataille", "epi": "en épi", "creneau": "en créneau"}
 const LIGHT_FR := ["vert", "orange", "rouge"]
@@ -105,6 +107,7 @@ var night := 0.0
 var ego: Node3D
 var ego_lights: Array = []
 var cars := {}
+var highway: HighwayBuilder              # autoroute : géométrie de la route et circulation d'en face (null ailleurs)
 var car_dist := {}
 var peds := {}
 var ped_phase := {}
@@ -409,10 +412,14 @@ func _make_ego() -> void:
 
 
 func _setup_drive() -> void:
-	var wb := WorldBuilder.new()
 	parking = data.get("parking", {})                    # places le long de la rue (conduite puis stationnement)
-	add_child(wb.build(data["map"], night, parking))
-	lights = wb.light_nodes
+	if data["map"].has("highway"):
+		highway = HighwayBuilder.new()
+		add_child(highway.build(data["map"], night))
+	else:
+		var wb := WorldBuilder.new()
+		add_child(wb.build(data["map"], night, parking))
+		lights = wb.light_nodes
 	if not parking.is_empty():
 		var pb := ParkingBuilder.new()
 		var site := pb.build(parking, night, [], dt, true)
@@ -575,7 +582,7 @@ func _setup_hud() -> void:
 	hud.event_pressed.connect(_provoke)
 	hud.seek_requested.connect(_seek)
 	hud.set_timeline(from_menu)
-	hud.set_events(from_menu and scene == "drive", "animal" if data.get("map", {}).get("kind", "city") != "city" else "enfant")
+	hud.set_events(from_menu and scene == "drive", {"city": "enfant", "highway": "autoroute"}.get(data.get("map", {}).get("kind", "city"), "animal"))
 	if from_menu:
 		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · B cerveau · G ralenti · P garder la course · R revoir · N nouvelle · Échap menu"
 	if screenshot_path != "":
@@ -922,6 +929,8 @@ func _update_cockpit(fr: Dictionary, ex: float, ey: float, yaw: float, v: float,
 ## Virage à venir sur l'itinéraire (clignotant) : -1 gauche, +1 droite, 0 tout droit.
 ## On compare le cap de l'itinéraire 4 m et 30 m devant la voiture.
 func _turn_ahead(i: int) -> int:
+	if highway:                                      # changement de voie en cours
+		return -int(frames[i]["hw"]["blink"])
 	if i >= ego_s.size() or route_pts.size() < 3:
 		return 0
 	var s0: float = ego_s[i]
@@ -957,7 +966,12 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 		seen[id] = true
 		if not cars.has(id):
 			var h := (id * 2654435761) & 0xffffff
-			cars[id] = CarFactory.make_car(CAR_COLORS[h % CAR_COLORS.size()], -1, id + 3, true)
+			var size_kind := int(c[5]) if c.size() > 5 else -1       # autoroute : 0 camion, 1 lente, 2 voiture, 3 rapide
+			if size_kind == 0:
+				cars[id] = TruckFactory.make(id)
+			else:
+				var model := CarFactory.UTILITAIRE if size_kind == 1 else (CarFactory.BERLINE if size_kind == 3 else -1)
+				cars[id] = CarFactory.make_car(CAR_COLORS[h % CAR_COLORS.size()], model, id + 3, true)
 			add_child(cars[id])
 			car_dist[id] = 0.0
 		var x: float = c[1]
@@ -977,7 +991,12 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 		if playing:
 			car_dist[id] += vv * delta * speed
 		CarFactory.spin_wheels(car, car_dist[id] / float(car.get_meta("wheel_radius")))
+		if c.size() > 7:                                             # autoroute : clignotant et feux stop donnés par la simulation
+			braking = float(c[7]) < -0.8
+			CarFactory.set_indicator(car, -int(c[6]), fmod(t + id * 0.13, 0.75) < 0.4)
 		CarFactory.set_lights(car, braking, false)
+	if highway:
+		highway.update(t, float(A["hw"]["s"]))
 	for id in cars:
 		if not seen.has(id):
 			cars[id].visible = false
@@ -1249,6 +1268,9 @@ func _pick_cine_shot(i: int) -> void:
 	for attempt in 24:
 		var side := -1.0 if rng.randf() < (0.9 if crowded else 0.6) else 1.0      # plutôt côté droit (trottoir)
 		var lat := rng.randf_range(6.5, 11.0)
+		if highway:                                              # depuis le bas-côté, derrière la glissière
+			side = -1.0
+			lat += 3.5 * maxf(float(frames[i]["hw"]["lane"]), 0.0) + 1.0
 		var lon := rng.randf_range(-4.0, 10.0)
 		var hgt := rng.randf_range(2.6, 5.0) if crowded else rng.randf_range(1.2, 3.2)
 		if rng.randf() < 0.2:
@@ -1337,7 +1359,8 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 				("marche arrière" if v < -0.05 else ("arrêt" if absf(v) < 0.05 else "marche avant")))
 	else:
 		hud.set_title(pol + "  ·  scénario « %s »" % data.get("scenario", "") if not from_menu else "Conduite  ·  " + pol,
-				clock + "   récompense %6.1f" % float(fr["r"]) + ("   imprévus %d/%d" % [int(fr["av"][0]), int(fr["av"][1])] if fr.has("av") and int(fr["av"][1]) > 0 else ""))
+				clock + "   récompense %6.1f" % float(fr["r"]) + ("   imprévus %d/%d" % [int(fr["av"][0]), int(fr["av"][1])] if fr.has("av") and int(fr["av"][1]) > 0 else "")
+				+ ("   dépassés %d" % int(fr["hw"]["passed"]) if fr.has("hw") else ""))
 		var lim := roundi(float(e[5]) * 3.6)
 		hud.set_speed(v * 3.6, lim, v * 3.6 > lim + 3.0)
 		_hud_event(fr, i)
@@ -1389,7 +1412,43 @@ func _speed_txt() -> String:
 	return ("%d" % int(speed)) if speed >= 1.0 else ("1/%d" % int(1.0 / speed))
 
 
+## Autoroute : la sortie, ce qui gêne devant, et la fenêtre pour doubler ou se rabattre.
+func _hud_highway(hw: Dictionary) -> void:
+	var out: float = hw["exit"]
+	if float(hw["entry"]) > 0.0 and int(hw["lane"]) < 0:
+		var w: Array = hw.get("left", [0, 0, 99, 1])
+		hud.set_event("Voie d'insertion  ·  encore %d m" % roundi(hw["entry"]), Color(0.3, 0.6, 1.0), _window_txt(w, "s'insérer"))
+		return
+	if out < 0.0:
+		hud.set_event("Voie de sortie", Color(0.3, 0.6, 1.0), "90 km/h, puis la bretelle")
+		return
+	if out < 700.0:
+		hud.set_event("Sortie  ·  %d m" % roundi(out), Color(0.3, 0.6, 1.0), "rejoindre la voie de droite" if int(hw["lane"]) > 0 else "rester à droite")
+		return
+	if hw.has("front") and float(hw["front"][0]) < 130.0:
+		var f: Array = hw["front"]
+		var who: String = ["Camion", "Utilitaire", "Voiture", "Voiture"][int(f[2])]
+		hud.set_event("%s devant  ·  %d m  ·  %d km/h" % [who, roundi(maxf(f[0], 0.0)), int(f[1])], Color(0.45, 0.7, 1.0),
+				_window_txt(hw["left"], "doubler") if hw.has("left") else "voie de gauche : pas d'autre voie pour doubler")
+		return
+	if hw.has("right"):
+		hud.set_event("Voie de gauche", Color(0.95, 0.95, 0.95), _window_txt(hw["right"], "se rabattre"))
+		return
+	hud.set_event("Voie libre", Color(0.3, 0.95, 0.5), "sortie dans %.1f km" % (out / 1000.0))
+
+
+func _window_txt(w: Array, what: String) -> String:
+	if int(w[3]) == 1:
+		return "fenêtre bonne pour " + what
+	if float(w[2]) < 12.0:
+		return "quelqu'un arrive derrière dans %.1f s" % float(w[2])
+	return "pas la place pour " + what
+
+
 func _hud_event(fr: Dictionary, i: int) -> void:
+	if fr.has("hw"):
+		_hud_highway(fr["hw"])
+		return
 	var v_now := absf(float(fr["e"][4]))
 	var s: float = ego_s[i] if i < ego_s.size() else 0.0
 	var found: Array = []

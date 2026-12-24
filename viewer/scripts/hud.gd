@@ -268,7 +268,10 @@ func set_events(on: bool, who: String) -> void:
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	l.add_theme_constant_override("outline_size", 5)
 	events_bar.add_child(l)
-	for e in [["E   Un %s surgit" % who, "crossing"], ["F   La voiture devant pile", "panic"], ["V   Voiture mal garée", "parked"], ["O   Feu orange", "amber"]]:
+	var list := [["E   Un %s surgit" % who, "crossing"], ["F   La voiture devant pile", "panic"], ["V   Voiture mal garée", "parked"], ["O   Feu orange", "amber"]]
+	if who == "autoroute":
+		list = [["E   Un bolide arrive à gauche", "crossing"], ["F   La voiture devant pile", "panic"], ["V   Un camion déboîte", "parked"]]
+	for e in list:
 		var b := _tool_button(e[0])
 		b.toggle_mode = false
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
