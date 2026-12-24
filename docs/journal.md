@@ -1017,6 +1017,16 @@ quand il faut attendre passe de 15 à 67 % (13 % quand la voie est libre). L'év
 pénalité non bornée (jusqu'à −40 par décision) qui déréglait la normalisation ; corrigé en option (`max_off_route`) pour ne pas
 changer les conditions de mesure de v14. (2) Launcher : deux voitures pouvaient s'engager ensemble à un carrefour à priorité.
 
+**v17, v18 : ajouter les imprévus, et une triche.** v16 affiné 16 puis 24 M de décisions sur les imprévus : règles classiques à 100 %, mais
+95 % des imprévus évités, contre 99,8 % pour v14, et plus aucun progrès. Le taux ne disait pas pourquoi ; regarder ses gestes, si. Quand un
+enfant surgit, v14 freine tout de suite 95 fois sur 100. **v18 accélérait pour passer avant lui** : dans 99 % de ses chocs, et dans 37 % des cas
+« évités ». Passer devant rapporte autant que freiner, et réussit assez souvent. Règle stricte, à l'entraînement seulement (`hazard_strict`) :
+passer devant un enfant ou un animal sans avoir nettement ralenti compte comme un choc. Avec cette règle, la note de v14 ne bouge pas
+(99,6 %), celle de v18 tombe de 93 à 64 %. D'où **v19**, qui reprend v18 avec la règle.
+
+**Launcher.** Deux voitures à des stops face à face pouvaient démarrer dans la même demi-seconde : celle du décor, qui tourne à gauche, laisse
+maintenant passer l'agent (`_ego_claim`). Sur les mêmes 60 trajets de v17 : 85 puis 90 % de réussite.
+
 ## 2026-12-23, nuit : conduire avec les yeux
 **But.** Lever la première limite du projet : l'agent *lisait* « feu rouge ». Ici il ne reçoit que deux petites images, sa vitesse,
 son volant, l'itinéraire GPS et la mémoire de son dernier arrêt. Ni lidar, ni état du feu, ni position des piétons, des voitures
@@ -1044,3 +1054,14 @@ l'état du feu. À 25 M (première version), cartes de test : feux et stops 99,2
 Comparaison à données égales : objectifs 110°/36° en 32 x 64 avec l'ancien réseau 0,79 ; avec un réseau qui garde la mi-résolution 0,83 ;
 **90°/32° en 40 x 80 avec ce réseau 0,86**. Le modèle final repart de zéro avec ces yeux (`yeux_v3`).
 **Leçon : avant d'accuser le RL, vérifier que le réseau *peut* voir ce qu'on lui demande de voir.**
+
+**La suite de la nuit : trois diagnostics, trois corrections.** Chaque fois, le taux de réussite plafonnait et la cause était ailleurs que
+dans l'algorithme.
+1. *Trop peu de rencontres.* Sur un trajet complet, l'agent ne croise que quelques piétons. 45 % des voitures ne font plus que des
+   situations courtes (`drill_share`) : 600 épisodes par tour au lieu de 190. Piétons : 62 à 81 % en une heure (`yeux_v3b`).
+2. *Il attendait pour toujours.* Dans le launcher, 7 échecs sur 40 étaient des blocages, tous devant un **flâneur** : quelqu'un debout au bord
+   du passage, qui ne traversera jamais. Les exercices ne montraient que des gens qui traversent. On ajoute des piétons immobiles, dont un tiers
+   hésite puis traverse (`drill_idle`), et on punit l'immobilité inutile après 10 s au lieu de 20. Blocages : 8,3 à 2,5 % (`yeux_v4`).
+3. *Le piéton sortait de l'image.* Arrêtée à 2 m du passage, la voiture ne voyait plus ses deux bouts : au moment de la décision fautive, 30 %
+   des piétons étaient hors du champ de 90°. Projection **cylindrique** (une colonne = un angle) : 115° avec les mêmes 80 colonnes et la même
+   netteté au centre. Le réseau s'y est fait sans rien perdre (`yeux_v5`).
