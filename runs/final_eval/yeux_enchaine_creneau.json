@@ -11,7 +11,7 @@
   "seed": 0,
   "silenced": [],
   "reason": "parked",
-  "time": 95.6,
+  "time": 109.2,
   "handover": true,
   "gears": 3,
   "hazards": [
@@ -31,7 +31,7 @@
   "seed": 1,
   "silenced": [],
   "reason": "parked",
-  "time": 346.0,
+  "time": 336.5,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -50,9 +50,9 @@
   "model": "eyes",
   "seed": 2,
   "silenced": [],
-  "reason": "parked",
-  "time": 155.1,
-  "handover": true,
+  "reason": "yellow_light",
+  "time": 74.8,
+  "handover": false,
   "gears": 0,
   "hazards": [
    0,
@@ -71,7 +71,7 @@
   "seed": 3,
   "silenced": [],
   "reason": "parked",
-  "time": 61.4,
+  "time": 59.5,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -91,7 +91,7 @@
   "seed": 4,
   "silenced": [],
   "reason": "parked",
-  "time": 141.4,
+  "time": 141.5,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -110,10 +110,10 @@
   "model": "eyes",
   "seed": 5,
   "silenced": [],
-  "reason": "parked",
-  "time": 112.2,
-  "handover": true,
-  "gears": 2,
+  "reason": "ped_yield",
+  "time": 6.7,
+  "handover": false,
+  "gears": 0,
   "hazards": [
    0,
    0
@@ -130,10 +130,10 @@
   "model": "eyes",
   "seed": 6,
   "silenced": [],
-  "reason": "parked",
-  "time": 79.0,
-  "handover": true,
-  "gears": 1,
+  "reason": "red_light",
+  "time": 53.7,
+  "handover": false,
+  "gears": 0,
   "hazards": [
    0,
    0
@@ -151,7 +151,7 @@
   "seed": 7,
   "silenced": [],
   "reason": "parked",
-  "time": 117.3,
+  "time": 148.4,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -171,7 +171,7 @@
   "seed": 8,
   "silenced": [],
   "reason": "parked",
-  "time": 80.6,
+  "time": 85.2,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -191,7 +191,7 @@
   "seed": 9,
   "silenced": [],
   "reason": "parked",
-  "time": 184.1,
+  "time": 204.6,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -211,7 +211,7 @@
   "seed": 10,
   "silenced": [],
   "reason": "parked",
-  "time": 296.1,
+  "time": 298.8,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -231,7 +231,7 @@
   "seed": 11,
   "silenced": [],
   "reason": "parked",
-  "time": 170.9,
+  "time": 256.3,
   "handover": true,
   "gears": 2,
   "hazards": [
@@ -251,7 +251,7 @@
   "seed": 12,
   "silenced": [],
   "reason": "parked",
-  "time": 123.2,
+  "time": 95.3,
   "handover": true,
   "gears": 3,
   "hazards": [
@@ -271,7 +271,7 @@
   "seed": 13,
   "silenced": [],
   "reason": "parked",
-  "time": 181.2,
+  "time": 233.3,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -291,7 +291,7 @@
   "seed": 14,
   "silenced": [],
   "reason": "parked",
-  "time": 221.9,
+  "time": 221.0,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -311,7 +311,7 @@
   "seed": 15,
   "silenced": [],
   "reason": "parked",
-  "time": 135.9,
+  "time": 170.5,
   "handover": true,
   "gears": 3,
   "hazards": [
@@ -331,7 +331,7 @@
   "seed": 16,
   "silenced": [],
   "reason": "ped_yield",
-  "time": 15.4,
+  "time": 17.8,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -351,7 +351,7 @@
   "seed": 17,
   "silenced": [],
   "reason": "parked",
-  "time": 114.4,
+  "time": 142.2,
   "handover": true,
   "gears": 1,
   "hazards": [
@@ -371,7 +371,7 @@
   "seed": 18,
   "silenced": [],
   "reason": "parked",
-  "time": 153.7,
+  "time": 192.3,
   "handover": true,
   "gears": 3,
   "hazards": [
@@ -391,7 +391,7 @@
   "seed": 19,
   "silenced": [],
   "reason": "parked",
-  "time": 108.5,
+  "time": 103.8,
   "handover": true,
   "gears": 3,
   "hazards": [
@@ -411,7 +411,7 @@
   "seed": 20,
   "silenced": [],
   "reason": "parked",
-  "time": 257.2,
+  "time": 162.5,
   "handover": true,
   "gears": 1,
   "hazards": [
@@ -431,7 +431,7 @@
   "seed": 21,
   "silenced": [],
   "reason": "parked",
-  "time": 137.8,
+  "time": 137.4,
   "handover": true,
   "gears": 1,
   "hazards": [
@@ -451,7 +451,7 @@
   "seed": 22,
   "silenced": [],
   "reason": "parked",
-  "time": 69.3,
+  "time": 45.4,
   "handover": true,
   "gears": 0,
   "hazards": [
@@ -471,7 +471,7 @@
   "seed": 23,
   "silenced": [],
   "reason": "parked",
-  "time": 161.9,
+  "time": 138.3,
   "handover": true,
   "gears": 2,
   "hazards": [

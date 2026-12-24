@@ -11,7 +11,7 @@
   "seed": 0,
   "silenced": [],
   "reason": "goal",
-  "time": 82.6,
+  "time": 98.0,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -31,7 +31,7 @@
   "seed": 1,
   "silenced": [],
   "reason": "goal",
-  "time": 91.5,
+  "time": 96.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -51,7 +51,7 @@
   "seed": 2,
   "silenced": [],
   "reason": "goal",
-  "time": 153.0,
+  "time": 170.5,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -71,7 +71,7 @@
   "seed": 3,
   "silenced": [],
   "reason": "goal",
-  "time": 229.2,
+  "time": 210.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -91,7 +91,7 @@
   "seed": 4,
   "silenced": [],
   "reason": "goal",
-  "time": 133.1,
+  "time": 179.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -111,7 +111,7 @@
   "seed": 5,
   "silenced": [],
   "reason": "goal",
-  "time": 106.6,
+  "time": 121.7,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -131,7 +131,7 @@
   "seed": 6,
   "silenced": [],
   "reason": "goal",
-  "time": 144.1,
+  "time": 144.7,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -150,8 +150,8 @@
   "model": "eyes",
   "seed": 7,
   "silenced": [],
-  "reason": "goal",
-  "time": 55.9,
+  "reason": "ped_yield",
+  "time": 10.9,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -171,7 +171,7 @@
   "seed": 8,
   "silenced": [],
   "reason": "goal",
-  "time": 111.8,
+  "time": 81.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -191,7 +191,7 @@
   "seed": 9,
   "silenced": [],
   "reason": "ped_yield",
-  "time": 64.1,
+  "time": 75.2,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -211,7 +211,7 @@
   "seed": 10,
   "silenced": [],
   "reason": "goal",
-  "time": 167.9,
+  "time": 199.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -231,7 +231,7 @@
   "seed": 11,
   "silenced": [],
   "reason": "goal",
-  "time": 147.3,
+  "time": 153.6,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -251,7 +251,7 @@
   "seed": 12,
   "silenced": [],
   "reason": "goal",
-  "time": 67.9,
+  "time": 67.4,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -271,7 +271,7 @@
   "seed": 13,
   "silenced": [],
   "reason": "goal",
-  "time": 143.0,
+  "time": 110.0,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -291,7 +291,7 @@
   "seed": 14,
   "silenced": [],
   "reason": "goal",
-  "time": 246.1,
+  "time": 226.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -311,7 +311,7 @@
   "seed": 15,
   "silenced": [],
   "reason": "goal",
-  "time": 158.1,
+  "time": 159.5,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -331,7 +331,7 @@
   "seed": 16,
   "silenced": [],
   "reason": "goal",
-  "time": 123.5,
+  "time": 125.8,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -351,7 +351,7 @@
   "seed": 17,
   "silenced": [],
   "reason": "goal",
-  "time": 164.6,
+  "time": 207.2,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -371,7 +371,7 @@
   "seed": 18,
   "silenced": [],
   "reason": "goal",
-  "time": 119.2,
+  "time": 124.2,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -411,7 +411,7 @@
   "seed": 20,
   "silenced": [],
   "reason": "goal",
-  "time": 201.2,
+  "time": 258.5,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -431,7 +431,7 @@
   "seed": 21,
   "silenced": [],
   "reason": "goal",
-  "time": 109.7,
+  "time": 108.6,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -451,7 +451,7 @@
   "seed": 22,
   "silenced": [],
   "reason": "goal",
-  "time": 114.4,
+  "time": 117.7,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -471,7 +471,7 @@
   "seed": 23,
   "silenced": [],
   "reason": "goal",
-  "time": 43.3,
+  "time": 44.6,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -491,7 +491,7 @@
   "seed": 24,
   "silenced": [],
   "reason": "goal",
-  "time": 204.2,
+  "time": 218.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -510,8 +510,8 @@
   "model": "eyes",
   "seed": 25,
   "silenced": [],
-  "reason": "yellow_light",
-  "time": 127.3,
+  "reason": "goal",
+  "time": 134.0,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -530,8 +530,8 @@
   "model": "eyes",
   "seed": 26,
   "silenced": [],
-  "reason": "goal",
-  "time": 179.0,
+  "reason": "car_hit",
+  "time": 173.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -551,7 +551,7 @@
   "seed": 27,
   "silenced": [],
   "reason": "goal",
-  "time": 96.1,
+  "time": 139.8,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -571,7 +571,7 @@
   "seed": 28,
   "silenced": [],
   "reason": "goal",
-  "time": 109.9,
+  "time": 100.9,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -591,7 +591,7 @@
   "seed": 29,
   "silenced": [],
   "reason": "goal",
-  "time": 188.1,
+  "time": 193.5,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -611,7 +611,7 @@
   "seed": 30,
   "silenced": [],
   "reason": "goal",
-  "time": 98.7,
+  "time": 102.0,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -631,7 +631,7 @@
   "seed": 31,
   "silenced": [],
   "reason": "goal",
-  "time": 171.1,
+  "time": 180.6,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -651,7 +651,7 @@
   "seed": 32,
   "silenced": [],
   "reason": "goal",
-  "time": 163.0,
+  "time": 192.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -671,7 +671,7 @@
   "seed": 33,
   "silenced": [],
   "reason": "goal",
-  "time": 221.4,
+  "time": 269.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -691,7 +691,7 @@
   "seed": 34,
   "silenced": [],
   "reason": "goal",
-  "time": 136.8,
+  "time": 173.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -711,7 +711,7 @@
   "seed": 35,
   "silenced": [],
   "reason": "goal",
-  "time": 116.7,
+  "time": 142.9,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -731,7 +731,7 @@
   "seed": 36,
   "silenced": [],
   "reason": "goal",
-  "time": 207.6,
+  "time": 167.9,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -751,7 +751,7 @@
   "seed": 37,
   "silenced": [],
   "reason": "goal",
-  "time": 103.7,
+  "time": 133.8,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -771,7 +771,7 @@
   "seed": 38,
   "silenced": [],
   "reason": "goal",
-  "time": 131.5,
+  "time": 99.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -790,8 +790,8 @@
   "model": "eyes",
   "seed": 39,
   "silenced": [],
-  "reason": "goal",
-  "time": 346.4,
+  "reason": "lane_departure",
+  "time": 352.9,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -811,7 +811,7 @@
   "seed": 40,
   "silenced": [],
   "reason": "goal",
-  "time": 165.6,
+  "time": 156.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -831,7 +831,7 @@
   "seed": 41,
   "silenced": [],
   "reason": "goal",
-  "time": 118.1,
+  "time": 144.8,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -851,7 +851,7 @@
   "seed": 42,
   "silenced": [],
   "reason": "goal",
-  "time": 130.8,
+  "time": 129.9,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -871,7 +871,7 @@
   "seed": 43,
   "silenced": [],
   "reason": "goal",
-  "time": 170.3,
+  "time": 142.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -891,7 +891,7 @@
   "seed": 44,
   "silenced": [],
   "reason": "goal",
-  "time": 131.8,
+  "time": 166.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -911,7 +911,7 @@
   "seed": 45,
   "silenced": [],
   "reason": "goal",
-  "time": 93.6,
+  "time": 91.3,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -931,7 +931,7 @@
   "seed": 46,
   "silenced": [],
   "reason": "goal",
-  "time": 127.4,
+  "time": 121.7,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -951,7 +951,7 @@
   "seed": 47,
   "silenced": [],
   "reason": "goal",
-  "time": 203.6,
+  "time": 166.2,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -971,7 +971,7 @@
   "seed": 48,
   "silenced": [],
   "reason": "goal",
-  "time": 110.7,
+  "time": 104.2,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -991,7 +991,7 @@
   "seed": 49,
   "silenced": [],
   "reason": "goal",
-  "time": 113.4,
+  "time": 129.4,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1010,8 +1010,8 @@
   "model": "eyes",
   "seed": 50,
   "silenced": [],
-  "reason": "goal",
-  "time": 257.9,
+  "reason": "red_light",
+  "time": 117.9,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1031,7 +1031,7 @@
   "seed": 51,
   "silenced": [],
   "reason": "goal",
-  "time": 191.4,
+  "time": 171.4,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1051,7 +1051,7 @@
   "seed": 52,
   "silenced": [],
   "reason": "ped_yield",
-  "time": 14.5,
+  "time": 13.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1071,7 +1071,7 @@
   "seed": 53,
   "silenced": [],
   "reason": "goal",
-  "time": 198.4,
+  "time": 151.5,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1091,7 +1091,7 @@
   "seed": 54,
   "silenced": [],
   "reason": "goal",
-  "time": 224.4,
+  "time": 189.4,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1111,7 +1111,7 @@
   "seed": 55,
   "silenced": [],
   "reason": "goal",
-  "time": 88.3,
+  "time": 66.4,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1130,8 +1130,8 @@
   "model": "eyes",
   "seed": 56,
   "silenced": [],
-  "reason": "ped_yield",
-  "time": 44.9,
+  "reason": "goal",
+  "time": 139.1,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1151,7 +1151,7 @@
   "seed": 57,
   "silenced": [],
   "reason": "goal",
-  "time": 147.0,
+  "time": 126.0,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1171,7 +1171,7 @@
   "seed": 58,
   "silenced": [],
   "reason": "goal",
-  "time": 120.8,
+  "time": 129.0,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -1191,7 +1191,7 @@
   "seed": 59,
   "silenced": [],
   "reason": "goal",
-  "time": 117.0,
+  "time": 113.7,
   "handover": false,
   "gears": 0,
   "hazards": [

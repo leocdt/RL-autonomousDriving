@@ -1,34 +1,18 @@
 {
- "runs/rl_v21_s1/final.pt": {
+ "runs/rl_v24_s1/final.pt": {
   "vide": {
-   "jolts_per_km": 0.83,
-   "one_degree_per_km": 2.06,
-   "pull_change": 0.178,
-   "off_centre_cm": 18,
-   "km": 34
-  },
-  "complet": {
    "jolts_per_km": 0.45,
-   "one_degree_per_km": 8.78,
-   "pull_change": 0.184,
-   "off_centre_cm": 14,
-   "km": 47
-  }
- },
- "runs/rl_v22_s1/final.pt": {
-  "vide": {
-   "jolts_per_km": 1.39,
-   "one_degree_per_km": 4.39,
-   "pull_change": 0.199,
-   "off_centre_cm": 23,
-   "km": 34
+   "one_degree_per_km": 1.9,
+   "pull_change": 0.157,
+   "off_centre_cm": 10,
+   "km": 33
   },
   "complet": {
-   "jolts_per_km": 0.85,
-   "one_degree_per_km": 11.7,
-   "pull_change": 0.201,
-   "off_centre_cm": 18,
-   "km": 48
+   "jolts_per_km": 0.56,
+   "one_degree_per_km": 6.62,
+   "pull_change": 0.179,
+   "off_centre_cm": 12,
+   "km": 50
   }
  }
 }

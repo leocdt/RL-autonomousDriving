@@ -1,0 +1,482 @@
+[
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 0,
+  "silenced": [],
+  "reason": "parked",
+  "time": 67.1,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 1,
+  "silenced": [],
+  "reason": "parked",
+  "time": 76.1,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 2,
+  "silenced": [],
+  "reason": "parked",
+  "time": 84.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 3,
+  "silenced": [],
+  "reason": "parked",
+  "time": 57.0,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 4,
+  "silenced": [],
+  "reason": "parked",
+  "time": 200.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 5,
+  "silenced": [],
+  "reason": "parked",
+  "time": 108.0,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 6,
+  "silenced": [],
+  "reason": "parked",
+  "time": 122.9,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 7,
+  "silenced": [],
+  "reason": "parked",
+  "time": 78.3,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 8,
+  "silenced": [],
+  "reason": "parked",
+  "time": 147.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 9,
+  "silenced": [],
+  "reason": "stop_sign",
+  "time": 55.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 10,
+  "silenced": [],
+  "reason": "parked",
+  "time": 209.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 11,
+  "silenced": [],
+  "reason": "parked",
+  "time": 104.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 12,
+  "silenced": [],
+  "reason": "parked",
+  "time": 125.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 13,
+  "silenced": [],
+  "reason": "parked",
+  "time": 189.7,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 14,
+  "silenced": [],
+  "reason": "parked",
+  "time": 122.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 15,
+  "silenced": [],
+  "reason": "parked",
+  "time": 195.3,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 16,
+  "silenced": [],
+  "reason": "parked",
+  "time": 95.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 17,
+  "silenced": [],
+  "reason": "parked",
+  "time": 154.6,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 18,
+  "silenced": [],
+  "reason": "parked",
+  "time": 152.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 19,
+  "silenced": [],
+  "reason": "parked",
+  "time": 121.2,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 20,
+  "silenced": [],
+  "reason": "parked",
+  "time": 84.2,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 21,
+  "silenced": [],
+  "reason": "parked",
+  "time": 58.1,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 22,
+  "silenced": [],
+  "reason": "parked",
+  "time": 66.7,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "epi",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "prio",
+  "seed": 23,
+  "silenced": [],
+  "reason": "parked",
+  "time": 112.7,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ }
+]

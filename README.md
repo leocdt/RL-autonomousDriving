@@ -55,38 +55,45 @@ compteur, son volant et un GPS précis à 0,3 m. Ni lidar, ni état des feux, ni
 | Scénario | Caméra | Lidar et capteurs exacts (v14) |
 |---|---|---|
 | Routes vides | 100 % | 100 % |
-| Feux et stops | **99,5 %** | 100 % |
-| Piétons | **94,0 %** | 99,9 % |
+| Feux et stops | **99,0 %** | 100 % |
+| Piétons | **97,0 %** | 99,9 % |
 | Trafic | **100 %** | 100 % |
-| Tout à la fois | **96,0 %** | 98,7 % |
-| Tout à la fois, de nuit | 82,5 % | (le lidar ne craint pas la nuit) |
-| Tout à la fois, brouillard | 95,0 % | |
-| Enfant ou animal qui surgit : évités | 96 % | 98,7 % |
+| Tout à la fois | **93,5 %** | 98,7 % |
+| Tout à la fois, de nuit | 90,5 % | (le lidar ne craint pas la nuit) |
+| Tout à la fois, brouillard | 96,5 % | |
+| Enfant ou animal qui surgit : évités | 97 % | 98,7 % |
 
 **Carrefours sans feux** (un modèle à part, une graine, 240 à 300 trajets par case) : s'arrêter ou ralentir, regarder, décider.
 
 | Scénario | Modèle « priorités » | Conducteur scripté qui attend | Le même, sans regarder | v14 |
 |---|---|---|---|---|
-| Stops et cédez-le-passage | **96,3 %** | 97,9 % | 76,7 % | 76,2 % |
-| Les mêmes, circulation très dense | **91,7 %** | 86,3 % | 47,5 % | 50,8 % |
+| Stops et cédez-le-passage | **95,7 %** | 97,9 % | 76,7 % | 76,2 % |
+| Les mêmes, circulation très dense | **93,3 %** | 86,3 % | 47,5 % | 50,8 % |
 
 En circulation très dense, il choisit mieux ses intervalles que le conducteur scripté. Il garde aussi ce que v14 savait faire :
-99,5 à 100 % sur les cinq scénarios du premier tableau, 99,2 % des imprévus évités.
+99,7 à 100 % sur les cinq scénarios du premier tableau, 99,5 % des imprévus évités.
 
 **Autoroute** (un modèle à part, une graine, 192 trajets de 3 km par scénario) : doubler ou non, au bon moment.
 
 | Scénario | Notre modèle | Conducteur programmé prudent |
 |---|---|---|
-| Circulation fluide | @@A1 | 96,9 %, 110 km/h, 1,8 dépassement |
-| Circulation dense | @@A2 | 92,2 %, 97 km/h, 2,5 dépassements |
-| Insertion | @@A3 | 82,8 %, 91 km/h |
-| Prendre la sortie | @@A4 | 98,4 %, 97 km/h |
+| Circulation fluide | **99,0 %**, 125 km/h, 3,5 dépassements | 96,9 %, 110 km/h, 1,8 dépassement |
+| Circulation dense | **96,4 %**, 116 km/h, 7,9 dépassements | 92,2 %, 97 km/h, 2,5 dépassements |
+| Insertion | **91,7 %**, 113 km/h | 82,8 %, 91 km/h |
+| Prendre la sortie | 95,3 %, 116 km/h | 98,4 %, 97 km/h |
 
 **Regarde-t-il avant de doubler ?** Il est derrière un camion, une voiture arrive par la gauche 36 km/h plus vite que lui :
 
-@@FEN
+| La voiture arrive dans | Il déboîte avant elle | Il l'oblige à piler |
+|---|---|---|
+| 1 à 2 s | **0 %** : il la laisse passer, puis double | 0 % |
+| 3,5 s | 69 % | 0 % |
+| 5 s ou plus | 100 % | 0 % |
 
-**Taxi à travers une région** (courses au hasard de 4,5 km et 10 minutes en moyenne, circulation et foule denses) : @@T1
+Il va plus vite que le conducteur programmé et s'insère mieux, mais il prend un peu moins bien sa sortie. Le cas difficile : quelqu'un roule à sa
+hauteur sur la voie de droite, à moins de 400 m de la sortie. Il réussit alors 79 fois sur 100, le conducteur programmé 12.
+
+**Taxi à travers une région** (courses au hasard de 5 km et 10 minutes en moyenne, circulation et foule denses) : **49 courses réussies sur 56**, 269 km, dont 13 sur 17 quand le trajet prend l'autoroute.
 
 ## Essayer
 
@@ -269,20 +276,21 @@ Résultats dans le monde complet du launcher, sur des scénarios tirés à la su
 
 | Scénario | Réussite |
 |---|---|
-| Ville, circulation très dense, sans imprévu | 60 / 60 |
-| Conduire puis créneau | 119 / 120 |
-| Conduire puis épi | 59 / 60 |
-| Conduire puis bataille | 56 / 60 |
-| Ville, imprévus rares, pluie | 37 / 40 |
-| Ville, imprévus rares, brouillard | 38 / 40 |
-| Ville, imprévus fréquents | 64 / 80 (23 / 60 avec l'ancien modèle) |
-| Campagne, imprévus fréquents | 63 / 80 |
-| Modèle « priorités », circulation dense | 57 / 60 |
-| Modèle « priorités », conduire puis créneau | 24 / 24 |
-| Modèle « priorités », imprévus rares, pluie | 29 / 30 |
-| Modèle caméra, circulation dense | 108 / 120 |
-| Modèle caméra, conduire puis créneau, épi, bataille | 23 / 24, 23 / 24, 17 / 24 |
-| Modèle caméra, imprévus rares | 35 / 40 |
+| Modèle lidar : ville, circulation dense | 60 / 60 |
+| Conduire puis créneau | 60 / 60 |
+| Conduire puis épi | 60 / 60 |
+| Conduire puis bataille | 54 / 60 |
+| Ville, imprévus rares, pluie | 59 / 60 |
+| Campagne, imprévus rares | 54 / 60 |
+| Ville, imprévus rares, brouillard (mesuré avec v14) | 38 / 40 |
+| Ville, imprévus fréquents (v14) | 64 / 80 (23 / 60 avec v10) |
+| Campagne, imprévus fréquents (v14) | 63 / 80 |
+| Modèle « priorités », circulation dense | 59 / 60 |
+| Modèle « priorités », conduire puis créneau, épi, bataille | 23 / 24, 23 / 24, 19 / 24 |
+| Modèle « priorités », imprévus rares, pluie | 84 / 90 |
+| Modèle caméra, circulation dense | 53 / 60 |
+| Modèle caméra, conduire puis créneau, épi, bataille | 20 / 24, 20 / 24, 16 / 24 |
+| Modèle caméra, imprévus rares (version d'avant, volant moins doux) | 35 / 40 |
 
 ![Vue conducteur : un chevreuil sur la route](docs/images/launcher_animal.png)
 
@@ -338,7 +346,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
   Il a fallu repartir de zéro.
 - **La sanction physique était trop floue** : s'engager au mauvais moment n'était puni que 54 % du temps, car l'autre freine souvent. À
   l'entraînement, s'engager sans la place est donc une faute certaine. L'évaluation, elle, garde le critère physique.
-- **Ses gestes** : au stop, immobile 1,6 s à 3 m de la ligne même quand la voie est libre, puis il repart ; si une voiture vient, il
+- **Ses gestes** : au stop, immobile 1,7 s à 2,5 m de la ligne même quand la voie est libre, puis il repart ; si une voiture vient, il
   attend le temps qu'il faut (20 s en moyenne). Au cédez-le-passage, il passe à 14 km/h sans s'arrêter si la voie est libre.
 - **Il trichait au stop** : la simulation validait tout passage sous 1,8 km/h, et il effleurait l'arrêt à 1,4 km/h pendant 0,3 s. La
   règle exige maintenant presque une seconde d'immobilité près de la ligne.
@@ -350,7 +358,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 Deux ou trois voies, des camions à 85 km/h, des voitures lentes, et des bolides à 160 qui arrivent dans le rétroviseur. Les autres doublent aussi.
 Il faut s'insérer, doubler quand la fenêtre est bonne, se rabattre, puis prendre sa sortie.
 
-@@IMG_AUTOROUTE
+![Autoroute : la voie de gauche est occupée, il attend ; la fenêtre devient verte, il double le camion](docs/images/anim_autoroute.webp)
 
 - **100 % de réussite, et aucun dépassement.** C'était le premier modèle : il restait derrière les camions, voie de gauche libre. Doubler demande trois
   secondes de gestes cohérents avant la moindre récompense, il ne le découvrait jamais.
@@ -363,22 +371,40 @@ Il faut s'insérer, doubler quand la fenêtre est bonne, se rabattre, puis prend
 Deux villes, une campagne et une autoroute à trois échangeurs, reliées dans une seule carte de 5 km. On clique où attend le passager, puis où il va. La voiture
 trouve son itinéraire, va le chercher, et l'emmène.
 
-@@IMG_TAXI
+![Taxi : le passager monte, la voiture entre sur l'autoroute, le passager descend](docs/images/anim_taxi.webp)
 
 - **Deux modèles se relaient en roulant** : « Priorités » sur les routes, le modèle d'autoroute sur l'autoroute. Le relais se fait sur la bretelle, à la même
   position et à la même vitesse. L'itinéraire et les deux arrêts sont programmés, la conduite ne l'est pas.
 - **Aucun réentraînement pour les routes** : la région est un grand graphe, les modèles y roulent comme sur leurs petites cartes.
 - **Un trajet dix fois plus long montre dix fois plus de défauts.** Un modèle à 98 % sur 500 mètres fait une faute tous les 20 à 30 km.
 
+### 16. Un volant doux
+
+Personne ne l'avait remarqué dans les taux de réussite : en ligne droite, la voiture corrigeait sans cesse à gauche puis à droite. La cause : un petit coup de
+volant inutile coûtait 0,002 point, avancer en rapportait 0,4. Avec un vrai coût et un réentraînement court, sans repartir de zéro :
+
+| À-coups du volant par km, en circulation | Avant | Après |
+|---|---|---|
+| Modèle lidar | 4,5 | **0,6** |
+| Modèle « priorités » | 3,1 | **0,9** |
+| Modèle caméra | 40,6 | **2,7** |
+
+Un à-coup : les roues changent de côté et l'accélération sur le côté varie de plus de 1 m/s² en 0,2 seconde (`scripts/steer_eval.py`).
+
+- **Un effet de bord** : le modèle lidar s'est mis à s'arrêter 10 cm trop loin des stops pour que l'arrêt compte, et attendait sans fin. La règle tolérait cette
+  attente sans la punir. Une marge à l'entraînement (4,5 m exigés, 6 m à la mesure) a réglé le problème.
+- **Le modèle lidar du launcher est donc plus récent que v14** : 100 % sur les quatre premiers scénarios, 99,0 % sur « tout à la fois », 99,3 % des imprévus évités (une seule
+  graine). Les tableaux du début décrivent v14, mesuré sur trois.
+
 ## Limites
 
 - **C'est une simulation simplifiée.** Le modèle lidar lit directement l'état du feu et la position des piétons. Le modèle caméra les
   voit, mais dans des images simples et sans défaut, avec un GPS précis à 0,3 m. Aucun des deux ne se transfère tel quel à un vrai véhicule.
-- **La caméra conduit moins bien que le lidar**, surtout devant les piétons (94 %) et la nuit (82,5 % au scénario complet). Dans le launcher,
-  en ville dense : 108 trajets réussis sur 120. Avec un GPS précis à 1 m seulement, 88 %.
+- **La caméra conduit moins bien que le lidar**, surtout devant les piétons (97 %) et la nuit (90,5 % au scénario complet). Dans le launcher,
+  en ville dense : 53 trajets réussis sur 60. Avec un GPS précis à 1 m seulement, 90,5 %.
 - **Elle ne choisit pas où s'arrêter pour se garer** : elle ne peut pas voir quelle place on veut. Le superviseur la ralentit devant, puis le
   modèle de stationnement, au lidar, fait la manœuvre.
-- **Les longs trajets restent fragiles** : @@LIM_TAXI
+- **Les longs trajets restent fragiles** : une course de taxi sur huit échoue (5 km en moyenne), cinq fois sur sept en touchant une autre voiture. Et s'il rate une sortie, il ne recalcule pas l'itinéraire comme un vrai GPS : la course est perdue.
 - **Sur l'autoroute, il reçoit la position des voitures voisines**, comme un radar parfait. Rien ne lui est caché par un camion.
 - **Modèles caméra, priorités et autoroute : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
 - **Capteurs très bruités** : v10 tombe à 69 % de réussite avec des erreurs de 2 à 4 m.
@@ -397,8 +423,8 @@ trouve son itinéraire, va le chercher, et l'emmène.
 2. **Vérifier la récompense avant d'accuser l'algorithme**, en y faisant conduire des conducteurs scriptés.
 3. **L'ordre d'apprentissage compte** autant que la récompense.
 4. **L'agent exploite chaque incohérence des règles**, et ses erreurs révèlent les trous de la spécification.
-5. **Le taux de réussite ne suffit pas** : c'est en regardant la voiture qu'on a vu les arrêts à 17 m, et les accélérations devant un
-   enfant.
+5. **Le taux de réussite ne suffit pas** : c'est en regardant la voiture qu'on a vu les arrêts à 17 m, les accélérations devant un
+   enfant, et le volant qui tremble. Un premier modèle d'autoroute réussissait tout, sans jamais doubler personne.
 6. **Un modèle ne sait gérer que ce qu'il a vu** : la largeur de rue, les files d'attente et les imprévus l'ont montré trois fois.
 7. **Vérifier que le réseau peut voir** ce qu'on lui demande de voir. Même avec les bonnes réponses, le premier réseau caméra ne
    distinguait pas un piéton.
@@ -418,7 +444,7 @@ trouve son itinéraire, va le chercher, et l'emmène.
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
 .venv/bin/python scripts/highway_eval.py runs/autoroute/final.pt                # autoroute, et le test des fenêtres
 .venv/bin/python scripts/ride_eval.py 24                                        # courses de taxi au hasard
-.venv/bin/python -m pytest -q                                                   # 87 tests
+.venv/bin/python -m pytest -q                                                   # 106 tests
 ```
 
 <details>

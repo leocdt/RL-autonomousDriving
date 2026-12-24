@@ -1157,3 +1157,31 @@ l'accélération latérale varie de plus de 1 m/s² en 0,2 s ; `scripts/steer_ev
 mesure), 44 « refus de priorité » sur 70 se sont révélés faux : la voiture prioritaire était à 31 m en médiane et n'avait pas freiné. `cross_strict`, réservée à l'entraînement, s'appliquait aussi
 au launcher, au taxi et à l'évaluation des carrefours, alors que le README affirmait le contraire. Le modèle était donc jugé plus durement que les conducteurs de comparaison. Corrigé dans
 `EVAL_OVERRIDES`, avec un test qui interdit toute règle stricte en mesure. Cartes à priorités : 97,7 à 99,3 % ; carrefours isolés inchangés (96,3 %).
+
+## 2026-12-24, début d'après-midi : volant doux partout, et un piège que j'avais posé
+**Volant.** Même recette pour les trois modèles : `w_steer` (coût du changement de braquage) et un réentraînement court depuis le modèle existant. À-coups par km, lignes droites | circulation :
+priorités 2,6 | 3,1 → 1,4 | 0,85 ; caméra 42,7 | 40,6 → **1,75 | 2,65**, sans perte nette de conduite (piétons 94 → 97 %, imprévus 84,5 → 88 %, « tout » 96 → 93,5 % sur 200 trajets, dans le bruit).
+
+**Priorités, pluie et imprévus : fausse alerte.** 26/30 contre 29/30 avant. Sur les 90 mêmes trajets : 84 contre 88, six perdus et deux gagnés (test des signes : 29 % de chances par hasard). Les trois
+accidents : freinage à fond à la première décision, choc à 8, 6 et 0,9 km/h. Le geste est bon, le banc (597 imprévus) donne 99,5 %. Leçon : 30 trajets ne prouvent rien, comparer sur les mêmes graines.
+
+**Le modèle lidar se figeait au stop (2 % des trajets).** Il s'arrêtait à 6,1 m alors que l'arrêt ne compte qu'à moins de 6 m. Et le code tolérait l'attente jusqu'à 12 m : entre les deux il pouvait
+attendre toujours, sans être puni. Le commentaire du code décrivait déjà ce piège, « constaté deux fois » ; je l'ai rouvert cette nuit en resserrant la distance sans toucher à la tolérance.
+Corrigé (`still_win` partout), plus une marge à l'entraînement (`stop_near=4.5`, la mesure garde 6 m), plus un test.
+
+**Autoroute v5** (20 M de décisions) : fluide 99,5 %, dense 98,4 %, insertion 91,1 %, sortie 90,1 % (77,1 % avec la v3). Il rate surtout la sortie quand quelqu'un roule à sa hauteur à droite : la v6
+s'entraîne avec des départs dans cette situation (`squeeze`).
+
+**Taxi** : 25/28 deux fois de suite, avec des échecs différents. Deux des trois derniers : sortie ratée. Un GPS recalculerait l'itinéraire ; à faire.
+
+**Autoroute v6** (16 M de décisions de plus, un quart des départs avec une voiture à notre hauteur près de la sortie) : sortie 90,1 → 95,3 %, insertion 91,7 %, dense 96,4 % (98,4 % avec la v5, dans le
+bruit), fluide 99,0 %, freinages 99,0 %. Toujours 0 % de voitures obligées de piler. Cas serré (sortie à moins de 400 m) : 70 → 79 % ; conducteur programmé 12 %.
+
+**Lidar v24, nouveau modèle du launcher** (`runs/lidar/final.pt`, issu de v14 par v21, v23, v24 : 19 M de décisions) : à-coups par km 1,7 | 4,5 → 0,45 | 0,56 ; 100 % sur les quatre premiers scénarios,
+99,0 % sur « tout », 99,3 % des imprévus évités ; vrais arrêts à 4,1 m de la ligne, plus aucun blocage. Une seule graine. v14 reste dans le dépôt : c'est lui que décrivent les tableaux à trois graines.
+Ses neurones se sont réorganisés dans les trois mêmes familles (lignes, obstacles, volant).
+
+**Modèles installés à 14h.** Lidar v24 : launcher 60/60 en ville dense, créneau 60/60, épi 60/60, bataille 54/60, pluie avec imprévus 59/60, campagne avec imprévus 54/60. Caméra v12 : nuit 82,5 → 90,5 %, brouillard 95 → 96,5 %,
+GPS à 1 m 88 → 90,5 %, mais « tout » 96 → 93,5 % et launcher 53/60 (55/60 avec l'ancienne sur les mêmes trajets), 20/24 relais contre 23/24 : légère baisse possible en plein jour, non significative.
+Taxi avec tous les nouveaux modèles : **49/56** (87,5 %), 269 km, autoroute 13/17. Les 25/28 d'avant étaient en partie de la chance. Cinq échecs sur sept : une autre voiture touchée.
+**Modèle fusionné** (caméras + lidar de toit + radar + priorités) : entraînement lancé, `runs/fusion_v1`.

@@ -7,7 +7,7 @@ runs/*/
 runs/*.log
 runs/*.txt
 !runs/.gitkeep
-# exceptions : les 7 modèles du launcher et les évaluations finales
+# exceptions : les modèles du launcher (et v14, celui des tableaux du README) et les évaluations finales
 !runs/rl_v14_s1/
 runs/rl_v14_s1/*
 !runs/rl_v14_s1/final_14M.pt
@@ -22,6 +22,10 @@ runs/park_v5_s2/*
 !runs/park_v2/
 runs/park_v2/*
 !runs/park_v2/latest.pt
+!runs/lidar/
+runs/lidar/*
+!runs/lidar/final.pt
+!runs/lidar/cerveau.json
 !runs/priorites/
 runs/priorites/*
 !runs/priorites/final.pt

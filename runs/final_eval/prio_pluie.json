@@ -1,0 +1,1802 @@
+[
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 400,
+  "silenced": [],
+  "reason": "car_hit",
+  "time": 19.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 401,
+  "silenced": [],
+  "reason": "goal",
+  "time": 246.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   2,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 402,
+  "silenced": [],
+  "reason": "goal",
+  "time": 174.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 403,
+  "silenced": [],
+  "reason": "goal",
+  "time": 228.2,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 404,
+  "silenced": [],
+  "reason": "goal",
+  "time": 302.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 405,
+  "silenced": [],
+  "reason": "goal",
+  "time": 202.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 406,
+  "silenced": [],
+  "reason": "goal",
+  "time": 198.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 407,
+  "silenced": [],
+  "reason": "goal",
+  "time": 216.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 408,
+  "silenced": [],
+  "reason": "goal",
+  "time": 74.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 409,
+  "silenced": [],
+  "reason": "ped_yield",
+  "time": 85.7,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 410,
+  "silenced": [],
+  "reason": "goal",
+  "time": 64.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 411,
+  "silenced": [],
+  "reason": "goal",
+  "time": 199.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 412,
+  "silenced": [],
+  "reason": "goal",
+  "time": 124.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 413,
+  "silenced": [],
+  "reason": "hazard_hit",
+  "time": 134.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 414,
+  "silenced": [],
+  "reason": "goal",
+  "time": 242.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 415,
+  "silenced": [],
+  "reason": "goal",
+  "time": 79.6,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 416,
+  "silenced": [],
+  "reason": "goal",
+  "time": 185.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 417,
+  "silenced": [],
+  "reason": "goal",
+  "time": 193.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 418,
+  "silenced": [],
+  "reason": "goal",
+  "time": 91.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 419,
+  "silenced": [],
+  "reason": "goal",
+  "time": 331.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 420,
+  "silenced": [],
+  "reason": "goal",
+  "time": 141.2,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 421,
+  "silenced": [],
+  "reason": "goal",
+  "time": 99.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 422,
+  "silenced": [],
+  "reason": "hazard_hit",
+  "time": 186.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 423,
+  "silenced": [],
+  "reason": "goal",
+  "time": 118.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 424,
+  "silenced": [],
+  "reason": "goal",
+  "time": 179.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 425,
+  "silenced": [],
+  "reason": "goal",
+  "time": 218.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 426,
+  "silenced": [],
+  "reason": "goal",
+  "time": 108.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 427,
+  "silenced": [],
+  "reason": "goal",
+  "time": 284.6,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 428,
+  "silenced": [],
+  "reason": "goal",
+  "time": 195.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 429,
+  "silenced": [],
+  "reason": "goal",
+  "time": 88.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 430,
+  "silenced": [],
+  "reason": "goal",
+  "time": 128.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 431,
+  "silenced": [],
+  "reason": "goal",
+  "time": 183.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 432,
+  "silenced": [],
+  "reason": "goal",
+  "time": 104.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 433,
+  "silenced": [],
+  "reason": "goal",
+  "time": 206.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 434,
+  "silenced": [],
+  "reason": "goal",
+  "time": 263.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 435,
+  "silenced": [],
+  "reason": "goal",
+  "time": 294.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   2,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 436,
+  "silenced": [],
+  "reason": "goal",
+  "time": 387.2,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 437,
+  "silenced": [],
+  "reason": "goal",
+  "time": 266.6,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 438,
+  "silenced": [],
+  "reason": "goal",
+  "time": 305.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 439,
+  "silenced": [],
+  "reason": "goal",
+  "time": 139.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 440,
+  "silenced": [],
+  "reason": "goal",
+  "time": 116.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 441,
+  "silenced": [],
+  "reason": "goal",
+  "time": 159.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 442,
+  "silenced": [],
+  "reason": "goal",
+  "time": 106.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 443,
+  "silenced": [],
+  "reason": "goal",
+  "time": 209.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 444,
+  "silenced": [],
+  "reason": "goal",
+  "time": 138.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 445,
+  "silenced": [],
+  "reason": "goal",
+  "time": 192.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 446,
+  "silenced": [],
+  "reason": "goal",
+  "time": 147.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 447,
+  "silenced": [],
+  "reason": "goal",
+  "time": 163.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 448,
+  "silenced": [],
+  "reason": "goal",
+  "time": 95.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   2,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 449,
+  "silenced": [],
+  "reason": "goal",
+  "time": 135.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 450,
+  "silenced": [],
+  "reason": "goal",
+  "time": 328.2,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 451,
+  "silenced": [],
+  "reason": "goal",
+  "time": 107.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 452,
+  "silenced": [],
+  "reason": "goal",
+  "time": 126.6,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 453,
+  "silenced": [],
+  "reason": "goal",
+  "time": 61.6,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 454,
+  "silenced": [],
+  "reason": "goal",
+  "time": 156.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 455,
+  "silenced": [],
+  "reason": "goal",
+  "time": 56.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 456,
+  "silenced": [],
+  "reason": "goal",
+  "time": 194.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 457,
+  "silenced": [],
+  "reason": "goal",
+  "time": 157.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 458,
+  "silenced": [],
+  "reason": "goal",
+  "time": 244.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 459,
+  "silenced": [],
+  "reason": "goal",
+  "time": 130.2,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 460,
+  "silenced": [],
+  "reason": "goal",
+  "time": 149.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 461,
+  "silenced": [],
+  "reason": "goal",
+  "time": 255.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   2,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 462,
+  "silenced": [],
+  "reason": "goal",
+  "time": 334.2,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 463,
+  "silenced": [],
+  "reason": "priority",
+  "time": 89.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 464,
+  "silenced": [],
+  "reason": "hazard_hit",
+  "time": 126.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 465,
+  "silenced": [],
+  "reason": "goal",
+  "time": 150.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 466,
+  "silenced": [],
+  "reason": "goal",
+  "time": 200.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   2,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 467,
+  "silenced": [],
+  "reason": "goal",
+  "time": 216.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 468,
+  "silenced": [],
+  "reason": "goal",
+  "time": 114.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 469,
+  "silenced": [],
+  "reason": "goal",
+  "time": 231.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 470,
+  "silenced": [],
+  "reason": "goal",
+  "time": 108.6,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 471,
+  "silenced": [],
+  "reason": "goal",
+  "time": 184.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 472,
+  "silenced": [],
+  "reason": "goal",
+  "time": 169.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 473,
+  "silenced": [],
+  "reason": "goal",
+  "time": 191.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 474,
+  "silenced": [],
+  "reason": "goal",
+  "time": 213.7,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 475,
+  "silenced": [],
+  "reason": "goal",
+  "time": 270.2,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 476,
+  "silenced": [],
+  "reason": "goal",
+  "time": 189.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 477,
+  "silenced": [],
+  "reason": "goal",
+  "time": 129.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 478,
+  "silenced": [],
+  "reason": "goal",
+  "time": 199.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   2,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 479,
+  "silenced": [],
+  "reason": "goal",
+  "time": 104.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 480,
+  "silenced": [],
+  "reason": "goal",
+  "time": 213.5,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 481,
+  "silenced": [],
+  "reason": "goal",
+  "time": 196.7,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 482,
+  "silenced": [],
+  "reason": "goal",
+  "time": 362.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 483,
+  "silenced": [],
+  "reason": "goal",
+  "time": 157.8,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 484,
+  "silenced": [],
+  "reason": "goal",
+  "time": 200.6,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 485,
+  "silenced": [],
+  "reason": "goal",
+  "time": 383.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   2,
+   2
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 486,
+  "silenced": [],
+  "reason": "goal",
+  "time": 87.1,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 487,
+  "silenced": [],
+  "reason": "goal",
+  "time": 239.9,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 488,
+  "silenced": [],
+  "reason": "goal",
+  "time": 337.0,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ },
+ {
+  "mode": "route",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "creneau",
+  "surprises": 1,
+  "weather": "rain",
+  "model": "prio",
+  "seed": 489,
+  "silenced": [],
+  "reason": "goal",
+  "time": 132.3,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   1,
+   1
+  ]
+ }
+]

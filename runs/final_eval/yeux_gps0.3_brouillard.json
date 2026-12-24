@@ -1,30 +1,27 @@
 {
  "routes_vides": {
-  "success": 0.9917,
+  "success": 1.0,
   "reasons": {
-   "goal": 0.9917,
-   "offroad": 0.0083
+   "goal": 1.0
   },
-  "speed_kmh": 36.9,
+  "speed_kmh": 37.1,
   "hazards_avoided": null
  },
  "feux_stops": {
-  "success": 0.9917,
+  "success": 1.0,
   "reasons": {
-   "goal": 0.9917,
-   "offroad": 0.0083
+   "goal": 1.0
   },
-  "speed_kmh": 27.2,
+  "speed_kmh": 27.3,
   "hazards_avoided": null
  },
  "pietons": {
-  "success": 0.8833,
+  "success": 0.94,
   "reasons": {
-   "goal": 0.8833,
-   "ped_yield": 0.1084,
-   "stuck": 0.0083
+   "goal": 0.94,
+   "ped_yield": 0.06
   },
-  "speed_kmh": 33.0,
+  "speed_kmh": 32.7,
   "hazards_avoided": null
  },
  "trafic": {
@@ -32,16 +29,78 @@
   "reasons": {
    "goal": 1.0
   },
-  "speed_kmh": 35.8,
+  "speed_kmh": 36.0,
   "hazards_avoided": null
  },
  "tout": {
-  "success": 0.95,
+  "success": 0.965,
   "reasons": {
-   "goal": 0.95,
-   "ped_yield": 0.05
+   "goal": 0.965,
+   "ped_yield": 0.025,
+   "red_light": 0.005,
+   "offroad": 0.005
   },
   "speed_kmh": 23.1,
+  "hazards_avoided": null
+ },
+ "imprevus": {
+  "success": 0.825,
+  "reasons": {
+   "goal": 0.825,
+   "hazard_hit": 0.145,
+   "ped_yield": 0.02,
+   "yellow_light": 0.005,
+   "red_light": 0.005
+  },
+  "speed_kmh": 20.3,
+  "hazards_avoided": 0.9452
+ },
+ "imprevus_durs": {
+  "success": 0.39,
+  "reasons": {
+   "hazard_hit": 0.575,
+   "goal": 0.39,
+   "red_light": 0.01,
+   "ped_yield": 0.02,
+   "yellow_light": 0.005
+  },
+  "speed_kmh": 21.8,
+  "hazards_avoided": 0.6806
+ },
+ "mal_garee": {
+  "success": 0.93,
+  "reasons": {
+   "goal": 0.93,
+   "ped_yield": 0.055,
+   "car_hit": 0.01,
+   "yellow_light": 0.005
+  },
+  "speed_kmh": 21.3,
+  "hazards_avoided": 0.9946
+ },
+ "sol_glissant": {
+  "success": 0.795,
+  "reasons": {
+   "goal": 0.795,
+   "hazard_hit": 0.15,
+   "ped_yield": 0.035,
+   "car_hit": 0.005,
+   "offroad": 0.01,
+   "yellow_light": 0.005
+  },
+  "speed_kmh": 20.2,
+  "hazards_avoided": 0.9377
+ },
+ "devant_pile": {
+  "success": 0.935,
+  "reasons": {
+   "goal": 0.935,
+   "ped_yield": 0.025,
+   "car_hit": 0.025,
+   "red_light": 0.01,
+   "yellow_light": 0.005
+  },
+  "speed_kmh": 19.0,
   "hazards_avoided": null
  }
 }

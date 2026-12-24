@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # « new » : entraînés aux imprévus et aux parkings réalistes ; « old » : versions d'avant, pour comparer
 # « prio » : a aussi appris à céder aux stops et cédez-le-passage, sur des cartes à routes prioritaires
 # « eyes » : ne voit la route que par deux caméras (rl/vision.py) ; même modèle de stationnement que « new »
-DRIVE_CKPT = {"new": "runs/rl_v14_s1/final_14M.pt", "old": "runs/rl_v10_s1/final_40M.pt", "eyes": "runs/yeux/final.pt",
+DRIVE_CKPT = {"new": "runs/lidar/final.pt", "old": "runs/rl_v10_s1/final_40M.pt", "eyes": "runs/yeux/final.pt",
               "prio": "runs/priorites/final.pt"}
 PARK_CKPT = {"new": "runs/park_v5_s2/final_30M.pt", "old": "runs/park_v2/latest.pt", "eyes": "runs/park_v5_s2/final_30M.pt",
              "prio": "runs/park_v5_s2/final_30M.pt"}
@@ -61,7 +61,7 @@ OCCUPANCY = (0.4, 0.75, 0.95)                      # parking : proba qu'une plac
 # créneau : voitures devant et derrière la place, devant seulement, derrière seulement (sinon aucune)
 ROW_ENDS = ((0.25, 0.2, 0.2), (0.55, 0.17, 0.16), (0.9, 0.05, 0.05))
 # distance à laquelle chaque modèle s'arrête avant une ligne (mesurée) : la ligne fictive des places est décalée d'autant
-STOP_GAP = {"new": 5.9, "old": 5.9, "prio": 2.5, "eyes": 0.8}
+STOP_GAP = {"new": 4.1, "old": 5.9, "prio": 2.5, "eyes": 0.8}
 DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "surprises": 1,
             "weather": "clear", "hour": 15.0, "model": "new", "seed": None, "silenced": ()}
 
