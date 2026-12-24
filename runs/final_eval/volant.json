@@ -1,5 +1,5 @@
 {
- "runs/rl_v24_s1/final.pt": {
+ "runs/lidar/final.pt": {
   "vide": {
    "jolts_per_km": 0.45,
    "one_degree_per_km": 1.9,
@@ -13,6 +13,54 @@
    "pull_change": 0.179,
    "off_centre_cm": 12,
    "km": 50
+  }
+ },
+ "runs/priorites/final.pt": {
+  "vide": {
+   "jolts_per_km": 1.39,
+   "one_degree_per_km": 4.39,
+   "pull_change": 0.199,
+   "off_centre_cm": 23,
+   "km": 34
+  },
+  "complet": {
+   "jolts_per_km": 0.85,
+   "one_degree_per_km": 11.7,
+   "pull_change": 0.201,
+   "off_centre_cm": 18,
+   "km": 48
+  }
+ },
+ "runs/yeux/final.pt": {
+  "vide": {
+   "jolts_per_km": 1.75,
+   "one_degree_per_km": 10.42,
+   "pull_change": 0.213,
+   "off_centre_cm": 23,
+   "km": 32
+  },
+  "complet": {
+   "jolts_per_km": 2.65,
+   "one_degree_per_km": 33.9,
+   "pull_change": 0.271,
+   "off_centre_cm": 21,
+   "km": 47
+  }
+ },
+ "runs/autoroute/final.pt": {
+  "vide": {
+   "jolts_per_km": 0.25,
+   "one_degree_per_km": 0.0,
+   "pull_change": 0.12,
+   "off_centre_cm": 20,
+   "km": 135
+  },
+  "complet": {
+   "jolts_per_km": 0.87,
+   "one_degree_per_km": 0.0,
+   "pull_change": 0.203,
+   "off_centre_cm": 24,
+   "km": 127
   }
  }
 }
