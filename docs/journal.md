@@ -1065,3 +1065,11 @@ dans l'algorithme.
 3. *Le piéton sortait de l'image.* Arrêtée à 2 m du passage, la voiture ne voyait plus ses deux bouts : au moment de la décision fautive, 30 %
    des piétons étaient hors du champ de 90°. Projection **cylindrique** (une colonne = un angle) : 115° avec les mêmes 80 colonnes et la même
    netteté au centre. Le réseau s'y est fait sans rien perdre (`yeux_v5`).
+4. *Les accrochages au pas.* À 33 M de décisions, 99 à 100 % sur le trafic des cartes de test, mais 30/40 seulement dans le launcher : 6 accrochages et
+   2 stops grillés, tous dans une **file à un stop**. Première idée, « il n'a jamais vu de file » : fausse, il en réussit 98,9 % quand les voitures
+   repartent aussitôt. Quand chacune attend jusqu'à 8 s à la ligne, comme dans le launcher, 4 à 6 % d'accrochages. Les images étaient justes, mais il
+   leur manquait un indice que tout conducteur utilise : les **feux stop**. Le rendu les prévoyait, rien ne les allumait. Une fois branchés, et **sans
+   aucun réentraînement**, 0,5 % d'accrochages, et 37/40 sur les mêmes trajets du launcher : le réseau savait déjà que rouge vif veut dire « arrêt ».
+   (`scripts/queue_eval.py` ; v14 et les modèles à priorités, au lidar, font 99,8 à 100 %.)
+5. *Encore des flâneurs.* 2 blocages sur 40, devant des groupes de 2 ou 3 personnes. Les exercices n'en montraient qu'une. Corrigé dans `yeux_v7`, qui
+   s'entraîne aussi derrière des files et avec un GPS à 0,3 m près.
