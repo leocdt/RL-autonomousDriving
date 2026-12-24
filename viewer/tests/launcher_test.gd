@@ -158,6 +158,17 @@ func _models() -> void:
 			var tex: Texture2D = v.hud.eyes.views[0].texture
 			_check(v.hud.eyes_box.visible and tex != null and tex.get_width() == 80, "caméra : ce que voit la voiture est affiché")
 			_check(not v.frames[0].has("lid"), "caméra : aucun lidar")
+			for h in [900, 720]:                                 # boutons « Provoquer » jamais sur les images, quelle que soit la vue
+				get_window().size = Vector2i(h * 16 / 9, h)
+				var clear := true
+				for c in [KEY_NONE, KEY_5, KEY_1, KEY_2]:            # d'abord sans rien toucher : le placement de départ
+					if c != KEY_NONE:
+						await _key(c)
+					await _wait(func(): return false, 0.3)
+					var bar: Rect2 = v.hud.events_bar.get_global_rect()
+					for box: Control in [v.hud.eyes_box, v.hud.bottom_panel, v.hud.decision_box]:
+						clear = clear and not (box.visible and bar.intersects(box.get_global_rect()))
+				_check(clear, "caméra : aucun panneau ne se chevauche en %d de haut" % h)
 			await _key(KEY_Y)
 			_check(not v.hud.eyes_box.visible, "caméra : la touche Y masque les images")
 			await _key(KEY_B)

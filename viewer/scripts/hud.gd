@@ -214,6 +214,9 @@ func _ready() -> void:
 	eyes = EyesPanel.new()
 	eyes_box.add_child(eyes)
 	eyes_box.visible = false
+	eyes_box.visibility_changed.connect(_place_events)
+	eyes_box.item_rect_changed.connect(_place_events)
+	get_viewport().size_changed.connect(_place_events)
 
 
 func _build_toolbar() -> void:
@@ -259,8 +262,6 @@ func set_events(on: bool, who: String) -> void:
 		return
 	events_bar = VBoxContainer.new()
 	events_bar.add_theme_constant_override("separation", 4)
-	events_bar.offset_left = 14
-	events_bar.offset_top = 346
 	add_child(events_bar)
 	var l := _label(14, Color(0.9, 0.92, 0.95))
 	l.text = "Provoquer"
@@ -273,6 +274,20 @@ func set_events(on: bool, who: String) -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func(): event_pressed.emit(e[1]))
 		events_bar.add_child(b)
+	_place_events()
+
+
+## Les boutons « Provoquer » passent sous les images de la caméra, ou à leur droite si la fenêtre est trop basse.
+func _place_events() -> void:
+	if events_bar == null:
+		return
+	var at := Vector2(14, 346)
+	if eyes_box.visible and eyes_box.anchor_left < 0.5:
+		var r := eyes_box.get_rect()
+		at = Vector2(14, r.end.y + 12)
+		if at.y + events_bar.get_combined_minimum_size().y > bottom_panel.get_rect().position.y - 8:
+			at = Vector2(r.end.x + 12, r.position.y)
+	events_bar.position = at
 
 
 func show_events(on: bool) -> void:
@@ -322,8 +337,6 @@ func show_eyes(on: bool) -> void:
 	eyes_box.visible = on
 	if eyes_button:
 		eyes_button.set_pressed_no_signal(on)
-	if events_bar:
-		events_bar.offset_top = 470 if on and eyes_box.anchor_left < 0.5 else 346
 
 
 func show_brain(on: bool) -> void:
