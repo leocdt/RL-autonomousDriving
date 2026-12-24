@@ -7,7 +7,7 @@ extends Node3D
 ## Touches : Espace pause | ← → ±5 s | + − vitesse | 1 poursuite | 2 dessus | 3 orbite (souris) |
 ##           4 cinéma | M mini-carte | I itinéraire | L perception et décisions | U interface |
 ##           R recommencer | H aide | F2 capture | N nouvelle course (launcher) | Échap menu ou quitter
-## Arguments : godot --path viewer -- --episode=/chemin/episode.json [--hour=16.5] [--cam=0..3]
+## Arguments : godot --path viewer -- --episode=/chemin/episode.json [--hour=16.5] [--cam=0..3]  [--bigmap=1]
 ##             [--screenshot=img.png --time=12.5] [--size=1600x900] [--speed=1] [--loop=0|1]
 ##             [--orbit=lacet,tangage,distance] [--target=x,y[,h]] [--hud=0] [--minimap=0]
 ##             [--quality=low] [--novsync --bench=10]   (détails dans viewer/README.md)
@@ -30,6 +30,8 @@ const CarAudio = preload("res://scripts/car_audio.gd")
 
 static var sound_on := false             # gardé d'une course à l'autre (touche S)
 const Perception = preload("res://scripts/perception.gd")
+const Boarding = preload("res://scripts/boarding.gd")
+const RideMap = preload("res://scripts/ride_map.gd")
 const Cockpit = preload("res://scripts/cockpit.gd")
 
 signal menu_requested                    # Échap, quand la course vient du launcher
@@ -109,8 +111,8 @@ var ego: Node3D
 var ego_lights: Array = []
 var cars := {}
 var region: RegionBuilder                 # grande région (taxi) : relief des ponts ; null ailleurs
-var client: Node3D                        # le passager du taxi
-var client_phase := 0.0
+var client: Boarding                      # le passager du taxi, et la portière
+var big_map: RideMap                      # toute la région (touche M)
 var highway: HighwayBuilder              # autoroute : géométrie de la route et circulation d'en face (null ailleurs)
 var car_dist := {}
 var peds := {}
@@ -549,8 +551,8 @@ func _prepare_route() -> void:
 		var r := _project(route, rs, Vector2(cw[0], cw[1]), INF, 3.2)
 		if r >= 0.0:
 			events.append({"s": r, "kind": "crosswalk", "id": i})
-	for s in data.get("turns", []):
-		events.append({"s": float(s), "kind": "turn", "id": -1})
+	for at in data.get("turns", []):
+		events.append({"s": float(at), "kind": "turn", "id": -1})
 	events.sort_custom(func(a, b): return a["s"] < b["s"])
 
 
@@ -628,6 +630,8 @@ func _setup_hud() -> void:
 		for a in OS.get_cmdline_user_args():
 			if a == "--minimap=0":
 				show_map = false
+			elif a == "--bigmap=1" and data.has("sketch"):
+				_toggle_big_map.call_deferred()
 	else:
 		hud.set_parking_mode(true)
 
@@ -683,6 +687,20 @@ func _toggle_brain() -> void:
 	show_brain = not show_brain
 	hud.show_brain(show_brain)
 	hud.show_decision(show_perception)
+
+
+## Taxi : toute la région en plein écran, la course continue derrière.
+func _toggle_big_map() -> void:
+	if big_map == null:
+		big_map = RideMap.new()
+		add_child(big_map)
+		var r: Dictionary = data["ride"]
+		big_map.show_ride(data["sketch"], data["route"], r["client"], r["dest"])
+		big_map.cancelled.connect(_toggle_big_map)
+		big_map.visible = false
+	big_map.visible = not big_map.visible
+	if big_map.visible:
+		big_map.fit()
 
 
 func _toggle_eyes() -> void:
@@ -748,7 +766,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5:
 				_set_camera(event.keycode - KEY_KP_1)
 			KEY_M:
-				show_map = not show_map
+				if data.has("sketch"):
+					_toggle_big_map()
+				else:
+					show_map = not show_map
 			KEY_I:
 				show_route = not show_route
 			KEY_L:
@@ -1233,6 +1254,13 @@ func _update_camera(target: Vector3, yaw: float, v: float, delta: float, snap: b
 						desired += Vector3(0, 1.9, 0)
 						break
 				look = target + fwd * 7.0 + Vector3(0, 1.1, 0)
+				if int(frames[i].get("go", [0])[0]) in [1, 3]:   # le passager monte ou descend : on se place derrière la portière
+					var right := Vector3(-fwd.z, 0, fwd.x)
+					var out := int(frames[i]["go"][0]) == 3            # à l'arrivée, un peu plus loin : on le voit partir et saluer
+					desired = target - fwd * (6.6 if out else 4.6) + right * (1.3 if out else 2.9) + Vector3(0, 2.15, 0)
+					look = target - fwd * 0.4 + right * (1.9 if out else 1.1) + Vector3(0, 0.8, 0)
+					fov = 52.0
+					k = 1.0 if snap else 1.0 - exp(-2.2 * delta)
 		1:
 			var h := 70.0 if view == "drive" else 26.0
 			var c := target if view == "drive" else orbit_center.lerp(target, 0.4)
@@ -1372,11 +1400,15 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 			if frames[j].has("cam"):
 				hud.eyes.show_picture(frames[j]["cam"])
 				break
+	if big_map and big_map.visible:
+		big_map.follow(Vector2(e[0], -float(e[1])), float(e[2]), minimap.route_from, fr["c"], int(fr["go"][0]), "Taxi  ·  " + _ride_txt(fr))
 	if minimap_panel:                                        # petite fenêtre : la carte laisse la place au réseau
 		minimap_panel.visible = show_map and not (show_brain and get_viewport().get_visible_rect().size.y < 780.0)
 	if show_brain:
 		var br := _brain_at(i) if view == "drive" else {}
-		hud.brain.show_state(br, fr["a"], silenced if from_menu and not preset.get("finished", true) else br.get("off", []), view == "parking")
+		var elsewhere := view == "parking" or fr.has("hw")
+		hud.brain.other = "Le réseau de stationnement" if view == "parking" else "Le réseau de l'autoroute"
+		hud.brain.show_state(br, fr["a"], silenced if from_menu and not preset.get("finished", true) else br.get("off", []), elsewhere)
 	hud.set_parking_mode(view == "parking")
 	if view == "parking":
 		var kind: String = parking.get("kind_name", data.get("scenario", ""))
@@ -1441,25 +1473,25 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		hud.set_banner_hint("")
 
 
-## Le passager du taxi : il attend sur le trottoir, monte par la portière droite, puis descend à l'arrivée.
+## Le passager du taxi : il attend sur le trottoir, monte par la portière arrière droite, puis descend à l'arrivée.
 func _apply_client(A: Dictionary, B: Dictionary, w: float, delta: float) -> void:
-	if client == null:
-		client = PedFactory.make_ped(7000 + int(data["options"]["seed"]) % 900)
-		add_child(client)
-	var p: Array = A["pax"]
+	var p: Array = (A["pax"] as Array).duplicate()
 	var q: Array = B["pax"]
-	client.visible = int(p[3]) != 2
-	if not client.visible:
+	if p.size() < 6:                                     # course enregistrée avant l'animation
 		return
-	var here := Vector2(p[0], p[1])
+	if client == null:
+		client = Boarding.new()
+		client.setup(self, int(data["options"]["seed"]))
+		CarFactory.fit_rear_door(ego)
 	if int(p[3]) == int(q[3]):
-		here = here.lerp(Vector2(q[0], q[1]), w)
-	client.position = WorldBuilder.v2(here, WorldBuilder.CURB_H if int(p[3]) == 0 else 0.06)
-	var moving := int(p[3]) in [1, 3] and Vector2(p[0], p[1]).distance_to(Vector2(q[0], q[1])) > 0.01
-	client.rotation.y = float(p[2]) + (0.0 if int(p[3]) != 0 else PI / 2.0)      # en attendant, il regarde la route
-	if moving and playing:
-		client_phase += delta * speed * 7.0
-	PedFactory.animate_ped(client, client_phase, moving, t)
+		p[4] = lerpf(p[4], q[4], w)
+	var home := WorldBuilder.v2(Vector2(p[0], p[1]))
+	var near := Vector2(home.x - ego.position.x, home.z - ego.position.z).length()
+	var town: bool = data["ride"].get("curb", [true, true])[1 if int(p[3]) == Boarding.LEAVE else 0]
+	var edge := float(data["map"]["road_half_width"]) - float(data["map"]["lane_width"]) / 2.0
+	client.update(ego, ego.rotation.y, p, delta * speed if playing else 0.0, t, near, edge, WorldBuilder.CURB_H if town else 0.02)
+	if int(A["go"][0]) in [1, 3]:
+		CarFactory.set_hazards(ego, fmod(t, 0.8) < 0.42)
 
 
 ## « dossier/fichier » du checkpoint (ex. bc_ppo/best.pt), ou le nom de la référence (expert…).
@@ -1480,7 +1512,7 @@ func _hud_ride(fr: Dictionary, _i: int) -> bool:
 	var stage := int(fr["go"][0])
 	var pink := Color(0.95, 0.45, 0.85)
 	if stage == 1:
-		hud.set_event("Le passager monte", pink, "portes ouvertes")
+		hud.set_event("Le passager monte", pink, "portière arrière droite")
 		return true
 	if stage == 3:
 		hud.set_event("Le passager descend", pink, "bonne journée !")

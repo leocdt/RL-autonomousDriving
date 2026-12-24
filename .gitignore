@@ -29,6 +29,7 @@ runs/lidar/*
 !runs/priorites/
 runs/priorites/*
 !runs/priorites/final.pt
+!runs/priorites/cerveau.json
 !runs/yeux/
 runs/yeux/*
 !runs/yeux/final.pt

@@ -8,6 +8,7 @@ Images : celles de la ville, ou celles de l'autoroute (`hw`) ; plus `go` : [éta
 """
 from __future__ import annotations
 
+import os
 import pickle
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from ..sim.drive_env import CAR_LEN, REASONS as ROAD_REASONS
 from ..sim.drive_env import DriveConfig
 from ..sim.highway import GOAL as HW_GOAL
 from ..sim.highway import LANE_W, REASONS as HW_REASONS
-from ..sim.highway import RUNNING, SHOULDER, HighwayConfig, HighwayEnv
+from ..sim.highway import RUNNING, SHOULDER, TRAINING_OFF, HighwayConfig, HighwayEnv
 from ..world.decor import generate_decor
 from ..world.pool import C_S, DEFAULT_CACHE, E_KIND, E_S, MapPool
 from ..world.region import (ACCEL, BRIDGE, CITY_A, CITY_B, COUNTRY, DECEL, EAST, LINK, MEDIAN, RAMPS, Region, Spot, generate_region, plan)
@@ -31,7 +32,9 @@ from .crowd import Strollers
 VERSION = 6
 TO_CLIENT, BOARDING, RIDING, LEAVING = range(4)
 WAIT, WALK, INSIDE, OUT = range(4)                 # passager : attend, marche vers la voiture, à bord, s'éloigne
-BOARD_S, LEAVE_S = 5.0, 3.5
+# durées de la montée et de la descente (s) ; l'animation elle-même est dans viewer/scripts/boarding.gd
+WALK_V, START_S, ENTER_S, EXIT_AT, CLOSE_S, WAVE_S = 1.35, 0.3, 1.9, 0.9, 1.3, 1.6
+BY_DOOR, AROUND = np.array([-1.0, 1.32]), np.array([-1.65, 2.0])       # (vers l'avant, vers la droite) : à la portière, et autour d'elle
 CURB = ROAD_HALF_WIDTH + 1.4                       # le passager attend sur le trottoir
 
 
@@ -45,7 +48,7 @@ def load_region(seed: int, cache: Path | str = DEFAULT_CACHE) -> tuple[Region, d
     region = generate_region(seed)
     out = region, describe(region)
     f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(f".{id(out)}.tmp")
+    tmp = f.with_suffix(f".{os.getpid()}.tmp")
     with open(tmp, "wb") as h:
         pickle.dump(out, h, protocol=pickle.HIGHEST_PROTOCOL)
     tmp.rename(f)
@@ -54,7 +57,10 @@ def load_region(seed: int, cache: Path | str = DEFAULT_CACHE) -> tuple[Region, d
 
 def picture(seed: int) -> dict:
     """La région vue du ciel, en plus léger : pour choisir le passager et la destination."""
-    region, world = load_region(seed)
+    return _sketch(*load_region(seed))
+
+
+def _sketch(region: Region, world: dict) -> dict:
     X, zone = region.net.nodes, region.node_zone
     towns = [[*(X[zone == z].min(0) - 34), *(X[zone == z].max(0) + 34)] for z in (CITY_A, CITY_B)]
     labels = [[float(X[zone == z][:, 0].mean()), float(X[zone == z][:, 1].max()) + 70.0, region.names[z]] for z in (CITY_A, COUNTRY, CITY_B)]
@@ -390,8 +396,8 @@ class Ride:
         keep = {k: tuple(v) if isinstance(v, list) else v for k, v in ck["env_cfg"].items() if k in HighwayConfig.__dataclass_fields__ and k != "num_envs"}
         rain, fog = o["weather"] == "rain", o["weather"] == "fog"
         self.hw_repeat = int(keep.get("action_repeat", 2))
-        self.hw_cfg = HighwayConfig(**{**keep, "num_envs": 1, "action_repeat": 1, "strict": False, "difficulty": 1.0, "density": hw.DENSITY[o["traffic"]],
-                                       "entry": 0.0, "exit": 0.0, "drill": 0.0, "panic": hw.PANIC[o["surprises"]], "wet": float(rain), "fog": float(fog),
+        self.hw_cfg = HighwayConfig(**{**keep, **TRAINING_OFF, "num_envs": 1, "action_repeat": 1, "difficulty": 1.0, "density": hw.DENSITY[o["traffic"]],
+                                       "entry": 0.0, "exit": 0.0, "panic": hw.PANIC[o["surprises"]], "wet": float(rain), "fog": float(fog),
                                        "noise": 1.0 if rain else (1.5 if fog else 0.0), "max_episode_s": 1800.0})
 
     def header(self, policy: str) -> dict:
@@ -399,6 +405,7 @@ class Ride:
         spots = {k: R2(place(R, s, CURB)) for k, s in (("start", self.start), ("client", self.client), ("dest", self.dest))}
         return {"version": 2, "dt": self.env.cfg.dt, "policy": policy, "scenario": "taxi", "options": self.o, "map": self.world, "route": R2(self.line),
                 "events": self.events, "ride": {**spots, "length": round(self.total), "first": round(self.legs_until(1)),
+                                                "curb": [bool(R.zone[q.road] in (CITY_A, CITY_B)) for q in (self.client, self.dest)],
                                                 "highway": any(q["fast"] for q in self.legs)},
                 "sense": {"angles": R2(self.env.ray_angles), "range": self.env.cfg.ray_range, "preview": list(self.env.cfg.preview_dists)}}
 
@@ -408,23 +415,30 @@ class Ride:
 
 
 def run(engine, o: dict, ctl, policy: str):
-    from .engine import STOP_GAP, Explainer, _Recorder
+    from ..brain import MappedBrain
+    from .engine import DRIVE_CKPT, ROOT, STOP_GAP, Explainer, Scope, _Recorder
     ride = Ride(engine, o)
     env, R, dt = ride.env, ride.region, ride.env.cfg.dt
-    explain, rec = Explainer(env, ride.agent), _Recorder(env, 0, ride.walkers)
+    brain = MappedBrain.load(ride.agent, ROOT / DRIVE_CKPT["prio"])            # celui des routes ; l'autoroute a son propre réseau
+    ctl.silenced = set(o.get("silenced") or ())
+    explain, rec = Explainer(env, brain or ride.agent), _Recorder(env, 0, ride.walkers)
+    scope = Scope(env, brain, explain) if brain else None
     header = ride.header(policy)
-    pax = dict(state=WAIT, t=0.0, home=place(R, ride.client, CURB), out=place(R, ride.dest, CURB))
+    header["sketch"] = _sketch(R, ride.world)
+    if scope:
+        header["brain"] = scope.header()
+    pax = dict(state=WAIT, t=0.0, walk=1.0, home=place(R, ride.client, CURB), out=place(R, ride.dest, CURB))
     first, batch, clock, reason, back = True, [], 0, "timeout", None           # back : autoroute qu'on vient de quitter, encore visible
 
     def client(state: int) -> list:
         x, y, h = pax["out"] if state >= OUT else pax["home"]
-        if pax["state"] in (WALK, OUT):
-            u = min(pax["t"] / (3.2 if pax["state"] == WALK else 2.8), 1.0)
-            cx, cy = float(env.x[0]) + 1.25 * np.sin(env.yaw[0]), float(env.y[0]) - 1.25 * np.cos(env.yaw[0])       # portière droite
-            u = u if pax["state"] == WALK else 1.0 - u
-            x, y = x + (cx - x) * u, y + (cy - y) * u
-            h = float(np.arctan2(cy - y, cx - x)) + (0.0 if pax["state"] == WALK else np.pi)
-        return [*R2([x, y, h]), pax["state"]]
+        return [*R2([x, y, h]), pax["state"], round(pax["t"], 2), round(pax["walk"], 2)]
+
+    def walk_s(spot) -> float:
+        """Temps pour aller du trottoir à la portière, en la contournant."""
+        dx, dy, c, s = spot[0] - float(env.x[0]), spot[1] - float(env.y[0]), float(np.cos(env.yaw[0])), float(np.sin(env.yaw[0]))
+        home = np.array([c * dx + s * dy, s * dx - c * dy])
+        return max(float(np.linalg.norm(home - AROUND) + np.linalg.norm(AROUND - BY_DOOR)) / WALK_V, 0.8)
 
     def emit(fr: dict, stage: int, done: float):
         nonlocal first, batch
@@ -502,8 +516,14 @@ def run(engine, o: dict, ctl, policy: str):
             if k % ride.repeat == 0:
                 town = env.in_town()
                 env.traffic.count, env.traffic.radius = (env.traffic.k, 150.0) if town else (max(env.traffic.k * 2 // 5, 4), 300.0)
-                decision = explain(env._observe(np.arange(1)) if k == 0 else obs)
+                obs = env._observe(np.arange(1)) if k == 0 else obs
+                if scope:
+                    brain.set_groups(ctl.silenced)
+                    scope.update(obs)
+                decision = explain(obs)
             fr = rec.frame(decision)
+            if scope and k % ride.repeat == 0:
+                fr["br"] = scope.last
             if nxt and "sim" in nxt:
                 nxt["sim"].drift(s - leg["s1"], -60.0 if leg["s1"] - s > 120 else -LANE_W / 2, float(env.v[0]))
                 fr["c"] += nxt["rec"].cars()
@@ -537,11 +557,11 @@ def run(engine, o: dict, ctl, policy: str):
         env.v[:] = 0.0
         stage = BOARDING if leg["trip"] == 0 else LEAVING
         pax.update(state=WALK if stage == BOARDING else OUT, t=0.0)
+        pax["walk"] = walk_s(pax["home"] if stage == BOARDING else pax["out"])
+        still_s = START_S + pax["walk"] + ENTER_S + CLOSE_S if stage == BOARDING else EXIT_AT + ENTER_S + pax["walk"] + WAVE_S
         still = (np.zeros((1, 2), np.float32), 0.0, [0.0] * 4)
-        for _ in range(int((BOARD_S if stage == BOARDING else LEAVE_S) / dt)):
+        for _ in range(int(still_s / dt)):
             pax["t"] += dt
-            if stage == BOARDING and pax["t"] > 3.2:
-                pax["state"] = INSIDE
             env.tick_world(float(env.x[0]), float(env.y[0]), float(env.yaw[0]), 0.0)
             yield from emit(rec.frame(still), stage, leg["off"] + float(env.s[0]))
             ctl.sync(clock * dt)
@@ -549,6 +569,7 @@ def run(engine, o: dict, ctl, policy: str):
         if stage == LEAVING:
             reason = "arrived"
             break
+        pax.update(state=INSIDE, t=0.0)
         stage, env.park_line = RIDING, None
     if batch:
         yield {"type": "frames", "frames": batch}

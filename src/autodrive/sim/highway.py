@@ -53,6 +53,8 @@ class HighwayConfig:
     noise: float = 0.0                 # bruit des distances (1 : 2 % d'erreur)
     drill: float = 0.0                 # entraînement : part de départs derrière un véhicule lent, la moitié déjà en train de déboîter
     squeeze: float = 0.0               # entraînement : part de départs près d'une sortie, une voiture à notre hauteur sur la voie de droite
+    abreast: float = 0.0               # entraînement : part d'insertions qui commencent avec un véhicule (souvent un camion) à notre hauteur
+    obs_near: bool = False             # distances précises de près : « il me chevauche encore de 3 m » et « il est passé de 3 m » se ressemblaient trop
     strict: bool = False               # entraînement : se rabattre ou déboîter sans la place est une faute certaine
     # véhicule
     lat_accel: float = 3.0             # accélération latérale au braquage maximal (m/s²)
@@ -72,6 +74,10 @@ class HighwayConfig:
     r_goal: float = 3.0
     r_crash: float = -10.0
     r_fault: float = -6.0
+
+
+# réglages réservés à l'entraînement, à couper pour mesurer ou pour jouer
+TRAINING_OFF = dict(strict=False, drill=0.0, squeeze=0.0, abreast=0.0)
 
 
 def idm(v, v0, gap, dv, headway, a_max=1.4, b=2.0, s0=2.5):
@@ -119,7 +125,7 @@ class HighwayEnv:
         self.cut_t = z()                                # temps écoulé depuis le dernier changement de voie
         self.passed = z(np.int64)                       # véhicules dépassés
         self.ep_return, self.ep_v = z(np.float64), z(np.float64)
-        sizes = [("ego", 9), ("lane", 5), ("route", 5), ("bend", 4), ("cars", 6 * 6)]
+        sizes = [("ego", 9), ("lane", 5), ("route", 5), ("bend", 4), ("cars", 6 * 6)] + [("near", 6)] * cfg.obs_near
         self.obs_slices, o = {}, 0
         for name, size in sizes:
             self.obs_slices[name] = slice(o, o + size)
@@ -177,6 +183,8 @@ class HighwayEnv:
             self._drills(e[(rng.random(k) < cfg.drill) & ~enter])
         if cfg.squeeze > 0:
             self._squeezes(e[(rng.random(k) < cfg.squeeze) & ~enter])
+        if cfg.abreast > 0:
+            self._abreasts(e[(rng.random(k) < cfg.abreast) & enter])
         for _ in range(self.k):
             self._spawn(e, first=True)
         self.cover[e] = self._ego_cover()[e]
@@ -220,8 +228,28 @@ class HighwayEnv:
         self.v[e] = rng.uniform(22.5, 31.0, k)
         v = self.v[e] + rng.normal(0, 0.8, k)
         beside = rng.uniform(-11.0, 11.0, k)
-        for j, (kind, ds, lane, there) in enumerate(((CAR, beside, 0, np.ones(k, bool)), (TRUCK, beside + rng.uniform(30.0, 60.0, k), 0, rng.random(k) < 0.7),
-                                                     (TRUCK, rng.uniform(35.0, 70.0, k), 1, rng.random(k) < 0.4), (CAR, beside - rng.uniform(22.0, 55.0, k), 0, rng.random(k) < 0.5))):
+        self._put(e, v, ((CAR, beside, 0, np.ones(k, bool)), (TRUCK, beside + rng.uniform(30.0, 60.0, k), 0, rng.random(k) < 0.7),
+                         (TRUCK, rng.uniform(35.0, 70.0, k), 1, rng.random(k) < 0.4), (CAR, beside - rng.uniform(22.0, 55.0, k), 0, rng.random(k) < 0.5)))
+
+    def _abreasts(self, e: np.ndarray):
+        """Voie d'accélération, un véhicule à notre hauteur sur la voie de droite : le laisser passer ou le devancer, mais ne pas se rabattre
+        dessus. Souvent un autre le suit de près, et il faut alors choisir le bon trou."""
+        rng, k = self.rng, len(e)
+        if not k:
+            return
+        self.on[e] = False
+        self.entry_end[e] = rng.uniform(110.0, 280.0, k)
+        self.v[e] = rng.uniform(17.0, 26.0, k)
+        truck, beside = rng.random(k) < 0.65, rng.uniform(-14.0, 14.0, k)
+        v = np.clip(self.v[e] + rng.normal(0, 1.5, k), 18.0, np.where(truck, 25.0, 30.0))
+        behind = beside - rng.uniform(18.0, 55.0, k)
+        self._put(e, v, ((TRUCK, beside, 0, truck), (CAR, beside, 0, ~truck), (TRUCK, behind, 0, rng.random(k) < 0.25), (CAR, behind - 22.0, 0, rng.random(k) < 0.5),
+                         (CAR, beside + rng.uniform(25.0, 60.0, k), 0, rng.random(k) < 0.5), (CAR, rng.uniform(-30.0, 30.0, k), 1, rng.random(k) < 0.5)))
+
+    def _put(self, e, v, rows):
+        """Place des véhicules autour de l'agent : (type, distance devant lui, voie, présent)."""
+        rng = self.rng
+        for j, (kind, ds, lane, there) in enumerate(rows):
             i, d = e[there], ds[there]
             m = len(i)
             self.on[i, j], self.os[i, j], self.oy[i, j], self.ov[i, j] = True, self.s[i] + d, (lane + 0.5) * LANE_W, v[there]
@@ -432,6 +460,8 @@ class HighwayEnv:
                           np.where(there, np.exp(-np.clip(ttc, 0, 20) / 4.0), 0.0), there & (self.okind[e][r, j] == TRUCK),
                           np.where(there, np.clip(drift, -3.5, 3.5) / 3.5, 0.0)], -1)
         out[:, sl["cars"]] = feats.reshape(k, -1)
+        if cfg.obs_near:
+            out[:, sl["near"]] = np.where(there, np.clip(d / 8.0, -2, 2) / 2.0, 1.0).reshape(k, -1)
         return out
 
     def limit(self, e=slice(None)):

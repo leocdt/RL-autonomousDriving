@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..export3d import R2
-from ..sim.highway import (CAR, EGO_L, FAST, LANE_W, LENGTH, REASONS, RUNNING, SHOULDER, TRUCK, WIDTH, HighwayConfig, HighwayEnv)
+from ..sim.highway import (TRAINING_OFF, CAR, EGO_L, FAST, LANE_W, LENGTH, REASONS, RUNNING, SHOULDER, TRUCK, WIDTH, HighwayConfig, HighwayEnv)
 
 HIGHWAY_CKPT = "runs/autoroute/final.pt"
 DENSITY = ((0.35, 0.45), (0.65, 0.75), (0.95, 1.0))            # circulation légère, dense, très dense
@@ -89,6 +89,10 @@ class Why:
         gone = np.array([0, 1.8, 0, 0, 0, 0], np.float32)
         self.erase = [[(c + 12, gone)], [(c + 24, gone), (c + 30, gone)], [(c, gone), (c + 6, gone)],
                       [(r, np.array([1, 0, 1, 0], np.float32))]]
+        if "near" in env.obs_slices:                               # distances précises : (droite, sa voie, gauche) x (devant, derrière)
+            a, one = env.obs_slices["near"].start, np.ones(1, np.float32)
+            for k, at in ((0, (2,)), (1, (4, 5)), (2, (0, 1))):
+                self.erase[k] += [(a + q, one) for q in at]
 
     def kmh(self, a):
         return (a + 1) / 2 * 1.1 * float(self.env.vlim[0]) * 3.6
@@ -200,7 +204,7 @@ def run(agent, env_cfg: dict, o: dict, ctl, policy: str):
     keep = {k: v for k, v in env_cfg.items() if k in HighwayConfig.__dataclass_fields__ and k != "num_envs"}
     keep = {k: tuple(v) if isinstance(v, list) else v for k, v in keep.items()}
     rain, fog = o["weather"] == "rain", o["weather"] == "fog"
-    cfg = HighwayConfig(**{**keep, "num_envs": 1, "action_repeat": 1, "strict": False, "difficulty": 1.0, "density": DENSITY[o["traffic"]],
+    cfg = HighwayConfig(**{**keep, **TRAINING_OFF, "num_envs": 1, "action_repeat": 1, "difficulty": 1.0, "density": DENSITY[o["traffic"]],
                            "entry": 1.0, "exit": 1.0, "panic": PANIC[o["surprises"]], "wet": float(rain), "fog": float(fog),
                            "noise": 1.0 if rain else (1.5 if fog else 0.0), "max_episode_s": 600.0})
     env = HighwayEnv(cfg, seed=int(rng.integers(1 << 31)))

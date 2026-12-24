@@ -121,3 +121,32 @@ def test_squeeze_drills_put_a_car_beside_us_near_the_exit():
     assert (env.lane_of(env.y) == 1).all() and (env.exit_s < 900.0).all()
     _, why = env._step_once(np.zeros((64, 2), np.float32))
     assert (why == RUNNING).all()                              # personne ne se touche au départ
+
+
+def test_abreast_drills_put_a_vehicle_beside_us_on_the_slip_road():
+    env = HighwayEnv(HighwayConfig(num_envs=64, abreast=1.0, entry=1.0, obs_near=True), seed=2)
+    env.reset()
+    ds = np.where(env.on & (env.olane == 0), np.abs(env.os - env.s[:, None]), 1e6)
+    beside = ds.argmin(1)
+    assert (ds.min(1) <= 14.0).all() and (env.lane_of(env.y) == -1).all()
+    assert 0.4 < (env.okind[np.arange(64), beside] == TRUCK).mean() < 0.9
+    _, why = env._step_once(np.zeros((64, 2), np.float32))
+    assert (why == RUNNING).all()
+
+
+def test_near_distances_tell_alongside_from_clear():
+    """Un camion qui nous chevauche encore de 3 m, ou passé de 3 m : l'écart doit se voir, il décide de l'insertion."""
+    env = HighwayEnv(HighwayConfig(num_envs=2, obs_near=True, **EMPTY | dict(entry=1.0)), seed=0)
+    env.reset()
+    env.on[:], env.v[:] = False, 22.0
+    env.on[:, 0], env.okind[:, 0], env.olane[:, 0], env.oL[:, 0], env.oW[:, 0] = True, TRUCK, 0, LENGTH[TRUCK], WIDTH[TRUCK]
+    env.oy[:, 0], env.ov[:, 0], touch = LANE_W / 2, 22.0, (LENGTH[TRUCK] + 4.6) / 2
+    env.os[:, 0] = env.s + touch + np.array([-3.0, 3.0])
+    near, cars = (env._observe(np.arange(2))[:, env.obs_slices[k]] for k in ("near", "cars"))
+    assert abs(near[1] - near[0]).max() > 0.3 and abs(cars[1] - cars[0]).max() < 0.1      # l'ancienne mesure bouge à peine
+
+
+def test_training_drills_are_off_in_the_launcher():
+    from autodrive.sim.highway import TRAINING_OFF
+    assert all(not v and getattr(HighwayConfig(), k) == v for k, v in TRAINING_OFF.items())
+    assert {"drill", "squeeze", "abreast", "strict"} <= set(TRAINING_OFF)

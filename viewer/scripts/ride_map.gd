@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Carte d'une région, pour commander le taxi : un clic pour le passager, un clic pour sa destination.
 ## Molette : zoom ; glisser : déplacer la carte ; clic droit : reprendre le dernier point.
+## Pendant la course (touche M), la même carte montre où en est la voiture : voir `show_ride`.
 
 signal chosen(client: Vector2, dest: Vector2)
 signal cancelled
@@ -29,11 +30,21 @@ var car := Vector2.INF
 var hover := Vector2.INF
 var press := Vector2.INF
 var dragging := false
+var row: HBoxContainer
+var back: ColorRect
+var live := false                         # course en cours : on regarde, on ne choisit plus
+var route := PackedVector2Array()
+var done := 0                             # points de l'itinéraire déjà parcourus
+var heading := 0.0
+var others: Array = []
+var stage := 0
+var low := Vector2.ZERO                   # coins de la région
+var high := Vector2.ZERO
 
 
 func _ready() -> void:
 	layer = 30
-	var back := ColorRect.new()
+	back = ColorRect.new()
 	back.color = Color(0.075, 0.095, 0.11)
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
@@ -62,7 +73,7 @@ func _ready() -> void:
 	col.add_child(title)
 	hint = _label("La première fois, elle met une quinzaine de secondes à se construire.", 14, DIM)
 	col.add_child(hint)
-	var row := HBoxContainer.new()
+	row = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
 	go = _button("Appeler la voiture", ACCENT)
@@ -134,14 +145,46 @@ func setup(region: Dictionary, start: Vector2) -> void:
 		var x := Vector2.from_angle(-float(b[4])) * float(b[2]) / 2.0
 		var y := x.orthogonal().normalized() * float(b[3]) / 2.0
 		homes.append(PackedVector2Array([c + x + y, c + x - y, c - x - y, c - x + y]))
-	middle = (lo + hi) / 2.0
-	var room := board.size - Vector2(80, 200)
-	zoom = clampf(minf(room.x / (hi.x - lo.x), room.y / (hi.y - lo.y)), 0.05, 4.0)
-	middle.y -= 40.0 / zoom
+	low = lo
+	high = hi
+	fit()
 	_refresh()
 
 
+## Toute la région à l'écran.
+func fit() -> void:
+	var room := board.size - Vector2(80, 200)
+	middle = (low + high) / 2.0
+	zoom = clampf(minf(room.x / (high.x - low.x), room.y / (high.y - low.y)), 0.05, 4.0)
+	middle.y -= 40.0 / zoom
+	board.queue_redraw()
+
+
+## Pendant la course : itinéraire, passager, destination, et la voiture qui avance (`follow`).
+func show_ride(region: Dictionary, line: Array, client: Array, dest: Array) -> void:
+	live = true
+	row.visible = false
+	back.color.a = 0.95
+	for p in line:
+		route.append(Vector2(p[0], -float(p[1])))
+	picks = [Vector2(client[0], -float(client[1])), Vector2(dest[0], -float(dest[1]))]
+	setup(region, Vector2.INF)
+
+
+func follow(at: Vector2, yaw: float, passed: int, traffic: Array, step: int, txt: String) -> void:
+	car = at
+	heading = -yaw
+	done = passed
+	others = traffic
+	stage = step
+	title.text = txt
+	board.queue_redraw()
+
+
 func _refresh() -> void:
+	if live:
+		hint.text = "M ou Échap : fermer · molette : zoom · glisser : déplacer"
+		return
 	go.visible = picks.size() == 2
 	redo.visible = not picks.is_empty()
 	title.text = ["Où est le passager ?", "Où veut-il aller ?", "Prêt"][picks.size()]
@@ -188,10 +231,10 @@ func _input_board(e: InputEvent) -> void:
 				press = e.position
 				dragging = false
 			elif press != Vector2.INF:
-				if not dragging and picks.size() < 2:
+				if not dragging and not live and picks.size() < 2:
 					pick(to_world(e.position))
 				press = Vector2.INF
-		elif e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and not picks.is_empty():
+		elif e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and not live and not picks.is_empty():
 			picks.pop_back()
 			_refresh()
 	elif e is InputEventMouseMotion:
@@ -230,11 +273,13 @@ func _confirm() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if not visible:
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			cancelled.emit()
-		elif e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		elif not live and e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			get_viewport().set_input_as_handled()
 			_confirm()
 
@@ -254,6 +299,15 @@ func _paint() -> void:
 	for r in roads:
 		var col: Color = [Color(0.62, 0.65, 0.7), Color(0.6, 0.58, 0.45), Color(0.62, 0.65, 0.7), Color(0.72, 0.66, 0.42), Color(0.36, 0.56, 0.9), Color(0.72, 0.66, 0.42)][r["zone"]]
 		board.draw_polyline(r["pts"], col, maxf(7.0, 1.8 * thin))
+	if route.size() > 1:
+		var here := clampi(done, 0, route.size() - 1)
+		if here > 0:
+			board.draw_polyline(route.slice(0, here + 1), Color(0.5, 0.42, 0.5, 0.9), maxf(6.0, 3.0 * thin), true)
+		if here < route.size() - 1:
+			board.draw_polyline(route.slice(here), Color(0.05, 0.03, 0.06, 0.9), maxf(13.0, 7.5 * thin), true)
+			board.draw_polyline(route.slice(here), Color(1.0, 0.62, 0.2), maxf(9.0, 4.5 * thin), true)
+	for c in others:
+		board.draw_circle(Vector2(c[1], -float(c[2])), maxf(2.2, 1.6 * thin), Color(1, 1, 1, 0.75))
 	board.draw_set_transform(Vector2.ZERO)
 	var font := ThemeDB.fallback_font
 	for t in data["labels"]:
@@ -261,6 +315,19 @@ func _paint() -> void:
 		var w := font.get_string_size(t[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		board.draw_string_outline(font, at - Vector2(w / 2.0, 0), t[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 7, Color(0.03, 0.04, 0.06, 0.9))
 		board.draw_string(font, at - Vector2(w / 2.0, 0), t[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, INK)
+	if live:
+		if stage < 2:
+			_pin(picks[0], PINK, "Passager")
+		_pin(picks[1], GREEN, "Destination")
+		if car != Vector2.INF:
+			var c := to_screen(car)
+			var f := Vector2.from_angle(heading)
+			var side := f.orthogonal()
+			board.draw_circle(c, 17.0, Color(CAR, 0.25))
+			var arrow := PackedVector2Array([c + f * 14.0, c - f * 9.0 + side * 9.0, c - f * 4.0, c - f * 9.0 - side * 9.0])
+			board.draw_colored_polygon(arrow, CAR)
+			board.draw_polyline(arrow + PackedVector2Array([arrow[0]]), Color.WHITE, 1.5, true)
+		return
 	if car != Vector2.INF:
 		_pin(Vector2(car.x, -car.y), CAR, "Taxi")
 	if hover != Vector2.INF:

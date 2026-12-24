@@ -20,6 +20,7 @@ import torch
 from autodrive.brain import MappedBrain, map_path
 from autodrive.evaluate import EVAL_OVERRIDES, SCENARIOS
 from autodrive.rl.ppo import Agent
+from autodrive.sim.cross import SEEN
 from autodrive.sim.drive_env import NO_EVENT, DriveConfig, DriveEnv
 from autodrive.sim.hazards import ACTIVE, PARKED
 from autodrive.world.pool import MapPool
@@ -27,10 +28,13 @@ from autodrive.world.pool import MapPool
 WORKERS, MAPS, STEPS, KEEP = 8, 8, 900, 1000
 SIZE = 20                                       # neurones par zone
 # situation -> sortie du réseau qu'elle change (0 volant, 1 vitesse)
-SITUATIONS = {"feu": 1, "stop": 1, "pietons": 1, "voiture": 1, "imprevu": 1, "virage": 0, "mal_garee": 0}
+SITUATIONS = {"feu": 1, "stop": 1, "pietons": 1, "voiture": 1, "imprevu": 1, "virage": 0, "mal_garee": 0, "priorite": 1}
 ZONES = [("regles", "Feux et stops", ("feu", "stop")),
          ("obstacles", "Piétons, voitures, imprévus", ("pietons", "voiture", "imprevu")),
          ("volant", "Volant", ("virage", "mal_garee"))]
+# le modèle « priorités », appris de zéro, s'est organisé autrement : les imprévus et les priorités partagent les neurones des feux
+ZONES_PRIO = [("regles", "Feux, priorités, imprévus", ("feu", "stop", "priorite", "imprevu")),
+              ("obstacles", "Piétons, voitures", ("pietons", "voiture")), ZONES[2]]
 MIN_EFFECT = {1: 0.15, 0: 0.15}                 # écart minimal de décision pour retenir un instant
 
 
@@ -74,6 +78,10 @@ def situations(env: DriveEnv):
     c = without(env, "hazard")
     out["imprevu"] = c, hz & (env.hazards.kind != PARKED)
     out["mal_garee"] = c, hz & (env.hazards.kind == PARKED)
+    if env.cross is not None:                                     # modèle « priorités » : sans les voitures à laisser passer
+        c, k = o.copy(), sl["cross"].start
+        c[:, k:k + SEEN * 6] = 0.0
+        out["priorite"] = c, (o[:, k] > 0.5) & (env.cross.ev >= 0)
     c = o.copy()
     c[:, sl["preview_xy"]] = np.r_[np.array(cfg.preview_dists), np.zeros(len(cfg.preview_dists))] / 50.0
     out["virage"] = c, ~hz
@@ -90,7 +98,10 @@ def collect(job):
     kw.update(preview_dists=tuple(kw["preview_dists"]))
     kw.update({**EVAL_OVERRIDES, **SCENARIOS["tout"]}, hazard_prob=0.7, hazard_gap=(50.0, 200.0), hazard_brake=(3.0, 7.0),
               hazard_parked=0.3, oncoming=0.6, lead_panic=0.01, max_episode_s=150.0)
-    env = DriveEnv(MapPool.build(range(part * MAPS, (part + 1) * MAPS), routes_per_map=16, verbose=False),
+    cross = bool(kw.get("obs_cross", False))                      # ce modèle a appris les priorités : il faut lui en montrer
+    if cross:
+        kw.update(cross=True, cross_none=0.2, cross_flow=(0.05, 0.3))
+    env = DriveEnv(MapPool.build(range(part * MAPS, (part + 1) * MAPS), routes_per_map=16, verbose=False, priorities=cross),
                    DriveConfig(num_envs=128, **kw), seed=part)
     obs = env.reset()
     kept, free = {k: [] for k in SITUATIONS}, []
@@ -106,7 +117,7 @@ def collect(job):
         obs = env.step(agent(obs))[0]
     rng = np.random.default_rng(part)
     pick = lambda q, n: q[rng.permutation(len(q))[:n]]  # noqa: E731
-    return {k: pick(np.concatenate(v), KEEP) for k, v in kept.items()}, pick(np.concatenate(free), 3 * KEEP)
+    return {k: pick(np.concatenate(v), KEEP) for k, v in kept.items() if v}, pick(np.concatenate(free), 3 * KEEP)
 
 
 # ------------------------------------------------------------------------------------------- attribution
@@ -139,7 +150,7 @@ def remaining(brain, pairs: np.ndarray, out: int) -> float:
 def main(path: str):
     with ProcessPoolExecutor(WORKERS) as pool:
         parts = list(pool.map(collect, [(path, k) for k in range(WORKERS)]))
-    states = {k: np.concatenate([p[0][k] for p in parts]) for k in SITUATIONS}
+    states = {k: np.concatenate([p[0][k] for p in parts]) for k in SITUATIONS if all(k in p[0] for p in parts)}
     free = np.concatenate([p[1] for p in parts])
     states = {k: v for k, v in states.items() if len(v) >= 200}   # v10 ne réagit pas aux voitures mal garées
     agent, _ = Agent.load(path)
@@ -154,9 +165,10 @@ def main(path: str):
     part = {k: shares(model, torch.from_numpy(v), SITUATIONS[k]) for k, v in states.items()}
 
     # Zones : fort sur ses situations, faible sur toutes les autres
-    fam = [np.stack([np.mean([part[s][k] for s in sits if s in part], 0) for _, _, sits in ZONES]) for k in (0, 1)]
+    zones = ZONES_PRIO if "priorite" in states else ZONES
+    fam = [np.stack([np.mean([part[s][k] for s in sits if s in part], 0) for _, _, sits in zones]) for k in (0, 1)]
     groups, taken = [], set()
-    for z, (key, label, sits) in enumerate(ZONES):
+    for z, (key, label, sits) in enumerate(zones):
         inside = np.mean([part[s][1] for s in sits if s in part], 0)
         outside = np.maximum([part[s][1] for s in part if s not in sits], 0).max(0)
         order = [int(i) for i in np.argsort(outside - inside) if int(i) not in taken][:SIZE]

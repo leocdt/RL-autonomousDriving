@@ -13,6 +13,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from autodrive.live.ride import load_region
+from autodrive.memory import workers
+
 REGIONS = (1, 2, 3)
 _engine = None
 
@@ -40,7 +43,9 @@ def drive(job):
 if __name__ == "__main__":
     arg = [int(x) for x in sys.argv[1:]] + [24, 1, 1, 0, 6, 0][len(sys.argv) - 1:]
     n, traffic, crowd, surprises, jobs, first = arg
-    with ProcessPoolExecutor(jobs) as ex:
+    for r in REGIONS:                                # une seule fois, avant de lancer les processus
+        load_region(r)
+    with ProcessPoolExecutor(workers(jobs, 1.8)) as ex:
         res = list(ex.map(drive, [(first + s, traffic, crowd, surprises) for s in range(n)]))
     ok = [r for r in res if r["reason"] == "arrived"]
     fast = [r for r in res if r["highway"]]

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import pickle
 
 import numpy as np
@@ -52,7 +53,7 @@ class CrossTables:
         self._build(pool)
         if cache:
             path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(f".{np.random.randint(1 << 30)}.tmp")
+            tmp = path.with_suffix(f".{os.getpid()}.tmp")
             with open(tmp, "wb") as f:
                 pickle.dump(self.__dict__, f, protocol=pickle.HIGHEST_PROTOCOL)
             tmp.rename(path)

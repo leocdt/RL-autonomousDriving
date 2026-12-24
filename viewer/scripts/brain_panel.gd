@@ -30,7 +30,8 @@ var level := PackedFloat32Array()        # activité affichée (lissée)
 var state: Dictionary = {}
 var action: Array = [0.0, 0.0]
 var wanted: Array = []                   # zones que l'utilisateur veut éteintes (l'effet suit d'une seconde)
-var asleep := false                      # le réseau de stationnement conduit
+var asleep := false                      # un autre réseau conduit (stationnement, autoroute)
+var other := "Le réseau de stationnement"
 var hover := -1
 
 
@@ -157,7 +158,7 @@ func _draw() -> void:
 
 	draw_line(Vector2(0, 408), Vector2(W, 408), FAINT, 1.0)
 	if asleep:
-		_txt(Vector2(0, 432), "Le réseau de stationnement conduit : c'est un autre cerveau.", 15, DIM)
+		_txt(Vector2(0, 432), other + " conduit : c'est un autre cerveau.", 15, DIM)
 		return
 	_txt(Vector2(0, 432), "Il vise " + speed_txt(float(action[1])), 17)
 	if off.is_empty():

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import pickle
 
 import numpy as np
@@ -97,7 +98,7 @@ class Scenery:
         self.city = np.array([p[5] for p in parts])
         if cache:
             path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(f".{np.random.randint(1 << 30)}.tmp")
+            tmp = path.with_suffix(f".{os.getpid()}.tmp")                  # un nom par processus : le hasard est le même après un fork
             with open(tmp, "wb") as f:
                 pickle.dump(self.__dict__, f, protocol=pickle.HIGHEST_PROTOCOL)
             tmp.rename(path)

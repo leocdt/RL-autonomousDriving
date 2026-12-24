@@ -529,7 +529,8 @@ class AmbientTraffic:
         if conn.conflicts and not conn.crossing:
             first = self.turn.get(p.node)
             taken = any(h in conn.conflicts for h in self.holders.get(p.node, {}).values()) \
-                or (node_e == p.node and conn_e in conn.conflicts) or (self._turns_left(conn) and self.soon in conn.conflicts)
+                or (node_e == p.node and conn_e in conn.conflicts) or (self._turns_left(conn) and self.soon in conn.conflicts
+                    and (self.v_ego > 0.5 or first is None or first[0] != j))         # à l'arrêt quand vient son tour : sinon, blocage mutuel
             if taken:                                               # après 5 s d'attente, c'est son tour : les autres
                 c.stall += dt                                       # le laissent passer (sinon, tourner à gauche face à
                 if c.stall > 5.0 and first is None:                 # un flux continu bloque toute la file)

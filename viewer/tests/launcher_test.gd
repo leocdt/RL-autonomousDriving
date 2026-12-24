@@ -236,7 +236,26 @@ func _taxi() -> void:
 	var v: Node3D = app.viewer
 	_check(v.region != null and v.region.bridges.size() == 3 and v.data["ride"]["highway"], "taxi : région construite, l'itinéraire prend l'autoroute")
 	await _wait(func(): return v.t > 3.0, 15.0)
-	_check(v.client != null and v.client.visible and "Taxi" in v.hud.title.text, "taxi : le passager attend")
+	_check(v.client != null and v.client.client.visible and "Taxi" in v.hud.title.text, "taxi : le passager attend")
+	# montée puis descente, instant par instant, sans attendre d'y être
+	var home := [v.ego.position.x + 1.0, -v.ego.position.z - 4.0, 0.0]
+	var widest := 0.0
+	var seats: Array = []
+	for step in [[1, 6.0], [3, 7.0]]:
+		for k in 60:
+			v.client.update(v.ego, v.ego.rotation.y, home + [step[0], step[1] * k / 59.0, 2.0], 0.05, k * 0.1, 5.0, 2.2, 0.15)
+			widest = maxf(widest, v.client.door)
+			seats.append(v.client.client.global_position.distance_to(v.ego.global_position))
+	_check(widest > 0.95 and v.client.door < 0.01, "taxi : la portière s'ouvre en grand, puis se referme")
+	_check(seats.min() < 0.9 and seats[0] > 3.0 and seats[-1] > 3.0, "taxi : le passager va du trottoir au siège, et du siège au trottoir")
+	await _key(KEY_M)
+	await _wait(func(): return false, 0.3)
+	_check(v.big_map != null and v.big_map.visible and v.big_map.route.size() > 50 and v.big_map.car != Vector2.INF, "taxi : M ouvre la carte de toute la région, avec la voiture")
+	_snap("grande_carte")
+	await _key(KEY_ESCAPE)
+	_check(not v.big_map.visible and app.viewer == v and not app.launcher.visible, "taxi : Échap ferme la carte, pas la course")
+	await _key(KEY_B)
+	_check(await _wait(func(): return v.hud.brain_box.visible and not v.hud.brain.state.is_empty(), 5.0), "taxi : B ouvre le réseau des routes")
 	_snap("taxi")
 	await _key(KEY_ESCAPE)
 	await _wait(func(): return false, 0.2)

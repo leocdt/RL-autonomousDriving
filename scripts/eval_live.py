@@ -13,6 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
+from autodrive.memory import workers
+
 
 def use(model, ckpt):
     """Un autre point de contrôle à la place de celui du launcher, pour comparer deux versions sur les mêmes trajets."""
@@ -61,7 +63,7 @@ if __name__ == "__main__":
     todo = [dict(mode=a.mode, kind=a.kind, traffic=a.traffic, crowd=a.crowd, maneuver=a.maneuver, surprises=a.surprises, weather=a.weather, model=a.model, seed=s,
                  silenced=[z for z in a.silence.split(",") if z])
             for s in range(a.first, a.first + a.episodes)]
-    with get_context("spawn").Pool(a.jobs, use, (a.model, a.ckpt)) as pool:
+    with get_context("spawn").Pool(workers(a.jobs, 0.9), use, (a.model, a.ckpt)) as pool:
         res = pool.map(one, todo, chunksize=2)
     c = Counter(r["reason"] for r in res)
     ok = c["goal"] if a.mode == "route" else c["parked"]

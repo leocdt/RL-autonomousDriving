@@ -676,6 +676,14 @@ static func set_indicator(car: Node3D, side: int, on: bool) -> void:
 		m.albedo_color = Color(1.0, 0.65, 0.15) if lit else Color(0.6, 0.33, 0.06)
 
 
+## Feux de détresse : les deux côtés ensemble.
+static func set_hazards(car: Node3D, on: bool) -> void:
+	if car.has_meta("ind_mats"):
+		for m in car.get_meta("ind_mats"):
+			(m as StandardMaterial3D).emission_energy_multiplier = 7.0 if on else 0.0
+			(m as StandardMaterial3D).albedo_color = Color(1.0, 0.65, 0.15) if on else Color(0.6, 0.33, 0.06)
+
+
 static func set_lights(car: Node3D, brake: bool, reverse: bool) -> void:
 	if not car.has_meta("tail_mat"):
 		return
@@ -684,3 +692,150 @@ static func set_lights(car: Node3D, brake: bool, reverse: bool) -> void:
 	var rev: StandardMaterial3D = car.get_meta("rev_mat")
 	rev.emission_energy_multiplier = 2.5 if reverse else 0.0
 	rev.albedo_color = Color(0.95, 0.95, 0.95) if reverse else Color(0.55, 0.56, 0.58)
+
+
+# ---------------------------------------------------------------------------------------------
+# portière arrière droite, pour le passager du taxi
+
+## Découpe la portière dans la carrosserie, la monte sur une charnière et garnit l'habitacle que l'on voit derrière.
+static func fit_rear_door(car: Node3D) -> void:
+	if car.has_meta("rear_door"):
+		return
+	var model: int = car.get_meta("model")
+	var sp := _spec(model)
+	var bd := CarBody.new(sp)
+	var x0: float = sp["doors"][1]
+	var x1: float = sp["doors"][2]
+	var top := func(x: float) -> float: return lerpf(bd.belt(x), bd.roof_y(x), 0.87)
+	var slope: float = (top.call(x0) - top.call(x1)) / (x0 - x1)
+	var lid := Vector3(-slope, 1.0, 0.0)
+	var planes := [Plane(Vector3.RIGHT, x0), Plane(Vector3.LEFT, -x1), Plane(Vector3.FORWARD, -0.70),
+			Plane(Vector3.DOWN, -(bd.y_bot(0.0) + 0.15)), Plane(lid.normalized(), (float(top.call(x0)) - slope * x0) / lid.length())]
+	var hinge := Vector3(x0, 0.0, bd.half_width(x0))
+	var body: MeshInstance3D = car.get_child(0)
+	var shell := ArrayMesh.new()
+	var panel := ArrayMesh.new()
+	var panel_mats: Array = []
+	for k in body.mesh.get_surface_count():
+		var cut := _cut(body.mesh.surface_get_arrays(k), planes, hinge)
+		shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, cut[0])
+		if cut[1] != null:
+			panel.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, cut[1])
+			var m: StandardMaterial3D = body.get_surface_override_material(k).duplicate()
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED                 # ouverte, on la voit des deux côtés
+			panel_mats.append(m)
+	body.mesh = shell
+	var door := Node3D.new()
+	door.position = hinge
+	var skin := MeshInstance3D.new()
+	skin.mesh = panel
+	for k in panel_mats.size():
+		skin.set_surface_override_material(k, panel_mats[k])
+	door.add_child(skin)
+	var fabric := _mat(Color(0.17, 0.18, 0.2), 0.9)
+	fabric.emission_enabled = true                                    # plafonnier : l'habitacle s'éclaire à l'ouverture
+	fabric.emission = Color(1.0, 0.93, 0.82)
+	fabric.emission_energy_multiplier = 0.0
+	_part(door, Vector3(x1 - x0 + 0.12, 0.44, 0.05), Vector3((x1 - x0) / 2.0, 0.70, -0.075), fabric)
+	_part(door, Vector3(0.36, 0.05, 0.07), Vector3((x1 - x0) / 2.0 + 0.05, 0.80, -0.125), _shared_mats()["trim"])
+	body.add_child(door)
+	var room := Node3D.new()
+	body.add_child(room)
+	var liner := fabric.duplicate()
+	liner.albedo_color = Color(0.11, 0.115, 0.125)
+	liner.cull_mode = BaseMaterial3D.CULL_FRONT                       # on ne voit que l'intérieur de la boîte
+	_part(room, Vector3(1.14, 0.98, 1.40), Vector3(-0.44, 0.81, 0.0), liner)
+	_part(room, Vector3(0.52, 0.15, 1.32), Vector3(-0.72, 0.43, 0.0), fabric)
+	_part(room, Vector3(0.13, 0.62, 1.32), Vector3(-0.95, 0.78, 0.0), fabric).rotation.z = 0.16
+	for z in [-0.36, 0.36]:
+		_part(room, Vector3(0.13, 0.62, 0.5), Vector3(-0.08, 0.76, z), fabric).rotation.z = 0.14
+	room.visible = false
+	car.set_meta("rear_door", door)
+	car.set_meta("cabin", [room, [fabric, liner]])
+
+
+static func _part(parent: Node3D, dims: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = dims
+	m.mesh = box
+	m.material_override = mat
+	m.position = at
+	parent.add_child(m)
+	return m
+
+
+## open : 0 fermée, 1 grande ouverte.
+static func set_rear_door(car: Node3D, open: float) -> void:
+	if not car.has_meta("rear_door"):
+		return
+	(car.get_meta("rear_door") as Node3D).rotation.y = open * deg_to_rad(66.0)
+	var cabin: Array = car.get_meta("cabin")
+	(cabin[0] as Node3D).visible = open > 0.0
+	for m in cabin[1]:
+		(m as StandardMaterial3D).emission_energy_multiplier = 0.22 * open
+
+
+## Partage un maillage entre ce qui est dans le volume convexe (la portière, déplacée à l'origine de sa charnière) et le reste.
+static func _cut(arr: Array, planes: Array, origin: Vector3) -> Array:
+	var P: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var N: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx = arr[Mesh.ARRAY_INDEX]
+	var count: int = P.size() if idx == null else idx.size()
+	var out := [[PackedVector3Array(), PackedVector3Array()], [PackedVector3Array(), PackedVector3Array()]]
+	for t in range(0, count, 3):
+		var poly: Array = []
+		for c in 3:
+			var i: int = t + c if idx == null else idx[t + c]
+			poly.append([P[i], N[i]])
+		var rest: Array = []
+		for pl in planes:
+			var both := _split(poly, pl)
+			if both[1].size() >= 3:
+				rest.append(both[1])
+			poly = both[0]
+			if poly.size() < 3:
+				break
+		for q in rest:
+			_fan(q, out[0], Vector3.ZERO)
+		if poly.size() >= 3:
+			_fan(poly, out[1], origin)
+	var res: Array = []
+	for q in out:
+		if q[0].is_empty():
+			res.append(null)
+			continue
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = q[0]
+		a[Mesh.ARRAY_NORMAL] = q[1]
+		res.append(a)
+	return res
+
+
+## Coupe un polygone [[point, normale]...] par un plan : [côté intérieur, côté extérieur].
+static func _split(poly: Array, pl: Plane) -> Array:
+	var a: Array = []
+	var b: Array = []
+	for i in poly.size():
+		var p: Array = poly[i]
+		var q: Array = poly[(i + 1) % poly.size()]
+		var dp := pl.distance_to(p[0])
+		var dq := pl.distance_to(q[0])
+		if dp <= 0.0:
+			a.append(p)
+		else:
+			b.append(p)
+		if (dp <= 0.0) != (dq <= 0.0):
+			var w := dp / (dp - dq)
+			var m := [(p[0] as Vector3).lerp(q[0], w), (p[1] as Vector3).lerp(q[1], w).normalized()]
+			a.append(m)
+			b.append(m)
+	return [a, b]
+
+
+static func _fan(poly: Array, to: Array, origin: Vector3) -> void:
+	for k in range(1, poly.size() - 1):
+		for v in [poly[0], poly[k], poly[k + 1]]:
+			to[0].append((v[0] as Vector3) - origin)
+			to[1].append(v[1])

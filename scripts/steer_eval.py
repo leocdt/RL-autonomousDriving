@@ -25,9 +25,9 @@ def measure(job):
     steer, bend, lat, speed = [], [], [], []
     if fast:
         from autodrive.rl.ppo import Agent
-        from autodrive.sim.highway import LANE_W, HighwayConfig, HighwayEnv
+        from autodrive.sim.highway import LANE_W, TRAINING_OFF, HighwayConfig, HighwayEnv
         kw = {k: tuple(v) if isinstance(v, list) else v for k, v in ck["env_cfg"].items() if k in HighwayConfig.__dataclass_fields__}
-        kw.update(num_envs=64, strict=False, drill=0.0, entry=0.0, exit=0.0, wet=0.0, fog=0.0, noise=0.0, panic=0.0, difficulty=0.0 if scenario == "vide" else 1.0)
+        kw.update(TRAINING_OFF, num_envs=64, entry=0.0, exit=0.0, wet=0.0, fog=0.0, noise=0.0, panic=0.0, difficulty=0.0 if scenario == "vide" else 1.0)
         env, agent = HighwayEnv(HighwayConfig(**kw), seed=3), Agent.load(path)[0]
         now = lambda: (np.abs(env.curvature(env.s)), env.y - (env.lane_of(env.y) + 0.5) * LANE_W)  # noqa: E731
         steps, every = 300, 2

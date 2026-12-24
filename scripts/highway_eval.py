@@ -33,6 +33,11 @@ SCENARIOS = {
 }
 
 
+def senses(name) -> dict:
+    """Ce que perçoit ce modèle : à redonner tel quel à la simulation."""
+    return {} if name in ("suit", "prudent", "fonceur") else dict(obs_near="near" in Agent.load(name)[1]["obs_slices"])
+
+
 def driver(name, env):
     return ScriptedDriver(env, name) if name in ("suit", "prudent", "fonceur") else Agent.load(name)[0]
 
@@ -40,7 +45,7 @@ def driver(name, env):
 def trips(job):
     name, sc, n, seed = job
     torch.set_num_threads(1)
-    env = HighwayEnv(HighwayConfig(num_envs=64, **{**BASE, **SCENARIOS[sc]}), seed=seed)
+    env = HighwayEnv(HighwayConfig(num_envs=64, **{**BASE, **SCENARIOS[sc], **senses(name)}), seed=seed)
     act, obs, why, v, passed = driver(name, env), env.reset(), Counter(), [], []
     left = np.full(env.n, -(-n // env.n))                       # même nombre de trajets par voiture : pas de biais vers les courts
     while left.any():
@@ -60,7 +65,7 @@ def windows(job):
     """Une voiture à `far` mètres derrière, sur la voie de gauche, roule `dv` m/s plus vite que nous."""
     name, far, dv = job
     torch.set_num_threads(1)
-    env = HighwayEnv(HighwayConfig(num_envs=96, **{**BASE, "difficulty": 0.0, "lanes3": 0.0, "curve": 0.5}), seed=int(far) + 7)
+    env = HighwayEnv(HighwayConfig(num_envs=96, **{**BASE, "difficulty": 0.0, "lanes3": 0.0, "curve": 0.5, **senses(name)}), seed=int(far) + 7)
     env.reset()
     n, rng = env.n, np.random.default_rng(1)
     env.y[:], env.v[:] = LANE_W / 2, rng.uniform(23.5, 26.0, n)

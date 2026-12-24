@@ -63,3 +63,16 @@ def test_clicks_land_on_the_right_side_of_an_open_street(region):
         x, y, h = ride.place(region, s, ride.CURB)
         lane = ride.place(region, s, 1.75)
         assert np.hypot(x - lane[0], y - lane[1]) == pytest.approx(ride.CURB - 1.75, abs=0.01)
+
+
+def test_nobody_waits_for_everybody_at_a_light():
+    """Course 40 : une voiture qui tournait à gauche cédait à notre file, et notre file lui cédait. Tout restait bloqué après 72 s."""
+    from autodrive.live.engine import Engine
+    v = []
+    for m in Engine().run(dict(mode="taxi", region=2, traffic=1, crowd=1, surprises=0, weather="clear", model="prio", seed=40)):
+        for f in m.get("frames") or m.get("data", {}).get("frames", []) if m["type"] in ("start", "frames") else []:
+            v.append(f["e"][4])
+        if len(v) > 1900:
+            break
+    still = np.r_[-1, np.nonzero(np.array(v) > 0.3)[0], len(v)]
+    assert np.diff(still).max() < 800                          # jamais 80 s d'affilée à l'arrêt
