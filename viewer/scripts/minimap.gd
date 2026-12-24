@@ -36,6 +36,11 @@ func setup(map: Dictionary, route_pts: Array) -> void:
 			for p in con:
 				pl.append(s(p[0], p[1]))
 			roads.append(pl)
+	for ax in map.get("highway", {}).get("axes", []):                  # autoroute d'une région, deux sens
+		var pl := PackedVector2Array()
+		for k in range(0, ax.size(), 4):
+			pl.append(s(ax[k][0], ax[k][1]))
+		roads.append(pl)
 	for p in route_pts:
 		route.append(s(p[0], p[1]))
 	for sg in map["signals"]:

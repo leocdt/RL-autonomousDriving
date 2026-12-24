@@ -36,7 +36,8 @@ func build(map: Dictionary, night_f := 0.0, parking_site := {}) -> Node3D:
 	lane_w = map["lane_width"]
 	var city: bool = map["kind"] == "city"
 	_compute_arms(map)
-	_ground(map, city)
+	if not map.has("no_ground"):
+		_ground(map, city)
 	_roads(map)
 	_markings(map)
 	if city:
@@ -301,9 +302,13 @@ func _roads(map: Dictionary) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for r in map["roads"]:
+		if r.has("ghost"):
+			continue
 		_ribbon(st, r["pts"], half_w, 0.02)
 	for nid in map["nodes"].size():
 		var nd: Dictionary = map["nodes"][nid]
+		if nd.has("ghost"):
+			continue
 		var c := Vector2(nd["x"], nd["y"])
 		var corners := _corners(nid, c)
 		if corners.is_empty():
@@ -331,6 +336,8 @@ func _markings(map: Dictionary) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for r in map["roads"]:
+		if r.has("ghost"):
+			continue
 		var pts: Array = r["pts"]
 		var L := _length(pts)
 		var s0: float = r["ra"]
@@ -355,6 +362,8 @@ func _sidewalks(map: Dictionary) -> void:
 	curb.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var curb_w := 0.22
 	for r in map["roads"]:
+		if r.has("ghost"):
+			continue
 		var pts: Array = r["pts"]
 		var L := _length(pts)
 		var ra: float = minf(r["ra"], L * 0.45)
@@ -377,6 +386,8 @@ func _sidewalks(map: Dictionary) -> void:
 	# angles de carrefour arrondis
 	for nid in map["nodes"].size():
 		var nd: Dictionary = map["nodes"][nid]
+		if nd.has("ghost"):
+			continue
 		var c := Vector2(nd["x"], nd["y"])
 		for cr in _corners(nid, c):
 			var inner: Array = []
@@ -420,6 +431,8 @@ func _street_furniture(map: Dictionary) -> void:
 		cws.append(Vector2(cw[0], cw[1]))
 	var k := 0
 	for r in map["roads"]:
+		if r.has("ghost"):
+			continue
 		var pts: Array = r["pts"]
 		var L := _length(pts)
 		var ra: float = r["ra"]
@@ -502,6 +515,8 @@ func _shoulders(map: Dictionary) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var posts: Array = []
 	for r in map["roads"]:
+		if r.has("ghost"):
+			continue
 		var pts: Array = r["pts"]
 		var L := _length(pts)
 		var ra: float = minf(r["ra"], L * 0.45)
@@ -622,6 +637,8 @@ func _signals(map: Dictionary) -> void:
 ## Panneau de limitation au début de chaque tronçon assez long, dans chaque sens, à droite.
 func _speed_signs(map: Dictionary) -> void:
 	for r in map["roads"]:
+		if r.has("ghost"):
+			continue
 		var pts: Array = r["pts"]
 		var L := _length(pts)
 		var ra: float = r["ra"]

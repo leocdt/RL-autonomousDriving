@@ -16,6 +16,7 @@ const WorldBuilder = preload("res://scripts/world_builder.gd")
 const ParkingBuilder = preload("res://scripts/parking_builder.gd")
 const HighwayBuilder = preload("res://scripts/highway_builder.gd")
 const TruckFactory = preload("res://scripts/truck_factory.gd")
+const RegionBuilder = preload("res://scripts/region_builder.gd")
 const Props = preload("res://scripts/props.gd")
 const CarFactory = preload("res://scripts/car_factory.gd")
 const PedFactory = preload("res://scripts/ped_factory.gd")
@@ -45,7 +46,7 @@ const REASONS_FR := {"goal": "Arrivée à destination", "offroad": "Sortie de ro
 		"lane_departure": "Voie d'en face", "wrong_way": "Contresens", "stuck": "Bloqué",
 		"timeout": "Temps écoulé", "red_light": "Feu rouge grillé", "stop_sign": "Stop non marqué",
 		"ped_yield": "Refus de priorité à un piéton", "ped_hit": "Piéton percuté", "car_hit": "Accrochage",
-		"hazard_hit": "Obstacle percuté", "priority": "Refus de priorité", "yellow_light": "Orange grillé", "cut_in": "Queue de poisson", "undertake": "Dépassement par la droite", "missed_exit": "Sortie manquée", "parked": "Garé !", "collision": "Collision en se garant",
+		"hazard_hit": "Obstacle percuté", "priority": "Refus de priorité", "yellow_light": "Orange grillé", "cut_in": "Queue de poisson", "undertake": "Dépassement par la droite", "missed_exit": "Sortie manquée", "parked": "Garé !", "arrived": "Arrivé à destination", "collision": "Collision en se garant",
 		"out_of_lot": "Sortie du parking"}
 const KIND_FR := {"bataille": "en bataille", "epi": "en épi", "creneau": "en créneau"}
 const LIGHT_FR := ["vert", "orange", "rouge"]
@@ -107,6 +108,9 @@ var night := 0.0
 var ego: Node3D
 var ego_lights: Array = []
 var cars := {}
+var region: RegionBuilder                 # grande région (taxi) : relief des ponts ; null ailleurs
+var client: Node3D                        # le passager du taxi
+var client_phase := 0.0
 var highway: HighwayBuilder              # autoroute : géométrie de la route et circulation d'en face (null ailleurs)
 var car_dist := {}
 var peds := {}
@@ -413,7 +417,12 @@ func _make_ego() -> void:
 
 func _setup_drive() -> void:
 	parking = data.get("parking", {})                    # places le long de la rue (conduite puis stationnement)
-	if data["map"].has("highway"):
+	if data["map"]["kind"] == "region":
+		region = RegionBuilder.new()
+		add_child(region.build(data["map"], night))
+		highway = region.highway
+		lights = region.light_nodes
+	elif data["map"].has("highway"):
 		highway = HighwayBuilder.new()
 		add_child(highway.build(data["map"], night))
 	else:
@@ -472,9 +481,12 @@ func _add_route_line() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var pts: Array = data["route"]
 	var wb := WorldBuilder.new()
-	wb._ribbon(st, pts, 0.08, 0.05)
 	route_mesh = MeshInstance3D.new()
-	route_mesh.mesh = st.commit()
+	if region:
+		route_mesh.mesh = region.route_mesh(pts)
+	else:
+		wb._ribbon(st, pts, 0.08, 0.05)
+		route_mesh.mesh = st.commit()
 	var m := Props.emissive(Color(0.25, 0.6, 1.0), 0.6)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -523,6 +535,10 @@ func _prepare_route() -> void:
 	for q in route:
 		route_pts.append(Vector2(q[0], q[1]))
 	# événements sur l'itinéraire
+	if data.has("events"):                           # région : la simulation donne leur abscisse
+		for ev in data["events"]:
+			events.append({"s": float(ev[0]), "kind": {1: "light", 2: "stop", 3: "yield"}.get(int(ev[1]), "crosswalk"), "id": int(ev[2])})
+		return
 	var map: Dictionary = data["map"]
 	for sg in map["signals"]:
 		var r := _project(route, rs, Vector2(sg["x"], sg["y"]), float(sg["h"]), 2.2)
@@ -859,8 +875,17 @@ func _apply(time: float, delta: float, snap: bool) -> void:
 	var ey: float = lerpf(ea[1], eb[1], w)
 	var yaw := _lerp_angle(ea[2], eb[2], w)
 	var v: float = lerpf(ea[4], eb[4], w)
-	ego.position = WorldBuilder.v3(ex, ey, 0)
-	ego.rotation.y = yaw
+	var ez := 0.0
+	var pitch := 0.0
+	if region and not A.has("hw"):                   # sur un pont : hauteur et pente de la route
+		var here := Vector2(ex, ey)
+		var axle := Vector2.from_angle(yaw) * 1.35
+		var zf := region.z_at(here + axle)
+		var zr := region.z_at(here - axle)
+		ez = (zf + zr) / 2.0
+		pitch = atan2(zf - zr, 2.7)
+	ego.position = WorldBuilder.v3(ex, ey, ez)
+	ego.rotation = Vector3(0, yaw, pitch)
 	CarFactory.steer(ego, lerpf(ea[3], eb[3], w))
 	CarFactory.spin_wheels(ego, lerpf(ego_cum[i], ego_cum[j], w) / float(ego.get_meta("wheel_radius")))
 	var k2 := mini(i + 3, frames.size() - 1)
@@ -878,6 +903,8 @@ func _apply(time: float, delta: float, snap: bool) -> void:
 		CarFactory.set_indicator(ego, turn, fmod(t, 0.7) < 0.38)
 		_apply_traffic(A, B, w, delta)
 		_apply_hazard(A, B, w, delta)
+		if A.has("pax"):
+			_apply_client(A, B, w, delta)
 		var states: Array = A["l"]
 		for id in lights:
 			if id < states.size() and int(states[id]) >= 0:
@@ -887,6 +914,7 @@ func _apply(time: float, delta: float, snap: bool) -> void:
 	if route_mesh:
 		route_mesh.visible = show_route and view == "drive"
 	perception.visible = show_perception
+	perception.position.y = ez
 	if show_perception:
 		perception.update(A, ex, ey, yaw, v, i, view)
 	_update_cockpit(A, ex, ey, yaw, v, lerpf(ea[3], eb[3], w))
@@ -929,7 +957,7 @@ func _update_cockpit(fr: Dictionary, ex: float, ey: float, yaw: float, v: float,
 ## Virage à venir sur l'itinéraire (clignotant) : -1 gauche, +1 droite, 0 tout droit.
 ## On compare le cap de l'itinéraire 4 m et 30 m devant la voiture.
 func _turn_ahead(i: int) -> int:
-	if highway:                                      # changement de voie en cours
+	if frames[i].has("hw"):                          # changement de voie en cours
 		return -int(frames[i]["hw"]["blink"])
 	if i >= ego_s.size() or route_pts.size() < 3:
 		return 0
@@ -986,7 +1014,7 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 			braking = braking or float(cb[id][4]) < vv - 0.08
 		var car: Node3D = cars[id]
 		car.visible = true
-		car.position = WorldBuilder.v3(x, y, 0)
+		car.position = WorldBuilder.v3(x, y, region.z_at(Vector2(x, y)) if region and c.size() <= 5 else 0.0)
 		car.rotation.y = hd
 		if playing:
 			car_dist[id] += vv * delta * speed
@@ -996,7 +1024,12 @@ func _apply_traffic(A: Dictionary, B: Dictionary, w: float, delta: float) -> voi
 			CarFactory.set_indicator(car, -int(c[6]), fmod(t + id * 0.13, 0.75) < 0.4)
 		CarFactory.set_lights(car, braking, false)
 	if highway:
-		highway.update(t, float(A["hw"]["s"]))
+		var mine := -1                                               # sens dont la circulation est simulée en ce moment
+		if A.has("hw"):
+			mine = int(A["hw"].get("dir", 0))
+		elif A.has("over"):
+			mine = int(A["over"])
+		highway.update(t, Vector2(A["e"][0], A["e"][1]), mine)
 	for id in cars:
 		if not seen.has(id):
 			cars[id].visible = false
@@ -1146,6 +1179,10 @@ func _hazard_name(h: Array) -> String:
 
 ## Hauteur du sol sous un piéton : trottoir (ville) ou chaussée.
 func _ped_height(id: int, x: float, y: float) -> float:
+	if region:
+		if id >= 1000:
+			return WorldBuilder.CURB_H
+		return region.z_at(Vector2(x, y)) + 0.02
 	if data["map"]["kind"] != "city":
 		return 0.02
 	if id >= 1000:                                   # passant : toujours sur un trottoir
@@ -1268,7 +1305,7 @@ func _pick_cine_shot(i: int) -> void:
 	for attempt in 24:
 		var side := -1.0 if rng.randf() < (0.9 if crowded else 0.6) else 1.0      # plutôt côté droit (trottoir)
 		var lat := rng.randf_range(6.5, 11.0)
-		if highway:                                              # depuis le bas-côté, derrière la glissière
+		if frames[i].has("hw"):                                # depuis le bas-côté, derrière la glissière
 			side = -1.0
 			lat += 3.5 * maxf(float(frames[i]["hw"]["lane"]), 0.0) + 1.0
 		var lon := rng.randf_range(-4.0, 10.0)
@@ -1358,7 +1395,10 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 				"attend que la voie soit libre" if int(fr.get("ph", 0)) == 1 else
 				("marche arrière" if v < -0.05 else ("arrêt" if absf(v) < 0.05 else "marche avant")))
 	else:
-		hud.set_title(pol + "  ·  scénario « %s »" % data.get("scenario", "") if not from_menu else "Conduite  ·  " + pol,
+		var head: String = "Taxi  ·  " + _ride_txt(fr) if fr.has("go") else (pol + "  ·  scénario « %s »" % data.get("scenario", "") if not from_menu else "Conduite  ·  " + pol)
+		if fr.has("go"):
+			clock += "   " + ("autoroute" if fr.has("hw") else "route")
+		hud.set_title(head,
 				clock + "   récompense %6.1f" % float(fr["r"]) + ("   imprévus %d/%d" % [int(fr["av"][0]), int(fr["av"][1])] if fr.has("av") and int(fr["av"][1]) > 0 else "")
 				+ ("   dépassés %d" % int(fr["hw"]["passed"]) if fr.has("hw") else ""))
 		var lim := roundi(float(e[5]) * 3.6)
@@ -1378,7 +1418,7 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		var what: String = REASONS_FR.get(reason, reason)
 		if reason == "hazard_hit" and fr.has("hz"):
 			what = _hazard_name(fr["hz"]) + " percuté"
-		hud.set_banner(what, reason == "goal" or reason == "parked")
+		hud.set_banner(what, reason in ["goal", "parked", "arrived"])
 		var hint := "R : revoir   ·   N : nouvelle course   ·   Échap : menu" if from_menu else ""
 		if from_menu and not marked_off.is_empty():
 			hint = "Zone éteinte : %s\nC : la même course, cerveau intact   ·   " % _zone_names(marked_off) + hint
@@ -1386,7 +1426,7 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		if from_menu and scene == "drive" and report == null:
 			report = Report.new()
 			hud.add_child(report)
-			report.fill(frames, dt, data["map"]["kind"] == "city", what, reason == "goal" or reason == "parked")
+			report.fill(frames, dt, data["map"]["kind"] == "city", what, reason in ["goal", "parked", "arrived"])
 		if report:
 			report.visible = true
 			hud.center_on(report)
@@ -1397,6 +1437,27 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		hud.show_events(not finished and view == "drive")
 		hud.set_banner(toast if t < toast_until and t > toast_until - 2.1 * maxf(speed, 1.0) else "", toast_good)
 		hud.set_banner_hint("")
+
+
+## Le passager du taxi : il attend sur le trottoir, monte par la portière droite, puis descend à l'arrivée.
+func _apply_client(A: Dictionary, B: Dictionary, w: float, delta: float) -> void:
+	if client == null:
+		client = PedFactory.make_ped(7000 + int(data["options"]["seed"]) % 900)
+		add_child(client)
+	var p: Array = A["pax"]
+	var q: Array = B["pax"]
+	client.visible = int(p[3]) != 2
+	if not client.visible:
+		return
+	var here := Vector2(p[0], p[1])
+	if int(p[3]) == int(q[3]):
+		here = here.lerp(Vector2(q[0], q[1]), w)
+	client.position = WorldBuilder.v2(here, WorldBuilder.CURB_H if int(p[3]) == 0 else 0.06)
+	var moving := int(p[3]) in [1, 3] and Vector2(p[0], p[1]).distance_to(Vector2(q[0], q[1])) > 0.01
+	client.rotation.y = float(p[2]) + (0.0 if int(p[3]) != 0 else PI / 2.0)      # en attendant, il regarde la route
+	if moving and playing:
+		client_phase += delta * speed * 7.0
+	PedFactory.animate_ped(client, client_phase, moving, t)
 
 
 ## « dossier/fichier » du checkpoint (ex. bc_ppo/best.pt), ou le nom de la référence (expert…).
@@ -1410,6 +1471,29 @@ func _policy_name() -> String:
 
 func _speed_txt() -> String:
 	return ("%d" % int(speed)) if speed >= 1.0 else ("1/%d" % int(1.0 / speed))
+
+
+## Taxi : montée, descente, et l'arrêt qui approche. Vrai si le message a été affiché.
+func _hud_ride(fr: Dictionary, _i: int) -> bool:
+	var stage := int(fr["go"][0])
+	var pink := Color(0.95, 0.45, 0.85)
+	if stage == 1:
+		hud.set_event("Le passager monte", pink, "portes ouvertes")
+		return true
+	if stage == 3:
+		hud.set_event("Le passager descend", pink, "bonne journée !")
+		return true
+	var left: float = float(fr["go"][1]) - (float(data["ride"]["length"]) - float(data["ride"]["first"]) if stage == 0 else 0.0)
+	if left < 90.0:
+		hud.set_event("%s  ·  %d m" % ["Passager" if stage == 0 else "Destination", roundi(maxf(left, 0.0))], pink, "arrêt demandé")
+		return true
+	return false
+
+
+func _ride_txt(fr: Dictionary) -> String:
+	var stage := int(fr["go"][0])
+	var left: float = float(fr["go"][1]) - (float(data["ride"]["length"]) - float(data["ride"]["first"]) if stage == 0 else 0.0)
+	return "%s dans %.1f km" % ["passager" if stage == 0 else "arrivée", maxf(left, 0.0) / 1000.0] if stage in [0, 2] else "à l'arrêt"
 
 
 ## Autoroute : la sortie, ce qui gêne devant, et la fenêtre pour doubler ou se rabattre.
@@ -1446,6 +1530,8 @@ func _window_txt(w: Array, what: String) -> String:
 
 
 func _hud_event(fr: Dictionary, i: int) -> void:
+	if fr.has("go") and _hud_ride(fr, i):
+		return
 	if fr.has("hw"):
 		_hud_highway(fr["hw"])
 		return

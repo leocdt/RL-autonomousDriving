@@ -313,14 +313,15 @@ class Ride:
                     y = np.where(s < ACCEL * 0.75 + 1, -LANE_W / 2, np.where(s < L - DECEL + 6.0, LANE_W / 2, -LANE_W / 2))
                     pts = np.stack(ax.world(s, y)[:2], 1)
                     self.legs.append(dict(fast=True, way=leg.way, axis=ax, length=L, off=total, trip=t))
-                    line.append(pts)
+                    line.append(np.c_[pts, np.ones(len(pts))])
                     total += L
                     continue
                 route, stops, cws = build_route(R.net, leg.nodes, R.rules)
                 s0 = _on_route(route, place(R, a, LANE_WIDTH / 2)) if q == 0 else 0.0
                 s1 = _on_route(route, place(R, b, LANE_WIDTH / 2)) if q == len(trip) - 1 else float(route[-1, RS])
                 m = (route[:, RS] >= s0) & (route[:, RS] <= s1)
-                line.append(route[m][::4, [RX, RY]])
+                pts = route[m][::4, [RX, RY]]
+                line.append(np.c_[pts, np.zeros(len(pts))])
                 for s, k in stops:
                     if s0 < s < s1:
                         events.append([round(total + s - s0, 1), R.rules.approaches[k].kind, k])

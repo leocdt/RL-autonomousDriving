@@ -110,6 +110,7 @@ func _draw_highway(fr: Dictionary, ego: Vector2, yaw: float, v: float) -> void:
 	var way = main.highway
 	var s: float = hw["s"]
 	var lane := int(hw["lane"])
+	var dir := int(hw.get("dir", 0))
 	var nose := ego + Vector2.from_angle(yaw) * 2.4
 	for side in [["left", 1], ["right", -1]]:
 		if not hw.has(side[0]) or (side[0] == "right" and hw.has("left") and hw.has("front") and float(hw["front"][0]) < 90.0):
@@ -127,8 +128,8 @@ func _draw_highway(fr: Dictionary, ego: Vector2, yaw: float, v: float) -> void:
 			var p := lerpf(a, b, float(j) / k)
 			var q := lerpf(a, b, float(j + 1) / k)
 			var al := 0.17 * (1.0 - 0.75 * absf((p + q) / 2.0 - s) / 72.0)
-			_quad(WorldBuilder.v2(way.at(p, y0), 0.03), WorldBuilder.v2(way.at(p, y0 + 2.8), 0.03), WorldBuilder.v2(way.at(q, y0 + 2.8), 0.03),
-					WorldBuilder.v2(way.at(q, y0), 0.03), _a(col, al), _a(col, al))
+			_quad(WorldBuilder.v2(way.at(p, y0, dir), 0.03), WorldBuilder.v2(way.at(p, y0 + 2.8, dir), 0.03), WorldBuilder.v2(way.at(q, y0 + 2.8, dir), 0.03),
+					WorldBuilder.v2(way.at(q, y0, dir), 0.03), _a(col, al), _a(col, al))
 	var near: Array = hw["near"]
 	for car in fr["c"]:
 		var at := near.find(int(car[0]))
