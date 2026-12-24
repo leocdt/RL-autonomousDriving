@@ -23,14 +23,14 @@ def _alone(lane=0, v=25.0, **kw):
 
 def test_world_is_fair_to_a_careful_driver():
     """Un conducteur qui ne double jamais ne fait presque aucune faute : les autres ne lui rentrent pas dedans."""
-    env = HighwayEnv(HighwayConfig(num_envs=96, entry=0.0, exit=0.0, distance=1500.0), seed=4)
+    env = HighwayEnv(HighwayConfig(num_envs=192, entry=0.0, exit=0.0, distance=1500.0), seed=4)
     act, obs, why = ScriptedDriver(env, "suit"), env.reset(), []
-    for _ in range(420):
+    for _ in range(560):
         obs, _, _, _, info = env.step(act(obs))
         assert np.isfinite(obs).all()
         why += list(info.get("ep_reason", ()))
     why = np.array(why)
-    assert len(why) >= 90 and (why == GOAL).mean() > 0.97
+    assert len(why) >= 250 and (why == GOAL).mean() > 0.97
 
 
 def test_cutting_in_front_of_a_fast_car_is_a_fault():

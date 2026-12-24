@@ -249,7 +249,8 @@ class HighwayEnv:
         ok = gap > 25.0
         ego_lane = np.abs(self.y[e] - (lane + 0.5) * LANE_W) < 3.0
         ok &= ~ego_lane | (ds > 45.0 + L / 2) | (ds < -45.0 - L / 2)
-        ok &= np.abs(ds) > 12.0 + L / 2
+        # à notre hauteur : seulement si nos voies sont bien séparées (un camion qui longe la voie d'insertion, par exemple)
+        ok &= (np.abs(ds) > 12.0 + L / 2) | (first & (np.abs(self.y[e] - (lane + 0.5) * LANE_W) > 3.2))
         # pas de voiture qui apparaît déjà trop vite derrière une autre
         front = np.where(same & (self.os[e] > s[:, None]), self.os[e] - s[:, None], 1e9)
         q = front.argmin(1)
