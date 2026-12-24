@@ -6,6 +6,7 @@ import torch
 from autodrive.rl.vision import BASE_ENV, CH, MEMORY, OWN, Eyes, VisionActor
 from autodrive.sim.camera import H, N_CAM, W, Cameras, Scenery
 from autodrive.sim.drive_env import CAR_LEN, DriveConfig, DriveEnv
+from autodrive.sim.scan import REACH, SCAN, SECTORS, RoofScan
 from autodrive.world.pool import E_KIND, E_S, MapPool
 from autodrive.world.routes import ROUTE_STEP, RH, RX, RY
 from autodrive.world.rules import LIGHT
@@ -95,3 +96,48 @@ def test_drawn_speed_is_random_but_repeatable():
         got.append(agent.decide(img, own)[0])
     assert np.allclose(got[0], got[1]) and got[0][1] != got[2][1] and got[0][0] == got[2][0]
     assert not VisionAgent(agent.model, {}).draws
+
+
+def _alone_with(world, what):
+    """Une voiture arrêtée, et devant elle, à 12 m : une voiture, un piéton, ou personne. Renvoie l'env et son lidar de toit."""
+    env, _ = _at_light(*world, 40.0, 0)
+    env.traffic.active[:] = False
+    env.peds.active[:] = False
+    c, s = np.cos(env.yaw[0]), np.sin(env.yaw[0])
+    who = {"cars": env.traffic, "peds": env.peds}.get(what)
+    if who is not None:
+        who.active[0, 0], who.x[0, 0], who.y[0, 0] = True, env.x[0] + 12 * c, env.y[0] + 12 * s
+        if what == "cars":
+            who.h[0, 0] = env.yaw[0]
+    return env, RoofScan(env, world[1])
+
+
+@pytest.mark.parametrize("what,gap", [("cars", 12.0 - 2.3), ("peds", 12.0 - 0.3)])
+def test_roof_lidar_sees_what_is_there_and_can_hide_it(world, what, gap):
+    _, empty = _alone_with(world, None)
+    env, scan = _alone_with(world, what)
+    nothing, seen = empty()[0], scan()[0]
+    assert seen.shape == (SCAN,)
+    far = lambda q: (1.0 - q[SECTORS:2 * SECTORS]) * REACH                 # deuxième canal : distance
+    changed = np.nonzero(np.abs(far(seen) - far(nothing)) > 0.1)[0]
+    assert 1 <= len(changed) <= 12 and abs(far(seen)[changed].min() - gap) < 0.6
+    assert np.array_equal(scan(hide=(what,))[0], nothing)                  # effacé : comme s'il n'avait jamais été là
+    assert np.array_equal(scan(hide=("hazard", "signs"))[0], seen)
+
+
+def test_roof_lidar_does_not_know_the_light_colour(world):
+    a, b = (RoofScan(_at_light(*world, 20.0, q)[0], world[1])() for q in (0, 2))
+    assert np.array_equal(a, b)
+
+
+def test_explanations_erase_people_from_the_lidar_too(world):
+    """Modèle caméra + lidar : « sans les voitures » doit vraiment vouloir dire sans, sinon l'explication est fausse."""
+    from autodrive.live.eyes import WITHOUT, EyesExplainer
+    from autodrive.rl.vision import VisionAgent
+    env, scan = _alone_with(world, "cars")
+    n_own = Eyes(env, world[1], scan=True).own_dim
+    agent = VisionAgent(VisionActor(n_own, scan=True), {"cfg": {"scan": True}})
+    ex = EyesExplainer(env, agent, world[1], lambda a: np.asarray(a))
+    ex(env._observe(np.arange(1)))
+    lid = ex.own[:, :SCAN]
+    assert not np.array_equal(lid[WITHOUT.index(("cars",))], lid[0]) and np.array_equal(lid[WITHOUT.index(("peds",))], lid[0])

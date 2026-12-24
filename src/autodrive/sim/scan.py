@@ -104,7 +104,8 @@ class RoofScan:
         self.env, self.scene = env, scenery
         self.out = np.empty((env.n, SECTORS, 2), f32)
 
-    def objects(self):
+    def objects(self, hide=()):
+        """Voitures (rectangles) et silhouettes (disques) ; hide : « cars », « peds » ou « hazard » à effacer, comme pour la caméra."""
         env, n = self.env, self.env.n
         hl, hw = 2.3, 0.925
 
@@ -118,18 +119,21 @@ class RoofScan:
         if getattr(env, "cross", None) is not None and not hasattr(env.cross, "base"):      # dans le launcher, ce sont celles du trafic
             rows.append(cars(env.cross, env.cross.active))
         hz, pd = env.hazards, env.peds
-        act = hz.state == ACTIVE
+        if "cars" in hide:
+            for r in rows:
+                r[..., -1] = 0
+        act = (hz.state == ACTIVE) & ("hazard" not in hide)
         left = act & (hz.kind == PARKED)
         rows.append(np.stack([hz.x[:, 0], hz.y[:, 0], hz.h, np.full(n, hl), np.full(n, hw), np.zeros(n), np.zeros(n), left], -1)[:, None])
-        discs = np.stack([pd.x, pd.y, np.full_like(pd.x, 0.3), pd.vx, pd.vy, pd.active], -1)
+        discs = np.stack([pd.x, pd.y, np.full_like(pd.x, 0.3), pd.vx, pd.vy, pd.active & ("peds" not in hide)], -1)
         beast = np.stack([hz.x.mean(1), hz.y.mean(1), np.full(n, 0.4), hz.vx, hz.vy, act & ~left], -1)[:, None]
         return np.concatenate(rows, 1).astype(f32), np.concatenate([discs, beast], 1).astype(f32)
 
-    def __call__(self, fog=None) -> np.ndarray:
+    def __call__(self, fog=None, hide=()) -> np.ndarray:
         """(n, SCAN) valeurs prêtes pour le réseau. fog : 1 / visibilité (m) ; le lidar porte moins loin dans le brouillard."""
         env, p = self.env, self.env.pool
         reach = np.full(env.n, REACH, f32) if fog is None else np.where(fog > 0, np.minimum(REACH, 0.8 / np.maximum(fog, 1e-6)), REACH).astype(f32)
-        boxes, discs = self.objects()
+        boxes, discs = self.objects(hide)
         sweep(self.out, np.stack([env.x, env.y, env.yaw], 1).astype(np.float64), env.v.astype(np.float64), reach, boxes, discs,
               p.route_map[env.route_k], self.scene.buildings, self.scene.buildings_off)
         d, v = self.out[..., 0], self.out[..., 1]

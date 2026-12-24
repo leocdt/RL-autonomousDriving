@@ -1,7 +1,8 @@
 """Le modèle « caméra » dans le launcher : ce qu'il voit, ce qu'il décide, et pourquoi il ralentit.
 
 Même principe que `Explainer` : on lui montre la même scène sans les feux et panneaux, sans les piétons, sans les
-voitures, sans l'imprévu, et on compare ses décisions. Ici, c'est l'image elle-même qui est recalculée.
+voitures, sans l'imprévu, et on compare ses décisions. Ici, c'est l'image elle-même qui est recalculée, et le tour de
+lidar avec elle si le modèle en a un.
 """
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ WITHOUT = ((), ("signs",), ("peds",), ("cars",), ("hazard",))
 class EyesExplainer:
     def __init__(self, env, agent: VisionAgent, scenery: Scenery, target_kmh):
         self.env, self.agent, self.model, self.target_kmh = env, agent, agent.model, target_kmh
-        self.eyes = Eyes(env, scenery, agent.ck.get("gps_noise", 0.0), seed=int(env.route_k[0]))
+        self.eyes = Eyes(env, scenery, agent.ck.get("gps_noise", 0.0), seed=int(env.route_k[0]),
+                         scan=agent.ck.get("cfg", {}).get("scan", False))
         n = len(WITHOUT)
         self.img = np.empty((n, N_CAM, H, W, CH), np.uint8)
         self.own = np.empty((n, self.eyes.own_dim), np.float32)
@@ -45,6 +47,8 @@ class EyesExplainer:
             last = grey if self.prev[k] is None else self.prev[k]
             self.img[k, ..., :3], self.img[k, ..., 3] = rgb[0], np.clip(128 + grey - last, 0, 255)[0]
             self.prev[k] = grey
+            if self.eyes.scan is not None:
+                self.own[k, :self.eyes.head] = self.eyes.scan(self.eyes.cam.fog, hide)[0]
         a = self.model(torch.from_numpy(self.img), torch.from_numpy(self.own))[0].mean.clamp(-1, 1).numpy()
         v = self.target_kmh(a[:, 1])
         if self.agent.draws:                           # même numéro de scénario, même course
