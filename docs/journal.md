@@ -1207,3 +1207,13 @@ brouillard 97,4, freinages 96,9 %. Il laisse maintenant passer une voiture qui a
 **Carrefours, même base pour tous** (virages à gauche compris, toutes les voitures décrites) : modèle 97,7 | 94,0 % en dense ; conducteur scripté 94,3 | 89,3 ; sans regarder 75,3 | 53,7 ; v14 73,7 | 48,3.
 **Taxi, 56 courses jamais vues** (graines 100 à 155) : **50/56**. Les 56 premières ont servi à trouver les défauts, elles ne comptent plus : 49 au départ, puis 48, 47 et 48 au fil des corrections. Échecs restants :
 2 priorités, 2 sorties ratées, 1 stop, 1 accrochage. Aucun accident sur l'autoroute.
+
+## 2026-12-24, 15h40 : deuxième essai de l'utilisateur, deuxième accident d'autoroute
+**Mon « 0 accrochage » ne valait que sur mon banc d'essai.** Dans les vraies bretelles des régions, avec les imprévus du launcher, v7 fait 93,0 % sans faute sur 600 insertions (22 accrochages ou queues de poisson).
+Scène typique : il s'insère bien, puis file en diagonale dans la voiture qui roule à sa hauteur sur la **deuxième** voie. Depuis la bretelle, il ne perçoit que la voie voisine : la deuxième n'existe pour lui qu'une fois
+entré sur la première, déjà lancé en travers. Ajouts : `obs_far` (deuxième voie à gauche), départs avec un véhicule à hauteur sur la deuxième voie ou à côté sans raison (`flank`), arrivées plus lentes, comme les vraies
+bretelles. Nouvelle mesure officielle : `scripts/merge_eval.py`. **Leçon : mesurer là où l'utilisateur joue, pas là où c'est pratique.**
+
+**Courses rejouables** : chaque course du launcher laisse ses réglages dans `cache/courses.jsonl` ; `python -m autodrive.live --replay 1 --out x.json` rejoue la dernière.
+
+**Voitures redessinées** : optiques projetées sur le vrai maillage (elles le traversaient), feux arrière visibles sur une voiture rouge, clignotants fins, bandeau lumineux, plaques, rétroviseurs, joints de capot.
