@@ -70,7 +70,8 @@ compteur, son volant et un GPS précis à 0,3 m. Ni lidar, ni état des feux, ni
 | Stops et cédez-le-passage | **96,3 %** | 97,9 % | 76,7 % | 76,2 % |
 | Les mêmes, circulation très dense | **91,7 %** | 86,3 % | 47,5 % | 50,8 % |
 
-En circulation très dense, il choisit mieux ses intervalles que le conducteur scripté. Il garde aussi ce que v14 savait faire : 99,5 à 100 % sur les cinq scénarios du premier tableau, 99,2 % des imprévus évités.
+En circulation très dense, il choisit mieux ses intervalles que le conducteur scripté. Il garde aussi ce que v14 savait faire :
+99,5 à 100 % sur les cinq scénarios du premier tableau, 99,2 % des imprévus évités.
 
 ## Essayer
 
@@ -302,7 +303,7 @@ Jusqu'ici, l'agent *lisait* « feu rouge ». Un nouveau modèle, appris de zéro
   environ 10 000 vues doubles par seconde et par cœur, de nuit et dans le brouillard aussi.
 - **Toujours du RL pur.** PPO, sans démonstration et sans copier v14. Pendant l'entraînement, seul le réseau qui *note* connaît la
   situation exacte. Celui qui *conduit* n'a que ses images, et le premier ne sert plus ensuite.
-- **S'arrêter à un feu vu** est venu en un million de décisions. **Les piétons** ont demandé le reste de la nuit, et la cause n'a jamais
+- **S'arrêter à un feu vu** est venu en un million de décisions. **Les piétons** ont demandé l'essentiel du travail, et la cause n'a jamais
   été l'algorithme : ils faisaient 2 pixels de large, puis il en croisait trop peu, puis ils sortaient de l'image quand la voiture
   était arrêtée devant le passage.
 - **Les feux stop** : dans les files, il touchait la voiture de devant 6 fois sur 100. Les autres voitures n'allumaient pas leurs feux
@@ -331,7 +332,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 ## Limites
 
 - **C'est une simulation simplifiée.** Le modèle lidar lit directement l'état du feu et la position des piétons. Le modèle caméra les
-  voit, mais dans des images simples et parfaites, avec un GPS exact. Aucun des deux ne se transfère tel quel à un vrai véhicule.
+  voit, mais dans des images simples et sans défaut, avec un GPS précis à 0,3 m. Aucun des deux ne se transfère tel quel à un vrai véhicule.
 - **La caméra conduit moins bien que le lidar**, surtout devant les piétons (94 %) et la nuit (82,5 % au scénario complet). Dans le launcher,
   en ville dense : 108 trajets réussis sur 120. Avec un GPS précis à 1 m seulement, 88 %.
 - **Modèles caméra et priorités : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
@@ -346,7 +347,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 
 ## Ce qu'on a appris
 
-1. **La puissance de calcul n'était pas le problème.** Tout tient dans environ 53 heures de calcul sur un portable, échecs compris.
+1. **La puissance de calcul n'était pas le problème.** Tout tient dans environ 77 heures de calcul sur un portable, échecs compris.
    Les difficultés sont venues de la formulation.
 2. **Vérifier la récompense avant d'accuser l'algorithme**, en y faisant conduire des conducteurs scriptés.
 3. **L'ordre d'apprentissage compte** autant que la récompense.
@@ -400,7 +401,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
     --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
     --env zone_approach=true --env obs_fine_dist=true --env yellow_rule=true --env obs_hazard=true --env obs_extra=true \
     --env max_off_route=4.0 --env cross=true --env obs_cross=true --env cross_zone=true --env cross_strict=true --env traffic_max=5
-# ... puis ajouter les imprévus (le modèle publié l'a fait en trois fois, v17 à v19 ; `hazard_strict` n'est venu qu'à la dernière)
+# ... puis ajouter les imprévus (le modèle publié l'a fait en quatre fois, v17 à v20 ; `hazard_strict` n'est venu qu'en v19, `stop_still` qu'en v20)
 .venv/bin/python -m autodrive.train --run-name rl_v19 --init-from runs/rl_v16/latest.pt --dist beta --total-steps 24000000 \
     --gamma 0.99 --ent-coef 0.005 --no-norm-obs --lr 0.0003 --critic-warmup 4 \
     --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
@@ -409,7 +410,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
     --env hazard_hard=0.2 --env hazard_parked=0.35 --env hazard_strict=true --env lead_panic=0.015 --env oncoming=0.6 \
     --env wet_prob=0.5 --env obs_noise=0.4 --env traffic_max=5 --env ped_prob=0.6 --env traffic_prob=0.6 \
     --env max_off_route=4.0 --env cross=true --env obs_cross=true --env cross_zone=true --env cross_strict=true \
-    --env cross_start=0.3 --env cross_close=0.2 --env "cross_flow=[0.05,0.3]"
+    --env cross_start=0.3 --env cross_close=0.2 --env "cross_flow=[0.05,0.3]" --env stop_still=0.8
 
 # caméra : de zéro jusqu'au scénario complet (8 processus, 1 350 décisions/s), puis nuit, brouillard et imprévus
 .venv/bin/python -m autodrive.rl.vision --run-name yeux_a --train-seeds 0:72 --max-hours 2 --lr 0.0003 --lr-end 0.15 \
@@ -418,8 +419,10 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
     --lr 0.0005 --night 0.2 --fog 0.1 --critic-warmup 3 --env drill_share=0.4 --env drill_idle=0.3 --env stuck_s=10.0 \
     --env "event_dist=[2.0,45.0]" --env event_speed=0.8 --env oncoming=0.4 --env traffic_max=5 \
     --env obs_hazard=true --env obs_extra=true --env hazard_prob=0.6 --env hazard_start=0.35 --env hazard_strict=true \
-    --env "hazard_gap=[50.0,220.0]" --env "hazard_brake=[3.0,7.0]" --env hazard_hard=0.1 --env hazard_parked=0.3 --env lead_panic=0.008
-# (le modèle publié a suivi ce chemin en cinq reprises, à mesure des corrections racontées dans le journal)
+    --env "hazard_gap=[50.0,220.0]" --env "hazard_brake=[3.0,7.0]" --env hazard_hard=0.1 --env hazard_parked=0.3 --env lead_panic=0.008 \
+    --gps-noise 0.3 --env drill_cw=0.6 --env drill_queue=0.65 --env stop_hold=8.0 --env traffic_tight=0.35 \
+    --env stop_still=1.0 --env stop_vague=true
+# (le modèle publié a suivi ce chemin en sept reprises, à mesure des corrections racontées dans le journal)
 
 # stationnement : apprentissage initial, puis parkings réalistes
 .venv/bin/python -m autodrive.train --env-name parking --run-name park_v2 --total-steps 40000000 --curriculum
