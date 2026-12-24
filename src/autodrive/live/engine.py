@@ -408,7 +408,7 @@ class Engine:
         grip, noise = WEATHER[o["weather"]]                              # imprévus aussi difficiles sur sol mouillé
         live = dict(ped_prob=ped_prob, hazard_prob=hz_prob, hazard_gap=hz_gap, hazard_brake=(3.0, 8.0),
                     hazard_hard=0.15, lead_panic=panic, obs_noise=noise,
-                    hazard_parked=PARKED_SHARE)
+                    hazard_parked=PARKED_SHARE, stuck_s=20.0)
         env = LiveEnv(pool, DriveConfig(**{**kw, **live}), int(rng.integers(1 << 31)), k,
                       o["traffic"], o["crowd"], grip)
         self.env = env                                                     # pour les tests et les mesures

@@ -84,6 +84,17 @@ class Pedestrians:
         self.busy[e] = self.active[e] & ((self.state[e] == READY) |
                                          ((self.state[e] == CROSSING) & (self.dir[e] * self.u[e] < ROAD_HALF_WIDTH + 0.5)))
 
+    def spawn_idle(self, e: int, row: int, tbl: np.ndarray, rng: np.random.Generator):
+        """Entraînement : quelqu'un d'immobile au bord du passage. Deux fois sur trois il ne traversera jamais, sinon il hésite."""
+        half = float(tbl[row, C_HALF])
+        for j in np.nonzero(~self.active[e])[0][:1 if rng.random() < 0.8 else 2]:
+            side = 1.0 if rng.random() < 0.5 else -1.0
+            self.active[e, j], self.cw[e, j], self.dir[e, j] = True, row, -side
+            self.speed[e, j] = rng.uniform(1.0, 1.6)
+            self.state[e, j], self.u[e, j] = WAITING, side * half
+            self.timer[e, j] = 1e9 if rng.random() < 0.67 else rng.uniform(0.0, 4.0)
+        self._positions(np.array([e]))
+
     def update(self, dt: float, tbl: np.ndarray, veh_front: np.ndarray, veh_v: np.ndarray,
                veh_active: np.ndarray, ego_s: np.ndarray, rng: np.random.Generator):
         """veh_* : (n, V) véhicules qui suivent l'itinéraire (ego en colonne 0, puis le trafic)."""

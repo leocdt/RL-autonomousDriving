@@ -84,6 +84,7 @@ class DriveConfig:
     event_cw: float = 0.0             # part des départs « devant un événement » placés devant un passage piéton occupé
     drill_share: float = 0.0          # part des voitures qui ne font que des situations courtes (départ devant un passage occupé, un
     drill_cw: float = 0.75            # feu ou un stop ; fin une fois franchi), pendant que les autres font des trajets complets
+    drill_idle: float = 0.0           # parmi ces passages, part où le piéton est immobile au bord : flâneur, ou hésitant qui finit par traverser
     red_scale: float = 1.0            # < 1 : l'horloge des feux accélère quand le feu de l'agent est rouge
                                       # (rouges plus courts, pour le curriculum ; 1 = durées réelles)
     stop_signs: bool = True
@@ -347,13 +348,18 @@ class DriveEnv:
         stops = p.stops(k)
         self.stop_ptr[i] = int(np.searchsorted(stops[:, E_S], s0 + CAR_LEN / 2)) if len(stops) else 0
         self.peds.clear(np.array([i]))
-        self.peds.spawn_busy(i, int(p.cw_off[k] + q), self.cw_tbl, rng)
+        if self.drill[i] and rng.random() < cfg.drill_idle:
+            self.peds.spawn_idle(i, int(p.cw_off[k] + q), self.cw_tbl, rng)
+            if rng.random() < 0.5:                         # déjà arrêtée devant lui : il faut décider de repartir
+                self.v[i] = 0.0
+        else:
+            self.peds.spawn_busy(i, int(p.cw_off[k] + q), self.cw_tbl, rng)
         return True
 
     def _hazard_starts(self, e, routes):
         """Départ lancé, n'importe où sur l'itinéraire : l'imprévu surgit dans la demi-seconde."""
         p, rng = self.pool, self.rng
-        for j in np.nonzero(rng.random(len(e)) < self.cfg.hazard_start)[0]:
+        for j in np.nonzero((rng.random(len(e)) < self.cfg.hazard_start) & ~self.drill[e])[0]:
             i, k = int(e[j]), int(routes[j])
             r = p.route(k)
             s0 = rng.uniform(3.0, max(float(r[-1, RS]) - 110.0, 4.0))
