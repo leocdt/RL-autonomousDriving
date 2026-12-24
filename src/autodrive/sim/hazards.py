@@ -54,10 +54,12 @@ class Hazards:
         self.y = np.full((n, 3), 1e6, f32)
         self.vx, self.vy = z(), z()
         self.planned_u = np.full(n, np.nan, f32)                      # voiture mal garée déjà visible au loin (launcher)
+        self.v0, self.was_on_path = z(), z(bool)                      # vitesse de la voiture quand il surgit ; règle stricte
         self.count, self.avoided, self.hard = z(np.int64), z(np.int64), z(bool)
 
     def reset(self, env, e):
         self.state[e] = NONE
+        self.was_on_path[e] = False
         self.x[e] = self.y[e] = 1e6
         self.vx[e] = self.vy[e] = 0.0
         self.count[e] = self.avoided[e] = 0
@@ -137,6 +139,7 @@ class Hazards:
         self.freeze_u[i] = rng.uniform(-1.0, 1.0) if freeze else 1e3
         self.freeze_t[i] = rng.uniform(0.8, 3.0) if freeze else 0.0
         self.back[i] = freeze and rng.random() < 0.4
+        self.v0[i], self.was_on_path[i] = env.v[i], False
         self.state[i] = ACTIVE
         self.count[i] += 1
 

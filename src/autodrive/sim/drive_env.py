@@ -116,6 +116,8 @@ class DriveConfig:
                                       # freiner : sanction immédiate et certaine (entraînement ; l'évaluation juge le freinage)
     cross_zone: bool = False          # récompense : tant que partir gênerait quelqu'un, avancer ne rapporte rien (comme au rouge)
     obs_cross: bool = False           # 23 entrées de plus : les trois prochaines voitures visibles, et le carrefour
+    hazard_strict: bool = False       # passer devant un enfant ou un animal encore sur notre chemin sans avoir nettement ralenti compte
+                                      # comme un choc (entraînement ; sinon, accélérer pour passer avant lui paie souvent)
     r_hazard_hit: float = -5.0        # percuter l'enfant ou l'animal, moins 0,5 par m/s à l'impact
     # récompense
     w_progress: float = 0.1           # par mètre parcouru le long de l'itinéraire
@@ -758,6 +760,10 @@ class DriveEnv:
             hz_act, d_hz, _, _, hz_path = hz.info(self)
             car_hit |= hz_hit & (hz.kind == HZ_PARKED)
             hz_hit = hz_hit & (hz.kind != HZ_PARKED)
+            if cfg.hazard_strict:
+                hz_hit = hz_hit | (hz.was_on_path & hz_act & (hz.kind != HZ_PARKED) & (d_hz <= 0.0)
+                                   & (self.v > np.maximum(0.6 * hz.v0, 2.5)))
+                hz.was_on_path = hz_path
             self.swerve = np.where(hz_act, 3.0, np.maximum(self.swerve - cfg.dt, 0.0)).astype(f32)
 
         # --- règles : ligne d'arrêt (feu / stop) ---

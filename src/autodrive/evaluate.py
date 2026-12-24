@@ -24,7 +24,7 @@ TEST_SEEDS = "100000:100024"
 # enregistre dans l'état du palier en cours (départs devant les feux, épisodes courts, rouges raccourcis).
 EVAL_OVERRIDES = dict(event_start=0.0, event_cw=0.0, end_after_event=False, red_scale=1.0, obs_noise=0.0,
                       hazard_prob=0.0, hazard_start=0.0, hazard_parked=0.0, wet_prob=0.0, lead_panic=0.0, oncoming=0.0, traffic_max=3,
-                      cross=False, cross_start=0.0, drill_share=0.0, stuck_s=20.0)
+                      cross=False, cross_start=0.0, drill_share=0.0, stuck_s=20.0, hazard_strict=False)
 SCENARIOS = {
     "routes_vides": dict(lights=False, stop_signs=False, ped_prob=0.0, traffic_prob=0.0),
     "feux_stops": dict(lights=True, stop_signs=True, ped_prob=0.0, traffic_prob=0.0),

@@ -45,6 +45,19 @@ def test_emergency_braking_is_enough(pool):
     assert np.mean(reasons == HAZARD_HIT) > 0.5
 
 
+def test_strict_rule_punishes_rushing_not_braking(pool):
+    """Règle stricte : foncer pour passer avant l'enfant est une faute même sans contact ; freiner n'en est jamais une."""
+    env = DriveEnv(pool, DriveConfig(num_envs=32, hazard_hard=0.0, hazard_strict=True, **HZ), seed=1)
+    reasons, avoided = _run(env, RuleBasedDriver(env), 1500)
+    assert avoided > 40 and not np.any(reasons == HAZARD_HIT)
+    share = []
+    for strict in (False, True):
+        env = DriveEnv(pool, DriveConfig(num_envs=32, hazard_hard=0.0, hazard_strict=strict, **HZ), seed=1)
+        reasons, avoided = _run(env, PurePursuit(env), 1500)
+        share.append(np.sum(reasons == HAZARD_HIT) / (np.sum(reasons == HAZARD_HIT) + avoided))
+    assert share[1] > 0.8 > share[0]
+
+
 def test_hazard_gives_no_warning(pool):
     """Avant de s'élancer, l'enfant ou l'animal n'apparaît nulle part dans l'observation."""
     env = DriveEnv(pool, DriveConfig(num_envs=32, **HZ), seed=2)
