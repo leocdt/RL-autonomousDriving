@@ -130,6 +130,7 @@ class DriveConfig:
     w_overspeed: float = 0.2          # par m/s au-dessus de la limite, par pas
     w_lat: float = 0.1                # écart au centre de voie (normalisé), par pas
     w_comfort: float = 0.05           # variations brusques des commandes
+    w_steer: float = 0.0              # en plus, pour le volant seul : sans ce coût, la voiture corrige sans arrêt de gauche à droite
     r_goal: float = 5.0
     r_crash: float = -3.0             # sortie de route, voie d'en face, contresens, accrochage
     r_violation: float = -3.0         # feu rouge grillé, stop non marqué, refus de priorité piéton
@@ -910,7 +911,7 @@ class DriveEnv:
                   - cfg.w_overspeed * np.maximum(self.v - vlim, 0.0)
                   - cfg.w_safe * np.minimum(np.maximum(self.v - v_eff, 0.0), cfg.safe_cap)
                   - cfg.w_lat * np.minimum((self.lat / 1.75) ** 2, 4.0 if cfg.max_off_route > 0 else np.inf) * (self.swerve <= 0)
-                  - cfg.w_comfort * (dact ** 2).sum(1)
+                  - cfg.w_comfort * (dact ** 2).sum(1) - cfg.w_steer * dact[:, 0] ** 2
                   - in_zone * np.minimum(cfg.w_zone_speed * self.v, 0.15)
                   + in_zone * (reason == RUNNING) * cfg.w_zone_decel * (v_old - self.v))
         # règle respectée (bonus) : l'événement exigeait un arrêt et il est franchi sans infraction

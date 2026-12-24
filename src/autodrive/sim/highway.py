@@ -67,6 +67,7 @@ class HighwayConfig:
     w_lane: float = 0.0                # façonnage par potentiel (Ng et al., 1999) : aller vers une voie où l'on roulera plus vite
     gamma: float = 0.995               # doit être celui de l'apprentissage, pour que ce façonnage ne change pas la meilleure stratégie
     w_comfort: float = 0.01
+    w_steer: float = 0.0               # coût des changements de braquage : pas d'à-coups
     r_goal: float = 3.0
     r_crash: float = -10.0
     r_fault: float = -6.0
@@ -424,7 +425,8 @@ class HighwayEnv:
         if promise is not None:
             reward += cfg.w_lane * (np.where((reason == RUNNING) | (reason == TIMEOUT) | ((reason == GOAL) & (self.goal_s < 1e8)), cfg.gamma * self._promise(), 0.0)
                                     - promise)              # une faute reprend tout ce que le potentiel avait donné
-        reward -= cfg.w_comfort * ((action - self.prev_action) ** 2).sum(1)
+        change = (action - self.prev_action) ** 2
+        reward -= cfg.w_comfort * change.sum(1) + cfg.w_steer * change[:, 0]
         self.prev_action = action
         self.ep_return += reward
         done = reason != RUNNING

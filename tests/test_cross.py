@@ -67,3 +67,14 @@ def test_observation_block(pool):
         obs, *_ = env.step(np.tile(np.array([[0.0, 0.3]], np.float32), (32, 1)))
         assert np.isfinite(obs).all() and np.abs(obs[:, sl]).max() < 3.0
     assert (obs[:, sl.start] > 0.5).any()                             # quelqu'un arrive, et on le voit
+
+
+def test_training_only_rules_are_off_when_measuring():
+    """Les règles strictes servent à apprendre. En évaluation et dans le launcher, une faute est physique : quelqu'un a dû freiner fort."""
+    from autodrive.evaluate import EVAL_OVERRIDES
+    from autodrive.live.engine import Engine
+    from autodrive.sim.drive_env import DriveConfig
+    strict = {k for k in DriveConfig.__dataclass_fields__ if k.endswith("_strict")} | {"stop_vague"}
+    assert strict == {"cross_strict", "hazard_strict", "stop_vague"} and all(EVAL_OVERRIDES[k] is False for k in strict)
+    _, kw = Engine().drive("prio")
+    assert not any(kw[k] for k in strict)
