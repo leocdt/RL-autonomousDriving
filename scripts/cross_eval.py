@@ -20,7 +20,7 @@ from autodrive.evaluate import CROSS_SCENARIOS, EVAL_OVERRIDES
 from autodrive.rl.ppo import Agent
 from autodrive.sim.drive_env import CAR_HIT, GOAL, PRIORITY, REASONS, STOP_VIOLATION, DriveConfig, DriveEnv
 from autodrive.world.pool import E_KIND, MapPool
-from autodrive.world.rules import YIELD
+from autodrive.world.rules import STOP_SIGN, TURN, YIELD
 
 TEST = range(100000, 100024)
 LAYOUT = dict(obs_cross=True, obs_hazard=True, obs_extra=True, obs_fine_dist=True, yellow_rule=True, max_off_route=4.0)
@@ -88,7 +88,7 @@ def main(name: str, episodes: int = 480):
         res[sc] = r = dict(success=why.get("goal", 0.0), reasons=why, n=len(a))
         line = f"{sc:18s} réussite {r['success']:6.1%} | " + ", ".join(f"{k} {v:.1%}" for k, v in sorted(why.items(), key=lambda q: -q[1]) if k != "goal")
         if sc != "tout_priorites":
-            for label, m in (("cédez", a[:, 1] == YIELD), ("stop", a[:, 1] != YIELD)):
+            for label, m in (("cédez", a[:, 1] == YIELD), ("stop", a[:, 1] == STOP_SIGN), ("à gauche", a[:, 1] == TURN)):
                 for who, w in (("libre", a[:, 2] < 0.5), ("voiture", a[:, 2] > 0.5)):
                     q = a[m & w & (a[:, 0] == GOAL) & (a[:, 3] < 90)]       # 90 et plus : jamais mesuré (départ après la ligne)
                     if len(q) > 5:

@@ -70,7 +70,7 @@ c'est ce qui permet de provoquer un imprévu en pleine course. Le scénario est 
 | `3`, ou glisser à la souris | orbite (molette : zoom) ; en stationnement, centrée sur la place |
 | `4` | caméra cinéma : plans fixes au bord de la route, choisis là où la voiture va passer, qui changent toutes les 5 à 7 s (zoom ajusté à la distance) |
 | `5` | assis à la place du conducteur, dans l'habitacle : volant relié au braquage, compteur, plan ou vue de dessus sur l'écran central, reflet dans le rétroviseur. Glisser la souris pour regarder autour, relâcher pour revenir |
-| `M` | mini-carte |
+| `M` | mini-carte ; en taxi : toute la région en plein écran |
 | `I` | itinéraire (trait bleu) |
 | `L` | perception et décisions de l'agent : lidar, éléments pris en compte, trajectoire commandée, panneau « ce qui le fait ralentir » (épisodes du launcher ; lidar seul pour les anciens épisodes de stationnement) |
 | `N` | launcher : nouvelle course avec les mêmes réglages |

@@ -1,61 +1,93 @@
 {
  "carrefours": {
-  "success": 0.9567,
-  "reasons": {
-   "goal": 0.9567,
-   "priority": 0.0433
-  },
-  "n": 300,
-  "cédez_libre": {
-   "n": 47,
-   "stopped": 0.0,
-   "min_kmh": 15.5,
-   "wait_s": 0.0
-  },
-  "cédez_voiture": {
-   "n": 77,
-   "stopped": 0.597,
-   "min_kmh": 0.0,
-   "wait_s": 11.6
-  },
-  "stop_libre": {
-   "n": 60,
-   "stopped": 0.8,
-   "min_kmh": 0.0,
-   "wait_s": 1.2
-  },
-  "stop_voiture": {
-   "n": 95,
-   "stopped": 0.926,
-   "min_kmh": 0.0,
-   "wait_s": 12.6
-  }
- },
- "carrefours_denses": {
-  "success": 0.9333,
-  "reasons": {
-   "goal": 0.9333,
-   "priority": 0.0667
-  },
-  "n": 300,
-  "cédez_voiture": {
-   "n": 114,
-   "stopped": 0.746,
-   "min_kmh": 0.0,
-   "wait_s": 25.7
-  },
-  "stop_voiture": {
-   "n": 152,
-   "stopped": 0.961,
-   "min_kmh": 0.0,
-   "wait_s": 28.5
-  }
- },
- "tout_priorites": {
   "success": 0.9767,
   "reasons": {
    "goal": 0.9767,
    "priority": 0.0233
+  },
+  "n": 300,
+  "cédez_libre": {
+   "n": 38,
+   "stopped": 0.0,
+   "min_kmh": 14.9,
+   "wait_s": 0.0
+  },
+  "cédez_voiture": {
+   "n": 56,
+   "stopped": 0.464,
+   "min_kmh": 2.7,
+   "wait_s": 13.3
+  },
+  "stop_libre": {
+   "n": 42,
+   "stopped": 0.786,
+   "min_kmh": 0.0,
+   "wait_s": 1.1
+  },
+  "stop_voiture": {
+   "n": 75,
+   "stopped": 0.96,
+   "min_kmh": 0.0,
+   "wait_s": 14.1
+  },
+  "à gauche_libre": {
+   "n": 31,
+   "stopped": 0.0,
+   "min_kmh": 16.3,
+   "wait_s": 0.0
+  },
+  "à gauche_voiture": {
+   "n": 49,
+   "stopped": 0.367,
+   "min_kmh": 4.3,
+   "wait_s": 3.8
+  }
+ },
+ "carrefours_denses": {
+  "success": 0.94,
+  "reasons": {
+   "goal": 0.94,
+   "timeout": 0.0033,
+   "priority": 0.0567
+  },
+  "n": 300,
+  "cédez_libre": {
+   "n": 7,
+   "stopped": 0.0,
+   "min_kmh": 15.0,
+   "wait_s": 0.0
+  },
+  "cédez_voiture": {
+   "n": 80,
+   "stopped": 0.675,
+   "min_kmh": 0.0,
+   "wait_s": 35.7
+  },
+  "stop_voiture": {
+   "n": 114,
+   "stopped": 0.974,
+   "min_kmh": 0.0,
+   "wait_s": 41.2
+  },
+  "à gauche_libre": {
+   "n": 8,
+   "stopped": 0.0,
+   "min_kmh": 16.2,
+   "wait_s": 0.0
+  },
+  "à gauche_voiture": {
+   "n": 71,
+   "stopped": 0.479,
+   "min_kmh": 2.3,
+   "wait_s": 5.3
+  }
+ },
+ "tout_priorites": {
+  "success": 0.98,
+  "reasons": {
+   "goal": 0.98,
+   "timeout": 0.0033,
+   "priority": 0.0167
   },
   "n": 300
  }

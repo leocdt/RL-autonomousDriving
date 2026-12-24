@@ -1,71 +1,85 @@
 {
  "carrefours": {
-  "success": 0.9792,
+  "success": 0.9433,
   "reasons": {
-   "goal": 0.9792,
-   "priority": 0.0208
+   "goal": 0.9433,
+   "timeout": 0.0067,
+   "car_hit": 0.0033,
+   "priority": 0.0467
   },
-  "n": 240,
+  "n": 300,
   "cédez_libre": {
-   "n": 42,
-   "stopped": 0.0,
-   "min_kmh": 17.9,
+   "n": 37,
+   "stopped": 0.027,
+   "min_kmh": 16.7,
    "wait_s": 0.0
   },
   "cédez_voiture": {
-   "n": 62,
-   "stopped": 0.645,
+   "n": 50,
+   "stopped": 0.58,
    "min_kmh": 0.0,
-   "wait_s": 12.4
+   "wait_s": 19.4
   },
   "stop_libre": {
-   "n": 43,
-   "stopped": 0.837,
-   "min_kmh": 1.5,
+   "n": 37,
+   "stopped": 0.973,
+   "min_kmh": 1.4,
    "wait_s": 0.2
   },
   "stop_voiture": {
-   "n": 88,
-   "stopped": 0.989,
+   "n": 84,
+   "stopped": 1.0,
    "min_kmh": 0.0,
-   "wait_s": 21.6
+   "wait_s": 17.1
+  },
+  "à gauche_libre": {
+   "n": 32,
+   "stopped": 0.062,
+   "min_kmh": 19.6,
+   "wait_s": 0.0
+  },
+  "à gauche_voiture": {
+   "n": 41,
+   "stopped": 0.537,
+   "min_kmh": 1.1,
+   "wait_s": 5.9
   }
  },
  "carrefours_denses": {
-  "success": 0.8625,
+  "success": 0.8933,
   "reasons": {
-   "goal": 0.8625,
-   "timeout": 0.0125,
-   "car_hit": 0.0125,
-   "priority": 0.1125
+   "goal": 0.8933,
+   "timeout": 0.01,
+   "car_hit": 0.0033,
+   "priority": 0.0933
   },
-  "n": 240,
+  "n": 300,
   "cédez_voiture": {
-   "n": 97,
-   "stopped": 0.804,
+   "n": 84,
+   "stopped": 0.75,
    "min_kmh": 0.0,
-   "wait_s": 38.6
-  },
-  "stop_libre": {
-   "n": 6,
-   "stopped": 0.0,
-   "min_kmh": 356.4,
-   "wait_s": 0.0
+   "wait_s": 30.5
   },
   "stop_voiture": {
-   "n": 102,
-   "stopped": 0.99,
+   "n": 110,
+   "stopped": 0.982,
    "min_kmh": 0.0,
-   "wait_s": 56.4
+   "wait_s": 48.8
+  },
+  "à gauche_voiture": {
+   "n": 70,
+   "stopped": 0.6,
+   "min_kmh": 0.0,
+   "wait_s": 7.9
   }
  },
  "tout_priorites": {
-  "success": 0.9542,
+  "success": 0.9733,
   "reasons": {
-   "goal": 0.9542,
-   "yellow_light": 0.0083,
-   "priority": 0.0375
+   "goal": 0.9733,
+   "yellow_light": 0.0067,
+   "priority": 0.02
   },
-  "n": 240
+  "n": 300
  }
 }

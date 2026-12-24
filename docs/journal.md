@@ -1201,3 +1201,9 @@ Et un affichage cassé commité sans relancer la 3D. Leçon : après chaque corr
 **Il ne voyait pas toutes les voitures.** Deux bugs dans la description des carrefours : une voiture venant tout droit d'une route courbe était prise pour une voiture qui tourne à gauche, donc oubliée ; et la
 liste s'arrêtait à 4 trajectoires alors qu'il peut y en avoir 5. En plus, ces tables sont en cache sur le disque : changer le calcul sans changer `TABLE_VERSION` ne corrige rien. Un test vérifie maintenant que
 toute trajectoire qui nous croise est décrite. Virages à gauche remesurés avec tout le monde : 97,4 % sur 385 (208 avec une voiture en face), et non 98,8 %.
+
+**Autoroute v7** (18 M de décisions, distances fines, insertions à côté d'un camion) : insertion 91,7 → **97,9 %**, accrochages en s'insérant 32 → **0** sur 1 152 ; fluide 99,5, dense 99,0, sortie 94,8, pluie 99,5,
+brouillard 97,4, freinages 96,9 %. Il laisse maintenant passer une voiture qui arrive dans 3,5 s ; toujours 0 % de voitures obligées de piler.
+**Carrefours, même base pour tous** (virages à gauche compris, toutes les voitures décrites) : modèle 97,7 | 94,0 % en dense ; conducteur scripté 94,3 | 89,3 ; sans regarder 75,3 | 53,7 ; v14 73,7 | 48,3.
+**Taxi, 56 courses jamais vues** (graines 100 à 155) : **50/56**. Les 56 premières ont servi à trouver les défauts, elles ne comptent plus : 49 au départ, puis 48, 47 et 48 au fil des corrections. Échecs restants :
+2 priorités, 2 sorties ratées, 1 stop, 1 accrochage. Aucun accident sur l'autoroute.

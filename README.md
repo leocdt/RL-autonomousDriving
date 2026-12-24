@@ -67,33 +67,32 @@ compteur, son volant et un GPS précis à 0,3 m. Ni lidar, ni état des feux, ni
 
 | Scénario | Modèle « priorités » | Conducteur scripté qui attend | Le même, sans regarder | v14 |
 |---|---|---|---|---|
-| Stops et cédez-le-passage | **95,7 %** | 97,9 % | 76,7 % | 76,2 % |
-| Les mêmes, circulation très dense | **93,3 %** | 86,3 % | 47,5 % | 50,8 % |
+| Stops, cédez-le-passage, virages à gauche | **97,7 %** | 94,3 % | 75,3 % | 73,7 % |
+| Les mêmes, circulation très dense | **94,0 %** | 89,3 % | 53,7 % | 48,3 % |
 
-En circulation très dense, il choisit mieux ses intervalles que le conducteur scripté. Il garde aussi ce que v14 savait faire :
+Il choisit mieux ses intervalles que le conducteur scripté. Il garde aussi ce que v14 savait faire :
 99,7 à 100 % sur les cinq scénarios du premier tableau, 99,5 % des imprévus évités.
 
 **Autoroute** (un modèle à part, une graine, 192 trajets de 3 km par scénario) : doubler ou non, au bon moment.
 
 | Scénario | Notre modèle | Conducteur programmé prudent |
 |---|---|---|
-| Circulation fluide | **99,0 %**, 125 km/h, 3,5 dépassements | 96,9 %, 110 km/h, 1,8 dépassement |
-| Circulation dense | **96,4 %**, 116 km/h, 7,9 dépassements | 92,2 %, 97 km/h, 2,5 dépassements |
-| Insertion | **91,7 %**, 113 km/h | 82,8 %, 91 km/h |
-| Prendre la sortie | 95,3 %, 116 km/h | 98,4 %, 97 km/h |
+| Circulation fluide | **99,5 %**, 126 km/h, 3,5 dépassements | 96,9 %, 110 km/h, 1,8 dépassement |
+| Circulation dense | **99,0 %**, 116 km/h, 8,2 dépassements | 92,2 %, 97 km/h, 2,5 dépassements |
+| Insertion | **97,9 %**, 116 km/h | 82,8 %, 91 km/h |
+| Prendre la sortie | 94,8 %, 117 km/h | 98,4 %, 97 km/h |
 
 **Regarde-t-il avant de doubler ?** Il est derrière un camion, une voiture arrive par la gauche 36 km/h plus vite que lui :
 
 | La voiture arrive dans | Il déboîte avant elle | Il l'oblige à piler |
 |---|---|---|
-| 1 à 2 s | **0 %** : il la laisse passer, puis double | 0 % |
-| 3,5 s | 69 % | 0 % |
+| 1 à 3,5 s | **0 %** : il la laisse passer, puis double | 0 % |
 | 5 s ou plus | 100 % | 0 % |
 
-Il va plus vite que le conducteur programmé et s'insère mieux, mais il prend un peu moins bien sa sortie. Le cas difficile : quelqu'un roule à sa
-hauteur sur la voie de droite, à moins de 400 m de la sortie. Il réussit alors 79 fois sur 100, le conducteur programmé 12.
+Il va plus vite que le conducteur programmé et s'insère mieux : **aucun accrochage sur 1 152 insertions**. Il prend un peu moins bien sa sortie, surtout quand quelqu'un roule
+à sa hauteur sur la voie de droite.
 
-**Taxi à travers une région** (courses au hasard de 5 km et 10 minutes en moyenne, circulation et foule denses) : **49 courses réussies sur 56**, 269 km, dont 13 sur 17 quand le trajet prend l'autoroute.
+**Taxi à travers une région** (courses au hasard de 5 km et 10 minutes en moyenne, circulation et foule denses) : **50 courses réussies sur 56**, 274 km, dont 15 sur 19 quand le trajet prend l'autoroute. Ces 56 courses n'ont servi à aucune correction.
 
 ## Essayer
 
@@ -367,7 +366,7 @@ Il faut s'insérer, doubler quand la fenêtre est bonne, se rabattre, puis prend
 - **Le déblocage** : des départs en plein dépassement, et un signal immédiat quand il va vers une voie plus rapide. Il double alors en deux secondes.
 - **Regarder** : se mettre devant quelqu'un qui doit freiner fort est une faute. Il a appris seul à attendre que la voiture passe.
 - **Il voyait mal de près** : la distance aux voitures lui arrivait sur une échelle de 180 m. « Le camion me chevauche encore de 3 m » et « il est passé de 3 m » se ressemblaient, et il se
-  rabattait trop tôt en s'insérant. Une mesure fine de près a presque supprimé ces accrochages.
+  rabattait trop tôt en s'insérant. Une mesure fine de près et des exercices à côté d'un camion ont supprimé ces accrochages (32 sur 1 152 insertions avant, aucun après).
 - **En 3D**, la fenêtre se dessine au sol, verte ou rouge. C'est un calcul pour nous : le réseau, lui, ne la reçoit pas.
 
 ### 15. De grandes régions, et un taxi
@@ -411,7 +410,7 @@ Un à-coup : les roues changent de côté et l'accélération sur le côté vari
   en ville dense : 53 trajets réussis sur 60. Avec un GPS précis à 1 m seulement, 90,5 %.
 - **Elle ne choisit pas où s'arrêter pour se garer** : elle ne peut pas voir quelle place on veut. Le superviseur la ralentit devant, puis le
   modèle de stationnement, au lidar, fait la manœuvre.
-- **Les longs trajets restent fragiles** : une course de taxi sur huit échoue (5 km en moyenne), cinq fois sur sept en touchant une autre voiture. Et s'il rate une sortie, il ne recalcule pas l'itinéraire comme un vrai GPS : la course est perdue.
+- **Les longs trajets restent fragiles** : une course de taxi sur neuf échoue (5 km en moyenne) : une priorité refusée, une sortie manquée, plus rarement un accrochage. Et s'il rate une sortie, il ne recalcule pas l'itinéraire comme un vrai GPS : la course est perdue.
 - **Sur l'autoroute, il reçoit la position des voitures voisines**, comme un radar parfait. Rien ne lui est caché par un camion.
 - **Modèles caméra, priorités et autoroute : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
 - **Capteurs très bruités** : v10 tombe à 69 % de réussite avec des erreurs de 2 à 4 m.
@@ -451,7 +450,7 @@ Un à-coup : les roues changent de côté et l'accélération sur le côté vari
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
 .venv/bin/python scripts/highway_eval.py runs/autoroute/final.pt                # autoroute, et le test des fenêtres
 .venv/bin/python scripts/ride_eval.py 24                                        # courses de taxi au hasard
-.venv/bin/python -m pytest -q                                                   # 106 tests
+.venv/bin/python -m pytest -q                                                   # 115 tests
 ```
 
 <details>

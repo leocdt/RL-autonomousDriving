@@ -1,72 +1,85 @@
 {
  "carrefours": {
-  "success": 0.7625,
+  "success": 0.7367,
   "reasons": {
-   "goal": 0.7625,
-   "car_hit": 0.0417,
-   "priority": 0.1958
+   "goal": 0.7367,
+   "car_hit": 0.04,
+   "priority": 0.2233
   },
-  "n": 240,
+  "n": 300,
   "cédez_libre": {
-   "n": 42,
+   "n": 36,
    "stopped": 0.0,
-   "min_kmh": 19.7,
+   "min_kmh": 16.0,
    "wait_s": 0.0
   },
   "cédez_voiture": {
-   "n": 43,
+   "n": 31,
    "stopped": 0.0,
-   "min_kmh": 17.2,
+   "min_kmh": 20.5,
    "wait_s": 0.0
   },
   "stop_libre": {
-   "n": 44,
-   "stopped": 0.25,
-   "min_kmh": 12.9,
+   "n": 37,
+   "stopped": 0.27,
+   "min_kmh": 13.1,
    "wait_s": 0.1
   },
   "stop_voiture": {
-   "n": 54,
-   "stopped": 0.389,
-   "min_kmh": 8.6,
+   "n": 55,
+   "stopped": 0.491,
+   "min_kmh": 5.3,
    "wait_s": 0.2
+  },
+  "à gauche_libre": {
+   "n": 31,
+   "stopped": 0.0,
+   "min_kmh": 17.5,
+   "wait_s": 0.0
+  },
+  "à gauche_voiture": {
+   "n": 29,
+   "stopped": 0.0,
+   "min_kmh": 17.6,
+   "wait_s": 0.0
   }
  },
  "carrefours_denses": {
-  "success": 0.5083,
+  "success": 0.4833,
   "reasons": {
-   "goal": 0.5083,
-   "car_hit": 0.0875,
-   "priority": 0.4042
+   "goal": 0.4833,
+   "car_hit": 0.07,
+   "priority": 0.4467
   },
-  "n": 240,
+  "n": 300,
   "cédez_voiture": {
-   "n": 59,
+   "n": 43,
    "stopped": 0.0,
-   "min_kmh": 19.2,
-   "wait_s": 0.0
-  },
-  "stop_libre": {
-   "n": 6,
-   "stopped": 0.0,
-   "min_kmh": 356.4,
+   "min_kmh": 19.9,
    "wait_s": 0.0
   },
   "stop_voiture": {
-   "n": 55,
-   "stopped": 0.382,
-   "min_kmh": 10.1,
+   "n": 54,
+   "stopped": 0.463,
+   "min_kmh": 7.6,
    "wait_s": 0.2
+  },
+  "à gauche_voiture": {
+   "n": 43,
+   "stopped": 0.0,
+   "min_kmh": 17.4,
+   "wait_s": 0.0
   }
  },
  "tout_priorites": {
-  "success": 0.8875,
+  "success": 0.8667,
   "reasons": {
-   "goal": 0.8875,
-   "ped_yield": 0.0208,
-   "car_hit": 0.0125,
-   "priority": 0.0792
+   "goal": 0.8667,
+   "offroad": 0.0033,
+   "ped_yield": 0.0133,
+   "car_hit": 0.0267,
+   "priority": 0.09
   },
-  "n": 240
+  "n": 300
  }
 }
