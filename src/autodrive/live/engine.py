@@ -61,7 +61,7 @@ OCCUPANCY = (0.4, 0.75, 0.95)                      # parking : proba qu'une plac
 # créneau : voitures devant et derrière la place, devant seulement, derrière seulement (sinon aucune)
 ROW_ENDS = ((0.25, 0.2, 0.2), (0.55, 0.17, 0.16), (0.9, 0.05, 0.05))
 # distance à laquelle chaque modèle s'arrête avant une ligne (mesurée) : la ligne fictive des places est décalée d'autant
-STOP_GAP = {"new": 5.9, "old": 5.9, "prio": 3.1, "eyes": 0.8}
+STOP_GAP = {"new": 5.9, "old": 5.9, "prio": 2.5, "eyes": 0.8}
 DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "surprises": 1,
             "weather": "clear", "hour": 15.0, "model": "new", "seed": None, "silenced": ()}
 

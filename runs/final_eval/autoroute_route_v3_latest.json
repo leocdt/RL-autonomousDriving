@@ -1,0 +1,166 @@
+{
+ "trajets": {
+  "vide": {
+   "success": 1.0,
+   "reasons": {
+    "goal": 1.0
+   },
+   "n": 192,
+   "kmh": 128.3,
+   "passed": 0.0
+  },
+  "fluide": {
+   "success": 0.96875,
+   "reasons": {
+    "goal": 0.9688,
+    "cut_in": 0.026,
+    "undertake": 0.0052
+   },
+   "n": 192,
+   "kmh": 123.8,
+   "passed": 3.4
+  },
+  "dense": {
+   "success": 0.96875,
+   "reasons": {
+    "cut_in": 0.0208,
+    "goal": 0.9688,
+    "undertake": 0.0104
+   },
+   "n": 192,
+   "kmh": 115.9,
+   "passed": 7.5
+  },
+  "entree": {
+   "success": 0.953125,
+   "reasons": {
+    "cut_in": 0.0365,
+    "undertake": 0.0104,
+    "goal": 0.9531
+   },
+   "n": 192,
+   "kmh": 115.8,
+   "passed": 6.1
+  },
+  "sortie": {
+   "success": 0.7708333333333334,
+   "reasons": {
+    "cut_in": 0.1146,
+    "offroad": 0.0365,
+    "goal": 0.7708,
+    "missed_exit": 0.0521,
+    "car_hit": 0.0156,
+    "undertake": 0.0104
+   },
+   "n": 192,
+   "kmh": 114.8,
+   "passed": 2.6
+  },
+  "pluie": {
+   "success": 0.9947916666666666,
+   "reasons": {
+    "goal": 0.9948,
+    "undertake": 0.0052
+   },
+   "n": 192,
+   "kmh": 103.0,
+   "passed": 5.6
+  },
+  "brouillard": {
+   "success": 0.953125,
+   "reasons": {
+    "cut_in": 0.0469,
+    "goal": 0.9531
+   },
+   "n": 192,
+   "kmh": 85.9,
+   "passed": 4.6
+  },
+  "freinages": {
+   "success": 0.9635416666666666,
+   "reasons": {
+    "cut_in": 0.0156,
+    "goal": 0.9635,
+    "undertake": 0.0156,
+    "car_hit": 0.0052
+   },
+   "n": 192,
+   "kmh": 119.1,
+   "passed": 7.2
+  }
+ },
+ "fenetres": {
+  "0": {
+   "pulls_out_before": 0.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": 0.0,
+   "faults": 0.0,
+   "time_to_pull_out": 1.2
+  },
+  "10": {
+   "pulls_out_before": 0.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": 0.0,
+   "faults": 0.0,
+   "time_to_pull_out": 3.4
+  },
+  "20": {
+   "pulls_out_before": 0.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": 0.0,
+   "faults": 0.0,
+   "time_to_pull_out": 4.8
+  },
+  "35": {
+   "pulls_out_before": 1.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.01,
+   "worst_brake": -3.4,
+   "faults": 0.01,
+   "time_to_pull_out": 3.2
+  },
+  "50": {
+   "pulls_out_before": 1.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": -2.3,
+   "faults": 0.0,
+   "time_to_pull_out": 2.6
+  },
+  "70": {
+   "pulls_out_before": 1.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": -2.1,
+   "faults": 0.0,
+   "time_to_pull_out": 2.2
+  },
+  "90": {
+   "pulls_out_before": 1.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": -2.0,
+   "faults": 0.0,
+   "time_to_pull_out": 1.8
+  },
+  "120": {
+   "pulls_out_before": 1.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": -1.8,
+   "faults": 0.0,
+   "time_to_pull_out": 1.6
+  },
+  "160": {
+   "pulls_out_before": 1.0,
+   "overtakes": 1.0,
+   "hard_brake": 0.0,
+   "worst_brake": -1.0,
+   "faults": 0.0,
+   "time_to_pull_out": 1.4
+  }
+ }
+}

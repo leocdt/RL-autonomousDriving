@@ -210,8 +210,8 @@
   "model": "prio",
   "seed": 10,
   "silenced": [],
-  "reason": "priority",
-  "time": 50.7,
+  "reason": "goal",
+  "time": 266.4,
   "handover": false,
   "gears": 0,
   "hazards": [
@@ -630,8 +630,8 @@
   "model": "prio",
   "seed": 31,
   "silenced": [],
-  "reason": "priority",
-  "time": 41.5,
+  "reason": "goal",
+  "time": 66.7,
   "handover": false,
   "gears": 0,
   "hazards": [

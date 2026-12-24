@@ -405,7 +405,7 @@ class Ride:
 
 
 def run(engine, o: dict, ctl, policy: str):
-    from .engine import Explainer, _Recorder
+    from .engine import STOP_GAP, Explainer, _Recorder
     ride = Ride(engine, o)
     env, R, dt = ride.env, ride.region, ride.env.cfg.dt
     explain, rec = Explainer(env, ride.agent), _Recorder(env, 0, ride.walkers)
@@ -482,7 +482,7 @@ def run(engine, o: dict, ctl, policy: str):
         if q and not ride.legs[q - 1]["fast"]:                                  # après la montée : même rue, nouvel itinéraire
             obs = env.switch(leg["k"], leg["s0"], fresh=False)
         nxt = ahead if ahead and ahead["fast"] else None
-        gap = 3.1                                                               # le modèle « Priorités » s'arrête à 3 m d'une ligne
+        gap = STOP_GAP["prio"]
         spot, k, decision, end = leg["s1"] + CAR_LEN / 2 + gap, 0, None, None
         while True:
             s = float(env.s[0])
