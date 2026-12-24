@@ -111,3 +111,13 @@ def test_live_trip_and_provoked_events():
     _place(env, 1, 40.0, 0, 24.0, TRUCK)
     assert provoke(env, "panic") is None and env.opanic[0, 1] > 0
     assert env.oL[0, 1] > EGO_L
+
+
+def test_squeeze_drills_put_a_car_beside_us_near_the_exit():
+    env = HighwayEnv(HighwayConfig(num_envs=64, squeeze=1.0, entry=0.0), seed=2)
+    env.reset()
+    ds = env.os[:, 0] - env.s
+    assert env.on[:, 0].all() and (np.abs(ds) <= 11.0).all() and (env.olane[:, 0] == 0).all()
+    assert (env.lane_of(env.y) == 1).all() and (env.exit_s < 900.0).all()
+    _, why = env._step_once(np.zeros((64, 2), np.float32))
+    assert (why == RUNNING).all()                              # personne ne se touche au départ

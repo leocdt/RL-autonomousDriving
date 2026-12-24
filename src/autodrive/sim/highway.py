@@ -52,6 +52,7 @@ class HighwayConfig:
     fog: float = 0.0                   # part d'épisodes dans le brouillard (90 km/h, on voit à 100 m)
     noise: float = 0.0                 # bruit des distances (1 : 2 % d'erreur)
     drill: float = 0.0                 # entraînement : part de départs derrière un véhicule lent, la moitié déjà en train de déboîter
+    squeeze: float = 0.0               # entraînement : part de départs près d'une sortie, une voiture à notre hauteur sur la voie de droite
     strict: bool = False               # entraînement : se rabattre ou déboîter sans la place est une faute certaine
     # véhicule
     lat_accel: float = 3.0             # accélération latérale au braquage maximal (m/s²)
@@ -174,6 +175,8 @@ class HighwayEnv:
         self.target[e] = np.round(dens * self.k).astype(np.int64)
         if cfg.drill > 0:
             self._drills(e[(rng.random(k) < cfg.drill) & ~enter])
+        if cfg.squeeze > 0:
+            self._squeezes(e[(rng.random(k) < cfg.squeeze) & ~enter])
         for _ in range(self.k):
             self._spawn(e, first=True)
         self.cover[e] = self._ego_cover()[e]
@@ -202,6 +205,31 @@ class HighwayEnv:
         self.opanic[e, 0], self.owait[e, 0] = 0.0, rng.uniform(4.0, 10.0, k)
         self.serial[e, 0] = self.next_id + np.arange(k)
         self.next_id += k
+
+    def _squeezes(self, e: np.ndarray):
+        """Départ sur la voie de gauche, sortie toute proche, une voiture à notre hauteur à droite et souvent un camion devant elle :
+        il faut ralentir pour passer derrière, ou accélérer pour passer devant, mais pas rester à côté."""
+        rng, k = self.rng, len(e)
+        if not k:
+            return
+        self.on[e] = False
+        self.exit_s[e] = rng.uniform(150.0, 900.0, k)
+        self.exit_end[e] = self.exit_s[e] + rng.uniform(170.0, 220.0, k)
+        self.goal_s[e] = 1e9
+        self.y[e], self.psi[e] = 1.5 * LANE_W + rng.normal(0, 0.15, k), 0.0
+        self.v[e] = rng.uniform(22.5, 31.0, k)
+        v = self.v[e] + rng.normal(0, 0.8, k)
+        beside = rng.uniform(-11.0, 11.0, k)
+        for j, (kind, ds, lane, there) in enumerate(((CAR, beside, 0, np.ones(k, bool)), (TRUCK, beside + rng.uniform(30.0, 60.0, k), 0, rng.random(k) < 0.7),
+                                                     (TRUCK, rng.uniform(35.0, 70.0, k), 1, rng.random(k) < 0.4), (CAR, beside - rng.uniform(22.0, 55.0, k), 0, rng.random(k) < 0.5))):
+            i, d = e[there], ds[there]
+            m = len(i)
+            self.on[i, j], self.os[i, j], self.oy[i, j], self.ov[i, j] = True, self.s[i] + d, (lane + 0.5) * LANE_W, v[there]
+            self.ov0[i, j] = v[there] + (0.0 if kind == TRUCK else rng.uniform(0.0, 5.0, m))
+            self.oa[i, j], self.okind[i, j], self.olane[i, j], self.oT[i, j] = 0.0, kind, lane, rng.uniform(1.0, 1.8, m)
+            self.oL[i, j], self.oW[i, j], self.opanic[i, j], self.owait[i, j] = LENGTH[kind], WIDTH[kind], 0.0, rng.uniform(5.0, 15.0, m)
+            self.serial[i, j] = self.next_id + np.arange(m)
+            self.next_id += m
 
     def _promise(self) -> np.ndarray:
         """Vitesse que permet l'endroit où l'on est (0 à 1) : celle du véhicule qu'on rattraperait bientôt dans chaque voie, pondérée
