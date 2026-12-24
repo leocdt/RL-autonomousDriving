@@ -90,7 +90,7 @@ def main(name: str, episodes: int = 480):
         if sc != "tout_priorites":
             for label, m in (("cédez", a[:, 1] == YIELD), ("stop", a[:, 1] != YIELD)):
                 for who, w in (("libre", a[:, 2] < 0.5), ("voiture", a[:, 2] > 0.5)):
-                    q = a[m & w & (a[:, 0] == GOAL)]
+                    q = a[m & w & (a[:, 0] == GOAL) & (a[:, 3] < 90)]       # 90 et plus : jamais mesuré (départ après la ligne)
                     if len(q) > 5:
                         r[f"{label}_{who}"] = dict(n=len(q), stopped=round(float((q[:, 3] < 0.5).mean()), 3),
                                                    min_kmh=round(float(np.median(q[:, 3])) * 3.6, 1), wait_s=round(float(q[:, 4].mean()), 1))

@@ -1,0 +1,80 @@
+{
+  "policy": "runs/rl_v19_s1/final.pt",
+  "results": {
+    "routes_vides": {
+      "km_driven": 111.78057991523744,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9986921927332878,
+      "mean_return": 59.50490779228043,
+      "mean_speed_kmh": 37.484046961784365,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "feux_stops": {
+      "km_driven": 111.74522079839707,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9981560093164444,
+      "mean_return": 63.229926448125404,
+      "mean_speed_kmh": 29.27408264923096,
+      "stop_lines_per_episode": 2.09,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "pietons": {
+      "km_driven": 111.7667661272049,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9985047397017479,
+      "mean_return": 62.19760450564135,
+      "mean_speed_kmh": 33.52420927619934,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "trafic": {
+      "km_driven": 111.78031410045625,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9986047527194023,
+      "mean_return": 59.84899742077337,
+      "mean_speed_kmh": 35.798046913146976,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "tout": {
+      "km_driven": 111.76315698223115,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9984175714850426,
+      "mean_return": 65.69760779309007,
+      "mean_speed_kmh": 24.292382294654846,
+      "stop_lines_per_episode": 2.09,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    }
+  }
+}

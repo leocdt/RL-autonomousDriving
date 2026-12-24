@@ -41,7 +41,8 @@ c'est ce qui permet de provoquer un imprévu en pleine course. Le scénario est 
 | Argument (après `--`) | Rôle |
 |---|---|
 | `--lancer=mode,décor,circulation,foule,manœuvre,numéro` | course directe : `route`, `parking` ou `enchaine` ; `city` ou `countryside` ; 0 à 2 ; 0 à 2 ; `creneau`, `bataille` ou `epi` ; numéro de scénario et imprévus de 0 à 2 (facultatifs) |
-| `--weather=clear`, `rain` ou `fog` ; `--model=new` ou `old` ; `--sound` | météo, modèle, son activé |
+| `--weather=clear`, `rain` ou `fog` ; `--sound` | météo, son activé |
+| `--model=new`, `prio`, `eyes` ou `old` | qui conduit : lidar, lidar et priorités négociées, caméra, ancien modèle lidar |
 | `--perception=0` ou `1` | perception et décisions masquées ou affichées au départ |
 | `--menu-screenshot=img.png` | image du menu, puis quitte |
 
@@ -75,6 +76,7 @@ c'est ce qui permet de provoquer un imprévu en pleine course. Le scénario est 
 | `N` | launcher : nouvelle course avec les mêmes réglages |
 | `E` `F` `V` `O` | launcher : provoquer un enfant ou un animal, l'arrêt brusque de la voiture de devant, une voiture mal garée, un feu orange |
 | `B` | ouvre le réseau de conduite : ses 512 neurones en direct, l'effet de chaque zone ; un clic sur une zone (ou `6` à `9`) l'éteint ou la rallume |
+| `Y` | modèle caméra : affiche ou masque les deux images qu'il reçoit |
 | `C` | rejoue la même course, cerveau intact |
 | `G` `S` | ralenti automatique quand un imprévu surgit ; son |
 | `P` | launcher : garder la course (dans `viewer/data/courses/`, à revoir depuis le menu) |
@@ -136,6 +138,7 @@ Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/rl
 | `scripts/rain.gd`, `shaders/windshield.gdshader` | pluie ; gouttes du pare-brise effacées par les essuie-glaces |
 | `scripts/car_audio.gd` | sons générés par code : moteur, roulement, pneus, pluie, clignotant |
 | `scripts/report.gd` | bilan de fin de course |
+| `scripts/eyes_panel.gd` | les deux images du modèle caméra, telles qu'il les reçoit |
 | `scripts/perception.gd`, `decision_panel.gd` | ce que l'agent perçoit et décide (clés `lid`, `see`, `a`, `fx`) |
 | `scripts/main.gd` | chargement, rejeu interpolé, caméras (poursuite, dessus, orbite, cinéma), arguments |
 | `scripts/world_builder.gd` | sol, chaussée (asphalte procédural, traces d'usure), carrefours aux bordures arrondies, trottoirs dallés et bordures (ville), accotements et balises (campagne), marquages, passages piétons, lignes d'arrêt, « STOP » peint, feux, panneaux, lampadaires |

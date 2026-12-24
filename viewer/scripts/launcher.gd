@@ -7,7 +7,7 @@ signal demo_requested
 signal replay_requested(file: String)
 
 const SAVED := "res://data/courses"
-const NEEDS := {1: "../runs/rl_v17_s1/final.pt", 2: "../runs/yeux/final.pt"}      # choix grisé si le modèle n'est pas là
+const NEEDS := {1: "../runs/priorites/final.pt", 2: "../runs/yeux/final.pt"}      # choix grisé si le modèle n'est pas là
 
 const INK := Color(0.93, 0.95, 0.97)
 const DIM := Color(0.66, 0.71, 0.78)
@@ -27,7 +27,7 @@ const ROWS := [
 	["maneuver", "Stationnement", ["Créneau", "Bataille", "Épi"]],
 	["hour", "Moment", ["Jour", "Soir", "Nuit"]],
 	["weather", "Météo", ["Dégagé", "Pluie", "Brouillard"]],
-	["model", "Modèle", ["Lidar", "Lidar + priorités", "Caméra", "Lidar (ancien)"]],
+	["model", "Modèle", ["Lidar", "Priorités", "Caméra", "Ancien"]],
 	["sight", "Décisions du modèle", ["Affichées", "Masquées"]],
 ]
 const VALUES := {"mode": ["route", "parking", "enchaine"], "kind": ["city", "countryside"],

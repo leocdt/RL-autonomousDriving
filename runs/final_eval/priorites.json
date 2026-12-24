@@ -1,0 +1,82 @@
+{
+  "policy": "runs/priorites/final.pt",
+  "results": {
+    "routes_vides": {
+      "km_driven": 111.84557488975526,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9993127396702767,
+      "mean_return": 59.47467819901882,
+      "mean_speed_kmh": 39.46941541385651,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "feux_stops": {
+      "km_driven": 111.79811127738952,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9988613522052765,
+      "mean_return": 63.75258923065388,
+      "mean_speed_kmh": 30.617366921424868,
+      "stop_lines_per_episode": 2.09,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "pietons": {
+      "km_driven": 111.33661855030059,
+      "infractions_per_100km": 0.8981770894615518,
+      "episodes": 200,
+      "success_rate": 0.995,
+      "reasons": {
+        "goal": 0.995,
+        "ped_yield": 0.005
+      },
+      "mean_progress": 0.9944448311626911,
+      "mean_return": 61.658887390048406,
+      "mean_speed_kmh": 35.9525717382431,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "trafic": {
+      "km_driven": 111.83771031723023,
+      "infractions_per_100km": 0.0,
+      "episodes": 200,
+      "success_rate": 1.0,
+      "reasons": {
+        "goal": 1.0
+      },
+      "mean_progress": 0.9991686695814133,
+      "mean_return": 59.751113389648964,
+      "mean_speed_kmh": 37.585211431503296,
+      "stop_lines_per_episode": 0.0,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    },
+    "tout": {
+      "km_driven": 111.63975822601319,
+      "infractions_per_100km": 0.8957382350967775,
+      "episodes": 200,
+      "success_rate": 0.995,
+      "reasons": {
+        "goal": 0.995,
+        "yellow_light": 0.005
+      },
+      "mean_progress": 0.9951816564798355,
+      "mean_return": 65.66002880954875,
+      "mean_speed_kmh": 25.22367806482315,
+      "stop_lines_per_episode": 2.09,
+      "hazards": 0,
+      "hazards_avoided": 0.0
+    }
+  }
+}

@@ -2,7 +2,8 @@
 
 **Une voiture apprend à conduire toute seule, par apprentissage par renforcement pur, dans des villes et des campagnes
 générées par ordinateur.** Elle s'arrête aux feux rouges et aux stops, laisse passer les piétons, suit le trafic, pile quand
-un enfant surgit, puis se gare en créneau, en bataille ou en épi. Aucune démonstration, aucune imitation : elle a tout appris
+un enfant surgit, puis se gare en créneau, en bataille ou en épi. Une version ne voit la route
+que par ses caméras. Aucune démonstration, aucune imitation : elle a tout appris
 par essais et erreurs, sur le processeur d'un PC portable.
 
 ![Un enfant surgit sous la pluie : le modèle pile, puis repart](docs/images/anim_enfant_pluie.webp)
@@ -48,6 +49,23 @@ Les 36 % d'avant sont de la chance : un conducteur qui ne voit pas l'obstacle en
 | Créneau | 85,8 à 86,3 % | 85,0 à 85,3 % |
 | Bataille | 91,9 à 92,5 % | 82,6 à 84,1 % |
 
+**Conduire avec les yeux** (un modèle à part, une graine, @@N trajets par scénario) : il ne reçoit que deux petites images, son
+compteur, son volant et le GPS. Ni lidar, ni état des feux, ni position des piétons ou des voitures.
+
+| Scénario | Caméra | Lidar et capteurs exacts (v14) |
+|---|---|---|
+| Routes vides | @@C1 | 100 % |
+| Feux et stops | @@C2 | 100 % |
+| Piétons | @@C3 | 99,9 % |
+| Trafic | @@C4 | 100 % |
+| Tout à la fois | @@C5 | 98,7 % |
+
+**Carrefours sans feux** (un modèle à part, une graine, 300 trajets par scénario) : s'arrêter ou ralentir, regarder, décider.
+
+| Scénario | Modèle « priorités » | Conducteur scripté qui attend | Le même, sans regarder | v14 |
+|---|---|---|---|---|
+| Stops et cédez-le-passage | @@P1 | 97,9 % | 76,7 % | 76,2 % |
+
 ## Essayer
 
 Il faut Python 3.11 ou plus, et Godot 4.8 pour l'affichage 3D. Les modèles entraînés sont dans le dépôt : rien à réentraîner.
@@ -71,7 +89,8 @@ cd ..
 ![Menu du launcher](docs/images/launcher_menu.png)
 
 On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule, les imprévus,
-l'heure et la météo. Le modèle conduit **en direct** ; la course est montrée telle quelle, réussie ou non.
+l'heure et la météo. On choisit aussi **qui conduit** : le modèle lidar, sa version qui négocie les priorités, le modèle caméra, ou
+l'ancien modèle lidar pour comparer. Le modèle conduit **en direct** ; la course est montrée telle quelle, réussie ou non.
 
 | Touche | Effet |
 |---|---|
@@ -79,6 +98,7 @@ l'heure et la météo. Le modèle conduit **en direct** ; la course est montrée
 | `1` à `5` | caméras : poursuite, dessus, orbite, cinéma, conducteur |
 | `L` | afficher ou masquer ce que le modèle perçoit et décide |
 | `B` | **ouvrir le cerveau** : voir ses neurones, en éteindre d'un clic (`6` à `9`), puis `C` pour comparer avec le cerveau intact |
+| `Y` | modèle caméra : afficher ou masquer **ce que la voiture voit** |
 | `G` `S` | ralenti automatique sur les imprévus, son |
 | `P` | garder la course pour la revoir depuis le menu |
 | `N` `R` `Échap` | nouvelle course, revoir, menu |
@@ -107,7 +127,7 @@ En 3D, tout est aussi généré par code : bâtiments, voitures, piétons, anima
 
 ### Ce que l'agent voit, et ce qu'il fait
 
-- **Il voit** 112 nombres, pas une image : sa vitesse, sa position dans la voie, les 60 prochains mètres de l'itinéraire, un
+- **Il voit** 112 nombres, pas une image (le modèle caméra, lui, est décrit [plus bas](#12-conduire-avec-les-yeux)) : sa vitesse, sa position dans la voie, les 60 prochains mètres de l'itinéraire, un
   lidar de 32 rayons, le prochain feu ou stop, le prochain passage piéton, les trois piétons les plus proches, la voiture de
   devant, un éventuel obstacle surgi sur la route, l'adhérence.
 - **Il décide** deux nombres toutes les 0,4 s : l'angle du volant et la vitesse visée. Une partie de la plage de vitesse
@@ -259,10 +279,42 @@ Pour vérifier que ces neurones sont bien la cause, on les éteint et on le lais
 Il n'existe pas de « neurone du feu rouge » : feux et stops partagent les mêmes. Et le volant est réparti dans tout le réseau, en
 éteindre 20 neurones le gêne sans le paralyser. Dans le launcher, touche `B`, on peut éteindre une zone en pleine course.
 
+### 12. Conduire avec les yeux
+
+Jusqu'ici, l'agent *lisait* « feu rouge ». Un nouveau modèle, appris de zéro, doit le **voir** : deux images de 80 × 40 pixels
+(un grand-angle de 115° et une longue portée de 33°), sa vitesse, son volant, le GPS et le souvenir de son dernier arrêt.
+
+@@IMG_YEUX
+
+- **Un moteur de rendu maison.** Godot est trop lent pour l'entraînement : un petit rendu compilé dessine le même monde,
+  environ 10 000 vues doubles par seconde et par cœur, de nuit et dans le brouillard aussi.
+- **Toujours du RL pur.** PPO, sans démonstration et sans copier v14. Pendant l'entraînement, seul le réseau qui *note* connaît la
+  situation exacte. Celui qui *conduit* n'a que ses images, et le premier ne sert plus ensuite.
+- **S'arrêter à un feu vu** est venu en un million de décisions. **Les piétons** ont demandé le reste de la nuit, et la cause n'a jamais
+  été l'algorithme : ils faisaient 2 pixels de large, puis il en croisait trop peu, puis ils sortaient de l'image quand la voiture
+  était arrêtée devant le passage.
+
+### 13. S'arrêter, regarder, décider
+
+À un carrefour sans feux, des voitures arrivent des deux côtés sans nous attendre, parfois cachées par un immeuble. Au **stop**,
+l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, ralentir, et ne s'arrêter que si quelqu'un vient.
+
+@@IMG_PRIO
+
+- **Affiner v14 a échoué** : une politique qui sait déjà rouler n'essaie jamais d'attendre assez longtemps pour découvrir que ça paie.
+  Il a fallu repartir de zéro.
+- **La sanction physique était trop floue** : s'engager au mauvais moment n'était puni que 54 % du temps, car l'autre freine souvent. À
+  l'entraînement, s'engager sans la place est donc une faute certaine. L'évaluation, elle, garde le critère physique.
+- **Il ne s'arrête pas par réflexe** : @@GESTES
+- **Encore une triche** : avec les imprévus, il avait appris à *accélérer* pour passer avant l'enfant. Ça marchait assez souvent pour
+  que le taux de réussite n'en dise rien. Une règle stricte à l'entraînement l'a corrigé.
+
 ## Limites
 
-- **C'est une simulation simplifiée.** L'agent lit directement l'état du feu ou la position des piétons ; une vraie voiture devrait
-  les percevoir. Ce modèle ne se transfère pas tel quel à un vrai véhicule.
+- **C'est une simulation simplifiée.** Le modèle lidar lit directement l'état du feu et la position des piétons. Le modèle caméra les
+  voit, mais dans des images simples et parfaites, avec un GPS exact. Aucun des deux ne se transfère tel quel à un vrai véhicule.
+- **La caméra conduit moins bien que le lidar** : @@LIMITE_CAM
+- **Modèles caméra et priorités : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
 - **Capteurs très bruités** : v10 tombe à 69 % de réussite avec des erreurs de 2 à 4 m.
 - **Il freine mais n'esquive pas mieux.** Quand il est trop tard pour s'arrêter, il ne fait pas mieux qu'un freinage à fond.
 - **Il reste parfois bloqué** devant un piéton immobile, quand une voiture mal garée se trouve juste derrière.
@@ -279,9 +331,12 @@ Il n'existe pas de « neurone du feu rouge » : feux et stops partagent les mêm
 2. **Vérifier la récompense avant d'accuser l'algorithme**, en y faisant conduire des conducteurs scriptés.
 3. **L'ordre d'apprentissage compte** autant que la récompense.
 4. **L'agent exploite chaque incohérence des règles**, et ses erreurs révèlent les trous de la spécification.
-5. **Le taux de réussite ne suffit pas** : c'est en regardant la voiture qu'on a vu les arrêts à 17 m.
+5. **Le taux de réussite ne suffit pas** : c'est en regardant la voiture qu'on a vu les arrêts à 17 m, et les accélérations devant un
+   enfant.
 6. **Un modèle ne sait gérer que ce qu'il a vu** : la largeur de rue, les files d'attente et les imprévus l'ont montré trois fois.
-7. **Une seule graine ne prouve rien.** Un gain de « + 12 points » mesuré une fois n'était pas significatif avec trois entraînements.
+7. **Vérifier que le réseau peut voir** ce qu'on lui demande de voir. Même avec les bonnes réponses, le premier réseau caméra ne
+   distinguait pas un piéton.
+8. **Une seule graine ne prouve rien.** Un gain de « + 12 points » mesuré une fois n'était pas significatif avec trois entraînements.
 
 ## Reproduire les entraînements
 
@@ -293,7 +348,9 @@ Il n'existe pas de « neurone du feu rouge » : feux et stops partagent les mêm
 .venv/bin/python scripts/eval_live.py route --traffic 2 --crowd 2               # monde du launcher
 .venv/bin/python scripts/brain_map.py runs/rl_v14_s1/final_14M.pt               # quels neurones font quoi
 .venv/bin/python scripts/brain_eval.py runs/rl_v14_s1/final_14M.pt              # conduire avec une zone éteinte
-.venv/bin/python -m pytest -q                                                   # 67 tests
+.venv/bin/python scripts/vision_eval.py runs/yeux/final.pt 200                  # modèle caméra
+.venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
+.venv/bin/python -m pytest -q                                                   # @@NT tests
 ```
 
 <details>
@@ -317,6 +374,33 @@ Il n'existe pas de « neurone du feu rouge » : feux et stops partagent les mêm
     --env lead_panic=0.015 --env oncoming=0.6 --env wet_prob=0.5 --env obs_noise=0.4 \
     --env traffic_max=5 --env ped_prob=0.6 --env traffic_prob=0.6
 
+# priorités : repartir de zéro avec stops et cédez-le-passage (40 M, 4 h)...
+.venv/bin/python -m autodrive.train --run-name rl_v16 --dist beta --total-steps 40000000 \
+    --gamma 0.99 --ent-coef 0.005 --no-norm-obs --curriculum --curriculum-start 1 \
+    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
+    --env zone_approach=true --env obs_fine_dist=true --env yellow_rule=true --env obs_hazard=true --env obs_extra=true \
+    --env max_off_route=4.0 --env cross=true --env obs_cross=true --env cross_zone=true --env cross_strict=true --env traffic_max=5
+# ... puis ajouter les imprévus (le modèle publié l'a fait en trois fois, v17 à v19 ; `hazard_strict` n'est venu qu'à la dernière)
+.venv/bin/python -m autodrive.train --run-name rl_v19 --init-from runs/rl_v16/latest.pt --dist beta --total-steps 24000000 \
+    --gamma 0.99 --ent-coef 0.005 --no-norm-obs --lr 0.0003 --critic-warmup 4 \
+    --env action_mode=speed --env stop_zone=0.4 --env action_repeat=4 --env speed_gain=3.0 \
+    --env zone_approach=true --env obs_fine_dist=true --env yellow_rule=true --env obs_hazard=true --env obs_extra=true \
+    --env hazard_prob=0.8 --env hazard_start=0.8 --env "hazard_gap=[40.0,180.0]" --env "hazard_brake=[3.0,8.0]" \
+    --env hazard_hard=0.2 --env hazard_parked=0.35 --env hazard_strict=true --env lead_panic=0.015 --env oncoming=0.6 \
+    --env wet_prob=0.5 --env obs_noise=0.4 --env traffic_max=5 --env ped_prob=0.6 --env traffic_prob=0.6 \
+    --env max_off_route=4.0 --env cross=true --env obs_cross=true --env cross_zone=true --env cross_strict=true \
+    --env cross_start=0.3 --env cross_close=0.2 --env "cross_flow=[0.05,0.3]"
+
+# caméra : de zéro jusqu'au scénario complet (8 processus, 1 350 décisions/s), puis nuit, brouillard et imprévus
+.venv/bin/python -m autodrive.rl.vision --run-name yeux_a --train-seeds 0:72 --max-hours 2 --lr 0.0003 --lr-end 0.15 \
+    --env oncoming=0.3 --env traffic_max=5 --env obs_hazard=true --env obs_extra=true --env drill_share=0.45
+.venv/bin/python -m autodrive.rl.vision --run-name yeux_b --train-seeds 0:72 --init-from runs/yeux_a/latest.pt --max-hours 6 \
+    --lr 0.0005 --night 0.2 --fog 0.1 --critic-warmup 3 --env drill_share=0.4 --env drill_idle=0.3 --env stuck_s=10.0 \
+    --env "event_dist=[2.0,45.0]" --env event_speed=0.8 --env oncoming=0.4 --env traffic_max=5 \
+    --env obs_hazard=true --env obs_extra=true --env hazard_prob=0.6 --env hazard_start=0.35 --env hazard_strict=true \
+    --env "hazard_gap=[50.0,220.0]" --env "hazard_brake=[3.0,7.0]" --env hazard_hard=0.1 --env hazard_parked=0.3 --env lead_panic=0.008
+# (le modèle publié a suivi ce chemin en cinq reprises, à mesure des corrections racontées dans le journal)
+
 # stationnement : apprentissage initial, puis parkings réalistes
 .venv/bin/python -m autodrive.train --env-name parking --run-name park_v2 --total-steps 40000000 --curriculum
 .venv/bin/python -m autodrive.train --env-name parking --run-name park_v5 --init-from runs/park_v2/latest.pt \
@@ -333,13 +417,13 @@ Les autres entraînements cités dans le journal ne sont pas dans le dépôt ; l
 | Dossier | Rôle |
 |---|---|
 | `src/autodrive/world/` | cartes procédurales : routes, voies, signalisation, décor |
-| `src/autodrive/sim/` | simulation vectorisée : véhicule, lidar, piétons, trafic, imprévus, conduite, stationnement |
-| `src/autodrive/rl/` | PPO, et le clonage de l'expert (simple comparaison, non utilisé par nos modèles) |
+| `src/autodrive/sim/` | simulation vectorisée : véhicule, lidar, caméra, piétons, carrefours à priorité, trafic, imprévus, conduite, stationnement |
+| `src/autodrive/rl/` | PPO, PPO sur images (`vision.py`), et le clonage de l'expert (simple comparaison, non utilisé par nos modèles) |
 | `src/autodrive/live/` | moteur du launcher : trafic complet, foule, explication des décisions |
 | `src/autodrive/` | entraînement, évaluation, conducteurs de référence, export vers la 3D |
 | `viewer/` | launcher et visualiseur 3D (Godot 4), détails dans [`viewer/README.md`](viewer/README.md) |
 | `scripts/`, `tests/` | mesures et figures, tests automatiques |
-| `runs/` | les quatre modèles du launcher et leurs évaluations |
+| `runs/` | les six modèles du launcher et leurs évaluations |
 
 **Pour aller plus loin** : [journal de bord](docs/journal.md) · [recherche bibliographique](docs/recherche_rl.md) (83 références)
 
