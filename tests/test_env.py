@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from autodrive.baselines import PurePursuit, RuleBasedDriver
-from autodrive.sim.drive_env import GOAL, RED_LIGHT, DriveConfig, DriveEnv
+from autodrive.sim.drive_env import GOAL, REASONS, RED_LIGHT, DriveConfig, DriveEnv
 from autodrive.sim.lidar import MapView, lidar_static
 from autodrive.sim.vehicle import VehicleParams, step_vehicle
 from autodrive.world.pool import MapPool
@@ -129,3 +129,22 @@ def test_full_stop_rule_needs_real_stillness(pool):
     for _ in range(4):
         env.step(stop)
     assert env.stop_ok[near].all()
+
+
+@pytest.mark.parametrize("near", [6.0, 4.5])
+def test_waiting_forever_just_too_far_from_a_stop_line_is_a_fault(pool, near):
+    """Immobile là où l'arrêt ne compte pas : il n'aura jamais le droit de repartir. Il faut que ça lui coûte (bloqué, pas « temps écoulé »)."""
+    cfg = DriveConfig(num_envs=64, action_mode="speed", stop_zone=0.4, action_repeat=1, lights=False, ped_prob=0.0, traffic_prob=0.0,
+                      event_start=1.0, event_dist=(near + 0.15, 11.0), event_speed=0.0, stop_still=0.8, stop_near=near, stuck_s=5.0)
+    env = DriveEnv(pool, cfg, seed=2)
+    env.reset()
+    env.v[:] = 0.0
+    valid, d, kind, _, _ = env._stop_info(np.arange(64))
+    far = np.nonzero(valid & (kind == 2) & (d > near + 0.05) & (d < 11.5))[0]
+    assert len(far) > 10
+    stop, why = np.tile([0.0, -1.0], (64, 1)).astype(np.float32), {}
+    for _ in range(80):
+        _, _, _, _, info = env.step(stop)
+        for i, r in zip(info.get("done_idx", ()), info.get("ep_reason", ())):
+            why.setdefault(int(i), REASONS[int(r)])
+    assert all(why.get(int(i)) == "stuck" for i in far)

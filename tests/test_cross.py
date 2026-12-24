@@ -78,3 +78,4 @@ def test_training_only_rules_are_off_when_measuring():
     assert strict == {"cross_strict", "hazard_strict", "stop_vague"} and all(EVAL_OVERRIDES[k] is False for k in strict)
     _, kw = Engine().drive("prio")
     assert not any(kw[k] for k in strict)
+    assert EVAL_OVERRIDES["stop_near"] == DriveConfig().stop_near == 6.0      # la marge d'entraînement n'entre pas dans la mesure

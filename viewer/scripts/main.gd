@@ -1524,6 +1524,8 @@ func _hud_highway(hw: Dictionary) -> void:
 func _window_txt(w: Array, what: String) -> String:
 	if int(w[3]) == 1:
 		return "fenêtre bonne pour " + what
+	if float(w[0]) < 1.0 or float(w[1]) < 1.0:                           # ni devant ni derrière : à notre hauteur
+		return "une voiture est à notre hauteur"
 	if float(w[2]) < 12.0:
 		return "quelqu'un arrive derrière dans %.1f s" % float(w[2])
 	return "pas la place pour " + what

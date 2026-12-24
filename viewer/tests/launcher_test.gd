@@ -196,6 +196,8 @@ func _highway() -> void:
 	await _wait(func(): return v.t > 6.0, 15.0)
 	_check(v.cars.size() > 3 and v.highway.facing.size() > 10, "autoroute : %d véhicules autour, %d en face" % [v.cars.size(), v.highway.facing.size()])
 	_check(v.hud.events_bar.get_child_count() == 4, "autoroute : ses propres imprévus à provoquer")
+	_check("hauteur" in v._window_txt([50.1, -1.6, -0.1, 0], "doubler") and "hauteur" in v._window_txt([-2.8, 60.0, 99.0, 0], "doubler")
+			and "6.2 s" in v._window_txt([30.0, 77.6, 6.2, 0], "doubler") and "bonne" in v._window_txt([30.0, 70.0, 9.0, 1], "doubler"), "autoroute : la fenêtre est bien décrite")
 	for c in [KEY_5, KEY_2, KEY_4, KEY_1]:
 		await _key(c)
 		await _wait(func(): return false, 0.2)

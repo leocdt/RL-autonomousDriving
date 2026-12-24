@@ -52,7 +52,9 @@ class DriveConfig:
     max_heading_err: float = 1.75     # rad (~100°) : contresens
     stuck_s: float = 20.0             # bloqué si moins de `stuck_min_progress` m gagnés en `stuck_s` s
     stuck_min_progress: float = 5.0   # (attendre à un feu rouge, un piéton ou derrière un véhicule ne compte pas)
-    stop_still: float = 0.0           # > 0 : stop marqué seulement après ce temps d'immobilité (s, < 0,5 km/h) à moins de 6 m de la ligne
+    stop_still: float = 0.0           # > 0 : stop marqué seulement après ce temps d'immobilité (s, < 0,5 km/h) à moins de...
+    stop_near: float = 6.0            # ... cette distance. Plus courte à l'entraînement : une marge, sinon il apprend à s'arrêter pile à la limite,
+                                      # et la rate de 10 cm (il attend alors indéfiniment)
     stop_vague: bool = False          # entraînement, règle progressive : à chaque stop, durée exigée tirée entre 0 et stop_still et distance
                                       # maximale entre 5 et 12 m, inconnues de l'agent ; mieux il s'arrête, plus souvent ça passe
     stop_window: float = 12.0         # stop « marqué » : arrêt complet (< 0,5 m/s) à moins de stop_window m de la ligne.
@@ -213,7 +215,7 @@ class DriveEnv:
         self.stop_off_e, self.stop_cnt_e, self.stop_ptr = z(np.int64), z(np.int64), z(np.int64)
         self.stop_ok = z(bool)
         self.still_t = z(np.float64)
-        self.still_min, self.still_win = np.full(n, cfg.stop_still - 1e-6), np.full(n, 6.0)
+        self.still_min, self.still_win = np.full(n, cfg.stop_still - 1e-6), np.full(n, cfg.stop_near)
         self.had_stop, self.had_busy = z(bool), z(bool)   # un arrêt a été exigé pour l'événement en cours
         self.prev_light = z(np.int64)
         self.yellow_must = z(bool)                         # arrêt exigé à l'orange pour le feu en cours
@@ -850,7 +852,7 @@ class DriveEnv:
         wrong = np.abs(self.herr) > cfg.max_heading_err
         lvalid, gap, vl = self._lead_info(all_idx)
         waiting_ok = ((valid & (kind == LIGHT) & (light > 0) & (d_stop < 40.0)) |
-                      (valid & (kind == STOP_SIGN) & ~self.stop_ok & (d_stop < cfg.stop_window)) |
+                      (valid & (kind == STOP_SIGN) & ~self.stop_ok & (d_stop < (self.still_win if cfg.stop_still > 0 else cfg.stop_window))) |
                       (cvalid & busy & (d_cw < 30.0)) | (hz_path & (self.hazards.kind != HZ_PARKED)) |
                       (lvalid & (gap < 20.0) & (vl < 3.0)))
         if self.cross is not None:                         # attendre qu'une voiture prioritaire passe n'est pas être bloqué
