@@ -71,7 +71,8 @@ def _piece(pts, v0, node, is_lane, key) -> Piece:
 class LaneGraph:
     """Voies et raccords d'une carte, avec signalisation, passages piétons et croisements."""
 
-    def __init__(self, pool: MapPool, m: int):
+    def __init__(self, pool: MapPool, m: int, closed=frozenset()):
+        """closed : routes où seul l'agent circule (bretelles d'autoroute d'une région, à sens unique)."""
         net, rules = pool.nets[m], pool.rules[m]
         self.net = net
         self.pieces: list[Piece] = []
@@ -123,7 +124,8 @@ class LaneGraph:
                     cid = len(self.pieces)
                     self.pieces.append(c)
                     self.conn_id[(n, ri, ro)] = cid
-                    self.pieces[li].nexts.append(cid)
+                    if ri not in closed and ro not in closed:
+                        self.pieces[li].nexts.append(cid)
                     here.append(cid)
             for i, a in enumerate(here):
                 for b in here[i + 1:]:
@@ -134,7 +136,16 @@ class LaneGraph:
                     if d < CONFLICT_DIST:
                         pa.conflicts.add(b)
                         pb.conflicts.add(a)
-        self.lanes = [i for i, p in enumerate(self.pieces) if p.is_lane and p.nexts and p.length > 15]
+        dead = {i for i, p in enumerate(self.pieces) if p.is_lane and not p.nexts} if closed else set()
+        while dead:                                                 # ne pas s'engager dans une voie sans suite
+            for p in self.pieces:
+                if p.is_lane:
+                    p.nexts = [c for c in p.nexts if self.pieces[c].nexts[0] not in dead]
+            more = {i for i, p in enumerate(self.pieces) if p.is_lane and not p.nexts} - dead
+            dead |= more
+            if not more:
+                break
+        self.lanes = [i for i, p in enumerate(self.pieces) if p.is_lane and p.nexts and p.length > 15 and p.key[0] not in closed]
 
     @staticmethod
     def _mixed(rules, net, n) -> bool:
@@ -180,6 +191,7 @@ class AmbientTraffic:
         self.slowing = np.zeros((1, self.k), bool)                  # feux stop, vus par le modèle caméra
         self.cars: list[_Car | None] = [None] * self.k
         self.graph: LaneGraph | None = None
+        self.closed: frozenset = frozenset()
         self.block: dict[int, float] = {}       # voie -> abscisse à ne pas dépasser (l'agent manœuvre)
         self.on_path = np.zeros(self.k, bool)
         self.v_ego = 0.0                        # vitesse de l'agent au pas précédent
@@ -191,13 +203,18 @@ class AmbientTraffic:
         self.s[:] = -1e6
         self.cars = [None] * self.k
 
+    def reroute(self, env):
+        """L'agent change d'itinéraire (même carte) : la circulation continue, seul son trajet est remplacé."""
+        self.route = self.graph.route_pieces(env.pool.route_paths[int(env.route_k[0])])
+        self.route_at = {pid: i for i, (pid, _) in enumerate(self.route)}
+
     # ------------------------------------------------------------------------------------------ apparitions
     def spawn_initial(self, env, e_idx, rng):
         self.clear(0)
         k = int(env.route_k[0])
-        self.graph = LaneGraph(env.pool, int(env.pool.route_map[k]))
-        self.route = self.graph.route_pieces(env.pool.route_paths[k])
-        self.route_at = {pid: i for i, (pid, _) in enumerate(self.route)}
+        if self.graph is None:
+            self.graph = LaneGraph(env.pool, int(env.pool.route_map[k]), self.closed)
+        self.reroute(env)
         self.block = {}
         self.holders: dict[int, dict[int, int]] = {}
         self.paths: dict[tuple, np.ndarray] = {}
@@ -220,7 +237,7 @@ class AmbientTraffic:
         g = self.graph
         ego = np.array([env.x[0], env.y[0]], float)
         here = self._ego_index(float(env.s[0]))
-        ahead = [pid for pid, _ in self.route[here:here + 5] if g.pieces[pid].is_lane]
+        ahead = [pid for pid, _ in self.route[here:here + 5] if g.pieces[pid].is_lane and g.pieces[pid].nexts and g.pieces[pid].key[0] not in self.closed]
         if ahead and rng.random() < 0.3:                            # devant l'agent, sur son itinéraire
             lane, follow = int(rng.choice(ahead)), True
         else:
@@ -268,7 +285,7 @@ class AmbientTraffic:
         if not p.is_lane:
             return p.nexts[0]
         i = self.route_at.get(c.pc)
-        if c.follow and i is not None and i + 1 < len(self.route):
+        if c.follow and i is not None and i + 1 < len(self.route) and self.route[i + 1][0] in p.nexts:
             return self.route[i + 1][0]
         return int(rng.choice(p.nexts))
 

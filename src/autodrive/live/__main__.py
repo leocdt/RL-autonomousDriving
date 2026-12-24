@@ -103,7 +103,7 @@ def to_file(args):
     from .engine import Engine
     data, frames = None, []
     for msg in Engine(verbose=True).run(dict(mode=args.mode, kind=args.kind, traffic=args.traffic, crowd=args.crowd,
-                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, hour=args.hour, model=args.model, seed=args.seed,
+                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, hour=args.hour, model=args.model, seed=args.seed, region=args.region,
                                              silenced=args.silence.split(",") if args.silence else [])):
         if msg["type"] == "start":
             data = msg["data"]
@@ -122,7 +122,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--connect", type=int, default=0, help="port local du visualiseur")
     ap.add_argument("--out", default="", help="écrire un épisode JSON au lieu de servir le visualiseur")
-    ap.add_argument("--mode", choices=["route", "parking", "enchaine"], default="route")
+    ap.add_argument("--mode", choices=["route", "parking", "enchaine", "taxi"], default="route")
     ap.add_argument("--kind", choices=["city", "countryside", "highway"], default="city")
     ap.add_argument("--traffic", type=int, choices=[0, 1, 2], default=1)
     ap.add_argument("--crowd", type=int, choices=[0, 1, 2], default=1)
@@ -133,6 +133,7 @@ def main():
     ap.add_argument("--model", choices=["new", "old", "eyes", "prio"], default="new")
     ap.add_argument("--silence", default="", help="zones du réseau à éteindre : regles,obstacles,volant,hasard")
     ap.add_argument("--seed", type=int)
+    ap.add_argument("--region", type=int, default=1, help="taxi : numéro de la région")
     args = ap.parse_args()
     if args.connect:
         serve(args.connect)

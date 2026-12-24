@@ -45,7 +45,7 @@ PARK_CKPT = {"new": "runs/park_v5_s2/final_30M.pt", "old": "runs/park_v2/latest.
 TEST_SEEDS = range(100000, 100024)                 # cartes jamais vues à l'entraînement
 
 SPOT = 4                                           # arrêt demandé devant les places : ni un feu, ni un stop
-MODES = ("route", "parking", "enchaine")
+MODES = ("route", "parking", "enchaine", "taxi")
 LEVELS = ("legere", "dense", "tres_dense")
 # voitures simulées autour de l'agent, et rayon de la zone simulée (m)
 TRAFFIC = {"city": ((10, 28, 55), 150.0), "countryside": ((5, 13, 26), 330.0)}
@@ -73,7 +73,7 @@ class LiveEnv(DriveEnv):
         super().__init__(pool, cfg, seed, VehicleParams(max_brake=7.0 * grip, max_lat_accel=6.0 * grip, max_accel=3.0 * min(1.0, grip + 0.1)))
         self.route_forced = route
         kind = pool.nets[pool.route_map[route]].kind
-        counts, radius = TRAFFIC[kind]
+        counts, radius = TRAFFIC.get(kind, TRAFFIC["city"])
         self.traffic = AmbientTraffic(counts[traffic], radius)
         self.peds = CrowdPeds(CROWD[crowd][1])
         self.peds.bind(self.cw_tbl)
@@ -97,6 +97,9 @@ class LiveEnv(DriveEnv):
     def hazard_end(self, i: int) -> float:             # rien ne surgit pendant l'arrivée devant les places
         return min(super().hazard_end(i), (self.park_line or 1e9) - 45.0)
 
+    def in_town(self) -> bool:
+        return self.pool.nets[self.pool.route_map[self.route_k[0]]].kind == "city"
+
     def provoke_crossing(self) -> bool:
         """Un enfant ou un animal surgit maintenant, à une distance où un bon freinage suffit."""
         hz, v, rng = self.hazards, float(self.v[0]), self.rng
@@ -109,7 +112,7 @@ class LiveEnv(DriveEnv):
         if np.any(tr.active[0] & (tr.s[0] > self.s[0]) & (tr.s[0] < s + 7.0)) or s > self.hazard_end(0):
             return False
         hz.place(self, 0, s, a)
-        hz.kind[0] = CHILD if self.pool.nets[self.pool.route_map[self.route_k[0]]].kind == "city" else ANIMAL
+        hz.kind[0] = CHILD if self.in_town() else ANIMAL
         return True
 
     def provoke_parked(self) -> bool:
@@ -422,6 +425,10 @@ class Engine:
                                   occupancy=OCCUPANCY[o["traffic"]], messy=1.0, row_ends=ROW_ENDS[o["traffic"]])
             yield {"type": "start", "data": {**data, "options": o}}
             yield {"type": "end", "reason": data["reason"], "return": data["return"]}
+            return
+        if o["mode"] == "taxi":
+            from . import ride
+            yield from ride.run(self, o, control or Control(), DRIVE_CKPT["prio"])
             return
         if o["kind"] == "highway":
             from . import highway

@@ -121,20 +121,23 @@ class Recorder:
     def __init__(self, env: HighwayEnv, axis: Axis):
         self.env, self.axis, self.cum = env, axis, 0.0
 
-    def frame(self, decision) -> dict:
+    def cars(self) -> list:
         env, ax = self.env, self.axis
-        a, kmh, fx = decision
-        x, y, h = ax.world(env.s[0], env.y[0])
         on = np.nonzero(env.on[0])[0]
         aim = (env.olane[0] + 0.5) * LANE_W - env.oy[0]
         side = np.where(aim > 0.1, 1, np.where(aim < -0.1, -1, 0))                       # change de voie : clignotant
         ox, oy, oh = ax.world(env.os[0, on], env.oy[0, on])
         oh = oh + np.arctan2(side[on] * 1.0, np.maximum(env.ov[0, on], 5.0))
-        cars = [[int(env.serial[0, i]), *R2([ox[q], oy[q]]), round(float(oh[q]), 3), round(float(env.ov[0, i]), 2), int(env.okind[0, i]),
+        return [[int(env.serial[0, i]) + 1000, *R2([ox[q], oy[q]]), round(float(oh[q]), 3), round(float(env.ov[0, i]), 2), int(env.okind[0, i]),
                  int(side[i]), round(float(env.oa[0, i]), 1)] for q, i in enumerate(on)]
+
+    def frame(self, decision) -> dict:
+        env, ax = self.env, self.axis
+        a, kmh, fx = decision
+        x, y, h = ax.world(env.s[0], env.y[0])
         return {"e": [*R2([x, y]), round(float(h + env.psi[0]), 4), round(float(env.steer[0]), 4), round(float(env.v[0]), 2),
                       round(float(env.limit()[0]), 2)],
-                "c": cars, "p": [], "l": [], "r": round(self.cum, 2), "a": [round(float(a[0, 0]), 2), round(kmh, 1), round(float(env.limit()[0]) * 3.6)],
+                "c": self.cars(), "p": [], "l": [], "r": round(self.cum, 2), "a": [round(float(a[0, 0]), 2), round(kmh, 1), round(float(env.limit()[0]) * 3.6)],
                 "fx": fx, "hw": self._situation(ax)}
 
     def _situation(self, ax) -> dict:
@@ -145,7 +148,7 @@ class Recorder:
         out = {"lane": lane, "n": n, "s": round(float(env.s[0]), 1), "passed": int(env.passed[0]),
                "entry": round(float(env.entry_end[0] - env.s[0]), 1), "exit": round(float(env.exit_s[0] - env.s[0]), 1),
                "blink": 1 if drift > 0.35 else (-1 if drift < -0.35 else 0),
-               "near": [int(env.serial[0, j[0, q, s]]) if there[0, q, s] else 0 for q in range(3) for s in range(2)]}      # droite, sa voie, gauche ; devant, derrière
+               "near": [int(env.serial[0, j[0, q, s]]) + 1000 if there[0, q, s] else 0 for q in range(3) for s in range(2)]}      # droite, sa voie, gauche ; devant, derrière
         if there[0, 1, 0]:
             q = j[0, 1, 0]
             out["front"] = [round(float(d[0, 1, 0]), 1), round(float(env.ov[0, q]) * 3.6), int(env.okind[0, q])]
