@@ -329,11 +329,11 @@ class AmbientTraffic:
 
     def _ego_soon(self, env, light_t: float) -> int:
         """Raccord où l'agent sera dans moins de GAP_S secondes, même s'il n'est pas premier de sa file (-1 : aucun).
-        Une voiture qui tourne à gauche au feu doit laisser passer toute la file d'en face, pas seulement la première."""
+        Une voiture qui tourne à gauche doit laisser passer toute la file d'en face, pas seulement la première."""
         g, s = self.graph, float(env.s[0])
         i = self._ego_index(s)
         p = g.pieces[self.route[i][0]]
-        if not p.is_lane or p.kind != LIGHT or i + 1 >= len(self.route) or self.block or int(light_state(*p.light, light_t)) == 2:
+        if not p.is_lane or i + 1 >= len(self.route) or self.block or (p.kind == LIGHT and int(light_state(*p.light, light_t)) == 2):
             return -1
         d = self.route[i][1] + p.line_s - (s + HALF)
         return self.route[i + 1][0] if d < GAP_S * max(float(env.v[0]), 3.0) else -1
@@ -564,6 +564,8 @@ class AmbientTraffic:
             return False
         if conn.main and not self._turns_left(conn):
             return True
+        if self._turns_left(conn) and self.soon in conn.conflicts and self.v_ego > 0.5:
+            return False                                            # l'agent arrive en face : elle coupe sa route, à elle d'attendre
         for q in rivals:
             if not q.main or q.origin == conn.origin:
                 continue

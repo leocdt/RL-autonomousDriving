@@ -301,6 +301,8 @@ ou un virage apparaît. **Il s'est organisé tout seul en trois familles** : s'a
 devant (piétons, voitures, imprévus), tourner. Personne ne le lui a demandé, et on retrouve ces familles dans les trois
 entraînements indépendants.
 
+Un réseau appris séparément peut s'organiser autrement : chez le modèle « priorités », les imprévus et les priorités partagent les neurones des feux.
+
 Pour vérifier que ces neurones sont bien la cause, on les éteint et on le laisse conduire, sur les cartes de test :
 
 | 20 neurones éteints sur 512 | Routes vides | Feux et stops | Piétons | Imprévus |
@@ -364,6 +366,8 @@ Il faut s'insérer, doubler quand la fenêtre est bonne, se rabattre, puis prend
   secondes de gestes cohérents avant la moindre récompense, il ne le découvrait jamais.
 - **Le déblocage** : des départs en plein dépassement, et un signal immédiat quand il va vers une voie plus rapide. Il double alors en deux secondes.
 - **Regarder** : se mettre devant quelqu'un qui doit freiner fort est une faute. Il a appris seul à attendre que la voiture passe.
+- **Il voyait mal de près** : la distance aux voitures lui arrivait sur une échelle de 180 m. « Le camion me chevauche encore de 3 m » et « il est passé de 3 m » se ressemblaient, et il se
+  rabattait trop tôt en s'insérant. Une mesure fine de près a presque supprimé ces accrochages.
 - **En 3D**, la fenêtre se dessine au sol, verte ou rouge. C'est un calcul pour nous : le réseau, lui, ne la reçoit pas.
 
 ### 15. De grandes régions, et un taxi
@@ -371,12 +375,15 @@ Il faut s'insérer, doubler quand la fenêtre est bonne, se rabattre, puis prend
 Deux villes, une campagne et une autoroute à trois échangeurs, reliées dans une seule carte de 5 km. On clique où attend le passager, puis où il va. La voiture
 trouve son itinéraire, va le chercher, et l'emmène.
 
-![Taxi : le passager monte, la voiture entre sur l'autoroute, le passager descend](docs/images/anim_taxi.webp)
+![Taxi : le passager monte, la carte de la région, l'autoroute, puis il paie par carte et salue](docs/images/anim_taxi.webp)
 
 - **Deux modèles se relaient en roulant** : « Priorités » sur les routes, le modèle d'autoroute sur l'autoroute. Le relais se fait sur la bretelle, à la même
   position et à la même vitesse. L'itinéraire et les deux arrêts sont programmés, la conduite ne l'est pas.
 - **Aucun réentraînement pour les routes** : la région est un grand graphe, les modèles y roulent comme sur leurs petites cartes.
-- **Un trajet dix fois plus long montre dix fois plus de défauts.** Un modèle à 98 % sur 500 mètres fait une faute tous les 20 à 30 km.
+- **Un trajet dix fois plus long montre dix fois plus de défauts**, et beaucoup n'étaient pas dans le réseau. En suivant chaque échec un par un : il coupait la route à ceux
+  d'en face en tournant à gauche depuis une route prioritaire, car **rien ne lui signalait la situation**. Une fois prévenu, sans réentraînement, il cède dans 97,4 % des
+  cas. Des voitures programmées se bloquaient entre elles par politesse. Et l'arrêt devant un client était compté comme un stop, au centimètre près.
+- Touche `M` : toute la région en plein écran. Le passager monte et descend par une vraie portière, et paie sa course par carte.
 
 ### 16. Un volant doux
 

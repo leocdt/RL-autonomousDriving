@@ -1185,3 +1185,19 @@ Ses neurones se sont réorganisés dans les trois mêmes familles (lignes, obsta
 GPS à 1 m 88 → 90,5 %, mais « tout » 96 → 93,5 % et launcher 53/60 (55/60 avec l'ancienne sur les mêmes trajets), 20/24 relais contre 23/24 : légère baisse possible en plein jour, non significative.
 Taxi avec tous les nouveaux modèles : **49/56** (87,5 %), 269 km, autoroute 13/17. Les 25/28 d'avant étaient en partie de la chance. Cinq échecs sur sept : une autre voiture touchée.
 **Modèle fusionné** (caméras + lidar de toit + radar + priorités) : entraînement lancé, `runs/fusion_v1`.
+
+## 2026-12-24, après-midi : premier essai de l'utilisateur, et ce qu'il a révélé
+**Il se rabat sur un camion en s'insérant.** Vrai, et pas isolé : 6 % des 1 152 insertions échouent, deux fois sur trois avec un camion à côté. Il lève le pied une demi-seconde puis se rabat, camion encore à sa
+hauteur. Cause : la distance est donnée sur 180 m (3 m de chevauchement = -0,03, 3 m d'écart = +0,03). Ajout de six distances précises (`obs_near`) et de départs à côté d'un camion (`abreast`) : route_v7.
+
+**Tourner à gauche.** (chiffre corrigé plus bas : 97,4 %) Trois accrochages du taxi sur quatre : il quitte la route prioritaire à gauche et coupe la route à une voiture d'en face. Aucun panneau à cet endroit, donc aucun événement : il ne pouvait pas
+le savoir. Nouvel événement `TURN` : 98,8 % de réussite sur 338 cas, sans réentraînement. Le savoir-faire était là, l'information manquait.
+
+**Mes corrections ont créé un blocage** : une voiture qui tourne à gauche au feu cédait à toute notre file, et la file lui cédait. Trois courses sur 56 figées. Même chose entre deux voitures programmées face à face.
+Et un affichage cassé commité sans relancer la 3D. Leçon : après chaque correction de la circulation, rejouer les 56 courses ; après chaque retouche du visualiseur, relancer le test du launcher.
+
+**Mémoire.** 9 à 10 courses en parallèle à 1,5 Go : le système a tué l'application de l'utilisateur deux fois. `autodrive.memory.workers` limite maintenant les processus.
+
+**Il ne voyait pas toutes les voitures.** Deux bugs dans la description des carrefours : une voiture venant tout droit d'une route courbe était prise pour une voiture qui tourne à gauche, donc oubliée ; et la
+liste s'arrêtait à 4 trajectoires alors qu'il peut y en avoir 5. En plus, ces tables sont en cache sur le disque : changer le calcul sans changer `TABLE_VERSION` ne corrige rien. Un test vérifie maintenant que
+toute trajectoire qui nous croise est décrite. Virages à gauche remesurés avec tout le monde : 97,4 % sur 385 (208 avec une voiture en face), et non 98,8 %.

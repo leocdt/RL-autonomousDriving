@@ -27,11 +27,11 @@ CAR_LEN, HALF = 4.6, 2.3
 STEP = 0.5                          # pas des trajectoires (m)
 UP, DOWN = 100.0, 45.0              # longueur de voie simulée avant et après le carrefour (m)
 NEAR = 2.3                          # deux trajectoires plus proches que ça se gênent (m)
-STREAMS, SLOTS = 4, 8               # trajectoires par carrefour, voitures simultanées
+STREAMS, SLOTS = 6, 8               # trajectoires par carrefour (deux branches prioritaires, trois sorties chacune), voitures simultanées
 ACTIVE_AT = 75.0                    # la circulation du carrefour démarre à cette distance de la ligne (m)
 SEEN = 3                            # voitures décrites à l'agent
 OBS = SEEN * 6 + 5
-TABLE_VERSION = 1
+TABLE_VERSION = 2
 
 
 def _tail(p: np.ndarray, length: float, head: bool = False) -> np.ndarray:
@@ -93,8 +93,8 @@ class CrossTables:
                     cache[key] = self._streams(net, a.node, main)
                 first, last, q = np.inf, -np.inf, 0
                 self.node[ev] = a.node
-                for pts, origin, straight, turn, v, roads in cache[key]:
-                    if a.kind == TURN and (roads[0] == a.road or _turns_left(pts)):
+                for pts, origin, straight, turn, v, roads, left in cache[key]:
+                    if a.kind == TURN and (roads[0] == a.road or left):
                         continue                                  # on ne cède qu'à ceux d'en face, sauf s'ils tournent à gauche aussi
                     d = np.hypot(pts[:, None, 0] - own[None, :, RX], pts[:, None, 1] - own[None, :, RY])
                     hit = d < NEAR
@@ -137,12 +137,13 @@ class CrossTables:
                 up = _tail(lane, UP)
                 pts = resample(np.concatenate([up, connector(lane, exit_)[1:-1], _tail(exit_, DOWN, head=True)]), STEP)
                 turn = float(np.linalg.norm(np.diff(up, axis=0), axis=1).sum())
-                out.append((pts, o, ro in main, turn, float(min(net.roads[ri].speed_limit, 1e3 if ro in main else 7.0)), (ri, ro)))
+                out.append((pts, o, ro in main, turn, float(min(net.roads[ri].speed_limit, 1e3 if ro in main else 7.0)), (ri, ro), _turns_left(lane, exit_)))
         return sorted(out, key=lambda q: not q[2])                    # celles qui vont tout droit d'abord
 
 
-def _turns_left(pts) -> bool:
-    a, b = pts[1] - pts[0], pts[-1] - pts[-2]
+def _turns_left(lane, exit_) -> bool:
+    """Au carrefour même : la route peut être courbe avant, cela ne compte pas."""
+    a, b = lane[-1] - lane[-2], exit_[1] - exit_[0]
     return float(np.arctan2(a[0] * b[1] - a[1] * b[0], a @ b)) > 0.6
 
 

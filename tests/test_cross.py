@@ -6,7 +6,7 @@ from autodrive.baselines import RuleBasedDriver
 from autodrive.sim.cross import OBS, _hidden
 from autodrive.sim.drive_env import CAR_HIT, GOAL, PRIORITY, STUCK, DriveConfig, DriveEnv
 from autodrive.world.pool import E_APPR, E_KIND, E_S, MapPool
-from autodrive.world.routes import RH, RS
+from autodrive.world.routes import RH, RS, RX, RY
 from autodrive.world.rules import LIGHT, STOP_SIGN, TURN, YIELD, main_roads
 
 KW = dict(cross=True, obs_cross=True, obs_hazard=True, obs_extra=True, obs_fine_dist=True, cross_start=1.0, ped_prob=0.0,
@@ -110,3 +110,27 @@ def test_no_sign_is_drawn_for_a_left_turn(pool):
     from autodrive.export3d import export_map
     for m in range(pool.n_maps):
         assert all(q["kind"] != TURN for q in export_map(pool, m)["signals"])
+
+
+def test_every_car_that_can_cross_us_is_described(pool):
+    """Aucune trajectoire gênante oubliée : ni parce que la liste est pleine, ni parce que la route de l'autre est courbe."""
+    from autodrive.sim.cross import NEAR, CrossTables
+    T, left_turns = CrossTables(pool), 0
+    for k in range(pool.n_routes):
+        m, path = int(pool.route_map[k]), pool.route_paths[k]
+        net, rules = pool.nets[m], pool.rules[m]
+        for ev in range(pool.stop_off[k], pool.stop_off[k] + pool.stop_cnt[k]):
+            kind = int(pool.stop_tbl[ev, E_KIND])
+            a = rules.approaches[int(pool.stop_tbl[ev, E_APPR]) - int(pool.appr_off[m])]
+            main = main_roads(net, rules, a.node)
+            if kind == LIGHT or len(main) != 2:
+                continue
+            r, s0 = pool.route(k), float(pool.stop_tbl[ev, E_S])
+            own = r[(r[:, RS] > s0 - 1.0) & (r[:, RS] < s0 + 60.0)][:, [RX, RY]]
+            known = {tuple(q) for q in T.roads[ev, :T.n[ev]]}
+            for pts, _, straight, _, _, roads, left in CrossTables._streams(net, a.node, main):
+                if (np.hypot(pts[:, None, 0] - own[None, :, 0], pts[:, None, 1] - own[None, :, 1]) < NEAR).any() \
+                        and not (kind == TURN and (roads[0] == a.road or left)):
+                    assert roads in known
+                    left_turns += kind == TURN and straight
+    assert left_turns > 5                                      # celui d'en face qui va tout droit est toujours là
