@@ -356,7 +356,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 .venv/bin/python scripts/brain_eval.py runs/rl_v14_s1/final_14M.pt              # conduire avec une zone éteinte
 .venv/bin/python scripts/vision_eval.py runs/yeux/final.pt 200                  # modèle caméra
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
-.venv/bin/python -m pytest -q                                                   # @@NT tests
+.venv/bin/python -m pytest -q                                                   # 83 tests
 ```
 
 <details>

@@ -172,9 +172,10 @@ class VisionAgent:
         model.load_state_dict(ck["model"], strict=False)            # les tâches annexes ne servent pas à conduire
         return cls(model, ck), ck
 
-    def watch(self, env: DriveEnv, scenery: Scenery | None = None, seed: int = 0, gps_noise: float | None = None):
+    def watch(self, env: DriveEnv, scenery: Scenery | None = None, seed: int = 0, gps_noise: float | None = None,
+              night: float = 0.0, fog: float = 0.0):
         noise = self.ck.get("gps_noise", 0.0) if gps_noise is None else gps_noise
-        self.eyes = Eyes(env, scenery, noise, seed)
+        self.eyes = Eyes(env, scenery, noise, seed, night=night, fog=fog)
         self.img = np.empty((env.n, N_CAM, H, W, CH), np.uint8)
         self.own = np.empty((env.n, self.eyes.own_dim), f32)
         self.last_t = np.full(env.n, 1 << 30)
