@@ -24,10 +24,11 @@ from ..world.pool import C_S, DEFAULT_CACHE, E_KIND, E_S, MapPool
 from ..world.region import (ACCEL, BRIDGE, CITY_A, CITY_B, COUNTRY, DECEL, EAST, LINK, MEDIAN, RAMPS, Region, Spot, generate_region, plan)
 from ..world.roadnet import LANE_WIDTH, ROAD_HALF_WIDTH, RoadNetwork, resample
 from ..world.routes import RH, RS, RX, RY, build_route
+from ..world.rules import TURN
 from . import highway as hw
 from .crowd import Strollers
 
-VERSION = 5
+VERSION = 6
 TO_CLIENT, BOARDING, RIDING, LEAVING = range(4)
 WAIT, WALK, INSIDE, OUT = range(4)                 # passager : attend, marche vers la voiture, à bord, s'éloigne
 BOARD_S, LEAVE_S = 5.0, 3.5
@@ -81,6 +82,8 @@ def describe(region: Region) -> dict:
     sdf = np.where(np.kron(near, np.ones((8, 8), bool))[:sdf.shape[0], :sdf.shape[1]], 5.0, sdf)
     signals = []
     for i, a in enumerate(rules.approaches):
+        if a.kind == TURN:                                         # rien à dessiner
+            continue
         pts = net.roads[a.road].points_from(a.node)
         s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
         p = np.array([np.interp(a.stop_dist, s, pts[:, 0]), np.interp(a.stop_dist, s, pts[:, 1])])

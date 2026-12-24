@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from .roadnet import LANE_WIDTH, RoadNetwork, curvature, resample
+from .rules import TURN, main_roads
 
 ROUTE_STEP = 0.5          # pas des points d'itinéraire (m)
 A_LAT_COMFORT = 2.5       # accélération latérale confortable (m/s²) -> vitesse max en virage
@@ -63,6 +64,12 @@ def junction_connectors(net: RoadNetwork, node: int) -> list[np.ndarray]:
                 continue
             out.append(connector(lane_in, lane_polyline(net, ro, node)))
     return out
+
+
+def _leaves_left(net, rules, node: int, out: int, lane, nxt) -> bool:
+    """Quitte-t-on la route prioritaire en tournant à gauche ?"""
+    h0, h1 = (np.arctan2(*(p[1] - p[0])[::-1]) for p in (lane[-2:], nxt[:2]))
+    return out not in main_roads(net, rules, node) and (h1 - h0 + np.pi) % (2 * np.pi) - np.pi > 0.6
 
 
 def build_route(net: RoadNetwork, path: list[int], rules=None):
@@ -131,7 +138,7 @@ def build_route(net: RoadNetwork, path: list[int], rules=None):
         scale = (S1 - S0) / max(axis_len, 1e-6)
         if k < len(lanes) - 1:                       # carrefour traversé en fin de voie
             a = rules.approach_at(v, ri)
-            if a >= 0:
+            if a >= 0 and (rules.approaches[a].kind != TURN or _leaves_left(net, rules, v, lanes[k + 1][1], pieces[pi], pieces[lanes[k + 1][0]])):
                 stops.append((S1 - (rules.approaches[a].stop_dist - rv) * scale, a))
         for c in rules.crosswalks_on(ri):
             cw = rules.crosswalks[c]

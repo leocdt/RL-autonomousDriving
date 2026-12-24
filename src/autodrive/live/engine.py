@@ -29,7 +29,7 @@ from ..sim.vehicle import VehicleParams
 from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_H, E_APPR, E_KIND, E_S, MapPool
 from ..world.roadnet import ROAD_HALF_WIDTH
 from ..world.routes import RS, RVADV, RX, RY
-from ..world.rules import LIGHT, STOP_SIGN, light_state
+from ..world.rules import LIGHT, STOP_SIGN, TURN, light_state
 from .ambient import AmbientTraffic, LiveCross
 from .crowd import CrowdPeds, Strollers
 from .site import DEPTH, EDGE, STOP_X, STRIP_X, Site, SiteParking, clear_decor, find_sites
@@ -483,6 +483,7 @@ class Engine:
             route = route[route[:, RS] <= env.park_line - stop_gap]
         header = {"version": 2, "dt": env.cfg.dt, "policy": self._path(DRIVE_CKPT, o["model"]), "scenario": "tout", "options": o,
                   "map": world, "route": R2(route[::4, [RX, RY]]),
+                  "turns": [round(float(q[E_S]), 1) for q in pool.stops(k) if q[E_KIND] == TURN and q[E_S] < route[-1, RS]],
                   "sense": {"angles": R2(env.ray_angles), "range": env.cfg.ray_range,
                             "preview": list(env.cfg.preview_dists)}}
         if scope:

@@ -16,6 +16,7 @@ import numpy as np
 from .roadnet import ROAD_HALF_WIDTH, RoadNetwork
 
 LIGHT, STOP_SIGN, YIELD = 1, 2, 3
+TURN = 5                       # aucun panneau : tourner à gauche en quittant la route prioritaire, donc laisser passer ceux d'en face
 YELLOW_S, ALL_RED_S = 3.0, 2.0
 CROSSWALK_WIDTH = 3.0          # largeur de la bande piétonne (m)
 SIDEWALK = 1.5                 # les piétons attendent sur le trottoir, à cette distance du bord
@@ -26,7 +27,7 @@ class Approach:
     """Une entrée de carrefour contrôlée (feu ou stop)."""
     node: int
     road: int
-    kind: int                  # LIGHT, STOP_SIGN ou YIELD
+    kind: int                  # LIGHT, STOP_SIGN, YIELD ou TURN
     stop_dist: float           # distance centre du carrefour -> ligne d'arrêt, le long de la route
     cycle: float = 0.0         # feux uniquement : durée du cycle, décalage, fenêtre de vert [g0, g1)
     offset: float = 0.0
@@ -181,6 +182,7 @@ def with_priorities(net: RoadNetwork, rules: MapRules) -> MapRules:
         sign = STOP_SIGN if kind == STOP_SIGN else YIELD
         out.junction_kind[n] = sign
         out.approaches += [Approach(n, r, sign, rules.stop_dist[(n, r)]) for r in inc if r not in main]
+        out.approaches += [Approach(n, r, TURN, rules.stop_dist[(n, r)]) for r in main if (n, r) in rules.stop_dist]
     return out
 
 

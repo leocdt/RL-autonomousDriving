@@ -5,8 +5,9 @@ import pytest
 from autodrive.baselines import RuleBasedDriver
 from autodrive.sim.cross import OBS, _hidden
 from autodrive.sim.drive_env import CAR_HIT, GOAL, PRIORITY, STUCK, DriveConfig, DriveEnv
-from autodrive.world.pool import E_KIND, MapPool
-from autodrive.world.rules import LIGHT, STOP_SIGN, YIELD, main_roads
+from autodrive.world.pool import E_APPR, E_KIND, E_S, MapPool
+from autodrive.world.routes import RH, RS
+from autodrive.world.rules import LIGHT, STOP_SIGN, TURN, YIELD, main_roads
 
 KW = dict(cross=True, obs_cross=True, obs_hazard=True, obs_extra=True, obs_fine_dist=True, cross_start=1.0, ped_prob=0.0,
           traffic_prob=0.0, max_off_route=4.0)
@@ -22,7 +23,7 @@ def test_priority_signs(pool):
     assert np.array_equal(old.route_flat, pool.route_flat)           # mêmes cartes, mêmes itinéraires
     assert (old.stop_tbl[:, E_KIND] == LIGHT).sum() == (pool.stop_tbl[:, E_KIND] == LIGHT).sum()
     kinds = {a.kind for r in pool.rules for a in r.approaches}
-    assert kinds == {LIGHT, STOP_SIGN, YIELD}
+    assert kinds == {LIGHT, STOP_SIGN, YIELD, TURN}
     for net, rules in zip(pool.nets, pool.rules):
         for n in {a.node for a in rules.approaches if a.kind != LIGHT}:
             main = main_roads(net, rules, n)
@@ -65,7 +66,7 @@ def test_observation_block(pool):
     assert sl.stop - sl.start == OBS and sl.stop == env.obs_dim
     for _ in range(60):
         obs, *_ = env.step(np.tile(np.array([[0.0, 0.3]], np.float32), (32, 1)))
-        assert np.isfinite(obs).all() and np.abs(obs[:, sl]).max() < 3.0
+        assert np.isfinite(obs).all() and np.abs(obs[:, sl]).max() <= 3.0
     assert (obs[:, sl.start] > 0.5).any()                             # quelqu'un arrive, et on le voit
 
 
@@ -79,3 +80,33 @@ def test_training_only_rules_are_off_when_measuring():
     _, kw = Engine().drive("prio")
     assert not any(kw[k] for k in strict)
     assert EVAL_OVERRIDES["stop_near"] == DriveConfig().stop_near == 6.0      # la marge d'entraînement n'entre pas dans la mesure
+
+
+def test_turning_left_off_the_main_road_must_yield_to_oncoming_cars(pool):
+    """Pas de panneau à cet endroit, mais ceux d'en face passent d'abord. Seulement en tournant à gauche, et seulement à ceux d'en face."""
+    env = DriveEnv(pool, DriveConfig(num_envs=4, **KW), seed=0)
+    T, seen = env.cross.tables, 0
+    for k in range(pool.n_routes):
+        m, path = int(pool.route_map[k]), pool.route_paths[k]
+        net, rules = pool.nets[m], pool.rules[m]
+        for ev in range(pool.stop_off[k], pool.stop_off[k] + pool.stop_cnt[k]):
+            if int(pool.stop_tbl[ev, E_KIND]) != TURN:
+                continue
+            a = rules.approaches[int(pool.stop_tbl[ev, E_APPR]) - int(pool.appr_off[m])]
+            main = main_roads(net, rules, a.node)
+            assert a.road in main and len(main) == 2
+            i = next(j for j in range(1, len(path) - 1) if path[j] == a.node and net.road_between(path[j - 1], path[j]) == a.road)
+            assert net.road_between(path[i], path[i + 1]) not in main
+            r = pool.route(k)
+            h = [float(r[np.searchsorted(r[:, RS], pool.stop_tbl[ev, E_S] + q)][RH]) for q in (0.0, 35.0)]
+            assert (h[1] - h[0] + np.pi) % (2 * np.pi) - np.pi > 0.3                          # à gauche
+            other = next(q for q in main if q != a.road)
+            assert (T.roads[ev, :T.n[ev], 0] == other).all()
+            seen += T.n[ev] > 0
+    assert seen >= 5
+
+
+def test_no_sign_is_drawn_for_a_left_turn(pool):
+    from autodrive.export3d import export_map
+    for m in range(pool.n_maps):
+        assert all(q["kind"] != TURN for q in export_map(pool, m)["signals"])

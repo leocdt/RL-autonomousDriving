@@ -537,7 +537,7 @@ func _prepare_route() -> void:
 	# événements sur l'itinéraire
 	if data.has("events"):                           # région : la simulation donne leur abscisse
 		for ev in data["events"]:
-			events.append({"s": float(ev[0]), "kind": {1: "light", 2: "stop", 3: "yield"}.get(int(ev[1]), "crosswalk"), "id": int(ev[2])})
+			events.append({"s": float(ev[0]), "kind": {1: "light", 2: "stop", 3: "yield", 5: "turn"}.get(int(ev[1]), "crosswalk"), "id": int(ev[2])})
 		return
 	var map: Dictionary = data["map"]
 	for sg in map["signals"]:
@@ -549,6 +549,8 @@ func _prepare_route() -> void:
 		var r := _project(route, rs, Vector2(cw[0], cw[1]), INF, 3.2)
 		if r >= 0.0:
 			events.append({"s": r, "kind": "crosswalk", "id": i})
+	for s in data.get("turns", []):
+		events.append({"s": float(s), "kind": "turn", "id": -1})
 	events.sort_custom(func(a, b): return a["s"] < b["s"])
 
 
@@ -1585,6 +1587,10 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 					col = LIGHT_COL[clampi(st, 0, 2)] if st >= 0 else Color(0.6, 0.6, 0.6)
 			"yield":
 				line = "Cédez le passage  ·  %d m" % roundi(d)
+				if k == 0:
+					col = Color(0.95, 0.6, 0.2)
+			"turn":
+				line = "À gauche : laisser passer en face  ·  %d m" % roundi(d)
 				if k == 0:
 					col = Color(0.95, 0.6, 0.2)
 			"stop":

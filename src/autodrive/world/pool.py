@@ -114,7 +114,7 @@ class MapPool:
         """priorities : routes prioritaires, stops et cédez le passage aux carrefours sans feux (mêmes cartes sinon)."""
         seeds = [int(s) for s in seeds]
         kinds = tuple(kinds)
-        key = hashlib.sha1(repr((GEN_VERSION, seeds, kinds, routes_per_map, res) + (("prio",) * priorities)).encode()).hexdigest()[:16]
+        key = hashlib.sha1(repr((GEN_VERSION, seeds, kinds, routes_per_map, res) + (("prio2",) * priorities)).encode()).hexdigest()[:16]
         cache_file = Path(cache_dir) / f"pool_{key}.pkl" if cache_dir else None
         if cache_file and cache_file.exists():
             with open(cache_file, "rb") as f:

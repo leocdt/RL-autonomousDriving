@@ -22,7 +22,7 @@ from ..world.decor import generate_decor
 from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, DEFAULT_CACHE, MapPool
 from ..world.raster import _distance_to_polylines
 from ..world.roadnet import LANE_WIDTH, ROAD_HALF_WIDTH
-from ..world.rules import LIGHT, STOP_SIGN, YIELD
+from ..world.rules import LIGHT, STOP_SIGN, TURN, YIELD
 from .hazards import ACTIVE, ANIMAL, CHILD, PARKED
 from .pedestrians import CROSSING
 
@@ -516,6 +516,7 @@ class Cameras:
         key = (bool(self.env.cfg.lights) and "signs" not in hide, bool(self.env.cfg.stop_signs) and "signs" not in hide)
         if key not in self._signs:
             s = self.scene.signals.copy()
+            s[s[:, 3] == TURN] = 1e6                       # pas de panneau pour « laisser passer en tournant à gauche »
             for kind, on in zip((LIGHT, STOP_SIGN, YIELD), key + key[1:]):
                 if not on:
                     s[s[:, 3] == kind] = 1e6

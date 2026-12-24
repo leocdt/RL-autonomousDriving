@@ -28,7 +28,7 @@ from ..sim.traffic import BRAKE_LIGHT, CAR_LEN, IDM_A, IDM_B, IDM_S0, IDM_T
 from ..world.pool import C_GID, MapPool
 from ..world.roadnet import curvature
 from ..world.routes import A_LAT_COMFORT, RH, ROUTE_STEP, RS, RX, RY, connector, lane_polyline
-from ..world.rules import LIGHT, STOP_SIGN, YIELD, light_state, main_roads
+from ..world.rules import LIGHT, STOP_SIGN, TURN, YIELD, light_state, main_roads
 
 f32 = np.float32
 HALF = CAR_LEN / 2
@@ -91,7 +91,7 @@ class LaneGraph:
                 scale = p.length / max(road.length - ru - rv, 1e-6)
                 p.line_s = p.length
                 a = rules.approach_at(v, ri)
-                if a >= 0:
+                if a >= 0 and rules.approaches[a].kind != TURN:
                     ap = rules.approaches[a]
                     p.kind = ap.kind
                     p.line_s = p.length - (ap.stop_dist - rv) * scale
@@ -195,6 +195,7 @@ class AmbientTraffic:
         self.block: dict[int, float] = {}       # voie -> abscisse à ne pas dépasser (l'agent manœuvre)
         self.on_path = np.zeros(self.k, bool)
         self.v_ego = 0.0                        # vitesse de l'agent au pas précédent
+        self.soon = -1                          # raccord que l'agent va prendre d'ici quelques secondes
         self.watch: np.ndarray | None = None    # cartes à priorités : freinage que l'agent impose à chaque voiture
 
     def clear(self, e):
@@ -326,6 +327,17 @@ class AmbientTraffic:
             return -1, -1
         return p.node, self.route[i + 1][0]
 
+    def _ego_soon(self, env, light_t: float) -> int:
+        """Raccord où l'agent sera dans moins de GAP_S secondes, même s'il n'est pas premier de sa file (-1 : aucun).
+        Une voiture qui tourne à gauche au feu doit laisser passer toute la file d'en face, pas seulement la première."""
+        g, s = self.graph, float(env.s[0])
+        i = self._ego_index(s)
+        p = g.pieces[self.route[i][0]]
+        if not p.is_lane or p.kind != LIGHT or i + 1 >= len(self.route) or self.block or int(light_state(*p.light, light_t)) == 2:
+            return -1
+        d = self.route[i][1] + p.line_s - (s + HALF)
+        return self.route[i + 1][0] if d < GAP_S * max(float(env.v[0]), 3.0) else -1
+
     def update(self, env, dt: float, t_light: np.ndarray, ped_busy_rows: np.ndarray):
         g = self.graph
         lt = float(t_light[0])
@@ -343,6 +355,7 @@ class AmbientTraffic:
         for lst in where.values():
             lst.sort()
         node_e, conn_e = self._ego_claim(env, lt)
+        self.soon = self._ego_soon(env, lt)
         self.v_ego = float(env.v[0])
         for n, (j, cid) in list(self.turn.items()):                 # tour de passage perdu ou utilisé
             c = self.cars[j]
@@ -516,7 +529,7 @@ class AmbientTraffic:
         if conn.conflicts and not conn.crossing:
             first = self.turn.get(p.node)
             taken = any(h in conn.conflicts for h in self.holders.get(p.node, {}).values()) \
-                or (node_e == p.node and conn_e in conn.conflicts)
+                or (node_e == p.node and conn_e in conn.conflicts) or (self._turns_left(conn) and self.soon in conn.conflicts)
             if taken:                                               # après 5 s d'attente, c'est son tour : les autres
                 c.stall += dt                                       # le laissent passer (sinon, tourner à gauche face à
                 if c.stall > 5.0 and first is None:                 # un flux continu bloque toute la file)

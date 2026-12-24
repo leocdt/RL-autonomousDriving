@@ -19,7 +19,7 @@ from .world.decor import generate_decor
 from .world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_H, MapPool
 from .world.roadnet import LANE_WIDTH, ROAD_HALF_WIDTH, resample
 from .world.routes import RX, RY, junction_connectors
-from .world.rules import LIGHT, light_state
+from .world.rules import LIGHT, TURN, light_state
 
 R2 = lambda a: np.round(np.asarray(a, float), 2).tolist()  # noqa: E731
 
@@ -46,6 +46,8 @@ def export_map(pool: MapPool, m: int) -> dict:
              for i, (x, y) in enumerate(net.nodes)]
     signals = []
     for i, a in enumerate(rules.approaches):
+        if a.kind == TURN:                                         # rien à dessiner
+            continue
         p, h = _point_from_node(net.roads[a.road], a.node, a.stop_dist)
         right = np.array([np.sin(h), -np.cos(h)])
         lane = p + right * LANE_WIDTH / 2

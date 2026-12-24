@@ -19,7 +19,7 @@ from numba import njit
 from ..world.pool import DEFAULT_CACHE, E_APPR, E_KIND, E_S, MapPool
 from ..world.roadnet import resample
 from ..world.routes import RH, RS, RX, RY, connector, lane_polyline
-from ..world.rules import STOP_SIGN, YIELD, main_roads
+from ..world.rules import STOP_SIGN, TURN, YIELD, main_roads
 
 f32 = np.float32
 CAR_LEN, HALF = 4.6, 2.3
@@ -77,7 +77,7 @@ class CrossTables:
             m, path = int(pool.route_map[k]), pool.route_paths[k]
             net, rules = pool.nets[m], pool.rules[m]
             for ev in range(pool.stop_off[k], pool.stop_off[k] + pool.stop_cnt[k]):
-                if int(pool.stop_tbl[ev, E_KIND]) not in (STOP_SIGN, YIELD):
+                if int(pool.stop_tbl[ev, E_KIND]) not in (STOP_SIGN, YIELD, TURN):
                     continue
                 a = rules.approaches[int(pool.stop_tbl[ev, E_APPR]) - int(pool.appr_off[m])]
                 main = main_roads(net, rules, a.node)
@@ -93,6 +93,8 @@ class CrossTables:
                 first, last, q = np.inf, -np.inf, 0
                 self.node[ev] = a.node
                 for pts, origin, straight, turn, v, roads in cache[key]:
+                    if a.kind == TURN and (roads[0] == a.road or _turns_left(pts)):
+                        continue                                  # on ne cède qu'à ceux d'en face, sauf s'ils tournent à gauche aussi
                     d = np.hypot(pts[:, None, 0] - own[None, :, RX], pts[:, None, 1] - own[None, :, RY])
                     hit = d < NEAR
                     if q == STREAMS or not hit.any():
@@ -136,6 +138,11 @@ class CrossTables:
                 turn = float(np.linalg.norm(np.diff(up, axis=0), axis=1).sum())
                 out.append((pts, o, ro in main, turn, float(min(net.roads[ri].speed_limit, 1e3 if ro in main else 7.0)), (ri, ro)))
         return sorted(out, key=lambda q: not q[2])                    # celles qui vont tout droit d'abord
+
+
+def _turns_left(pts) -> bool:
+    a, b = pts[1] - pts[0], pts[-1] - pts[-2]
+    return float(np.arctan2(a[0] * b[1] - a[1] * b[0], a @ b)) > 0.6
 
 
 @njit(cache=True)
@@ -410,12 +417,12 @@ class CrossTraffic:
         t, ok = t[a, order], to_come[a, order]
         dx, dy = self.x[q][a, order] - env.x[q][:, None], self.y[q][a, order] - env.y[q][:, None]
         c, s = np.cos(env.yaw[q])[:, None], np.sin(env.yaw[q])[:, None]
-        f = np.stack([np.ones_like(t), (c * dx + s * dy) / 50.0, (-s * dx + c * dy) / 50.0, self.v[q][a, order] / 20.0,
+        f = np.stack([np.ones_like(t), np.clip((c * dx + s * dy) / 50.0, -3, 3), np.clip((-s * dx + c * dy) / 50.0, -3, 3), self.v[q][a, order] / 20.0,
                       np.exp(-t / 4.0), np.exp(-np.maximum(left[a, order], 0.0) / 15.0)], -1)
         out[i, :SEEN * 6] = np.where(ok[..., None], f, 0.0).reshape(len(q), -1)
         front = env.s[q] + HALF
         line = env.pool.stop_tbl[row, E_S]
-        out[i, SEEN * 6:] = np.stack([env.pool.stop_tbl[row, E_KIND] == YIELD, np.exp(-np.maximum(line - front, 0.0) / 10.0),
+        out[i, SEEN * 6:] = np.stack([np.isin(env.pool.stop_tbl[row, E_KIND], (YIELD, TURN)), np.exp(-np.maximum(line - front, 0.0) / 10.0),
                                       np.exp(-np.maximum(T.start[row] - front, 0.0) / 4.0), front > T.start[row],
                                       np.clip((T.end[row] - env.s[q] + HALF) / 30.0, 0.0, 1.5)], 1)
         return out

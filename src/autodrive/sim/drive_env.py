@@ -17,7 +17,7 @@ import numpy as np
 
 from ..world.pool import A_CYCLE, A_G0, A_G1, A_OFFSET, C_S, E_APPR, E_KIND, E_S, MapPool
 from ..world.routes import ROUTE_STEP, RH, RS, RVADV, RVLIM, RX, RY
-from ..world.rules import LIGHT, STOP_SIGN, YIELD, light_state
+from ..world.rules import LIGHT, STOP_SIGN, TURN, YIELD, light_state
 from .hazards import PARKED as HZ_PARKED
 from .hazards import RADIUS as HZ_RADIUS
 from .hazards import SEEN_RADIUS as HZ_SEEN
@@ -544,7 +544,7 @@ class DriveEnv:
         st = self.stop_tbl[row]
         kind = np.where(has, st[:, E_KIND], 0).astype(np.int64)
         if not self.cfg.stop_signs:
-            kind = np.where((kind == STOP_SIGN) | (kind == YIELD), 0, kind)
+            kind = np.where((kind == STOP_SIGN) | (kind == YIELD) | (kind == TURN), 0, kind)
         if not self.cfg.lights:
             kind = np.where(kind == LIGHT, 0, kind)
         appr = self.appr_tbl[st[:, E_APPR].astype(np.int64)]
@@ -637,7 +637,7 @@ class DriveEnv:
         obs[:, sl["goal"]] = (np.minimum(self.rtotal[e] - self.s[e], 200.0) / 200.0)[:, None]
 
         valid, d, kind, light, _ = self._stop_info(e)
-        valid = valid & (kind != YIELD)                    # le cédez-le-passage est décrit dans le bloc « cross »
+        valid = valid & (kind != YIELD) & (kind != TURN)   # le cédez-le-passage est décrit dans le bloc « cross »
         d = np.where(valid, np.clip(d, -5.0, NO_EVENT), NO_EVENT)
         is_light = valid & (kind == LIGHT)
         is_stop = valid & (kind == STOP_SIGN)
