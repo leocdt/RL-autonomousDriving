@@ -60,11 +60,14 @@ compteur, son volant et le GPS. Ni lidar, ni état des feux, ni position des pi�
 | Trafic | @@C4 | 100 % |
 | Tout à la fois | @@C5 | 98,7 % |
 
-**Carrefours sans feux** (un modèle à part, une graine, 300 trajets par scénario) : s'arrêter ou ralentir, regarder, décider.
+**Carrefours sans feux** (un modèle à part, une graine, 240 à 300 trajets par case) : s'arrêter ou ralentir, regarder, décider.
 
 | Scénario | Modèle « priorités » | Conducteur scripté qui attend | Le même, sans regarder | v14 |
 |---|---|---|---|---|
-| Stops et cédez-le-passage | @@P1 | 97,9 % | 76,7 % | 76,2 % |
+| Stops et cédez-le-passage | **96,3 %** | 97,9 % | 76,7 % | 76,2 % |
+| Les mêmes, circulation très dense | **91,7 %** | 86,3 % | 47,5 % | 50,8 % |
+
+En circulation très dense, il choisit mieux ses intervalles que le conducteur scripté. Il garde aussi ce que v14 savait faire : 99,5 à 100 % sur les cinq scénarios du premier tableau, 99,2 % des imprévus évités.
 
 ## Essayer
 
@@ -299,13 +302,16 @@ Jusqu'ici, l'agent *lisait* « feu rouge ». Un nouveau modèle, appris de zéro
 À un carrefour sans feux, des voitures arrivent des deux côtés sans nous attendre, parfois cachées par un immeuble. Au **stop**,
 l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, ralentir, et ne s'arrêter que si quelqu'un vient.
 
-@@IMG_PRIO
+![Au stop : il attend que la voiture prioritaire passe, puis traverse](docs/images/anim_stop.webp)
 
 - **Affiner v14 a échoué** : une politique qui sait déjà rouler n'essaie jamais d'attendre assez longtemps pour découvrir que ça paie.
   Il a fallu repartir de zéro.
 - **La sanction physique était trop floue** : s'engager au mauvais moment n'était puni que 54 % du temps, car l'autre freine souvent. À
   l'entraînement, s'engager sans la place est donc une faute certaine. L'évaluation, elle, garde le critère physique.
-- **Il ne s'arrête pas par réflexe** : @@GESTES
+- **Ses gestes** : au stop, immobile 1,6 s à 3 m de la ligne même quand la voie est libre, puis il repart ; si une voiture vient, il
+  attend le temps qu'il faut (20 s en moyenne). Au cédez-le-passage, il passe à 14 km/h sans s'arrêter si la voie est libre.
+- **Il trichait au stop** : la simulation validait tout passage sous 1,8 km/h, et il effleurait l'arrêt à 1,4 km/h pendant 0,3 s. La
+  règle exige maintenant presque une seconde d'immobilité près de la ligne.
 - **Encore une triche** : avec les imprévus, il avait appris à *accélérer* pour passer avant l'enfant. Ça marchait assez souvent pour
   que le taux de réussite n'en dise rien. Une règle stricte à l'entraînement l'a corrigé.
 

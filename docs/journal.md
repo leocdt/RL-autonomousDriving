@@ -1024,6 +1024,16 @@ enfant surgit, v14 freine tout de suite 95 fois sur 100. **v18 accélérait pour
 passer devant un enfant ou un animal sans avoir nettement ralenti compte comme un choc. Avec cette règle, la note de v14 ne bouge pas
 (99,6 %), celle de v18 tombe de 93 à 64 %. D'où **v19**, qui reprend v18 avec la règle.
 
+**v19 : la règle suffit.** Imprévus évités 99,8 % sur 616 (v14 : 99,8), scénarios classiques 100 % partout (200 trajets chacun), carrefours 94,0 %,
+launcher 58/60. Il freine : 5 chocs sur 2 217 imprévus.
+
+**v20 : le stop effleuré.** Mesure du geste, pas du taux : au stop, voie libre, v14 et v19 descendaient à 1,4-1,6 km/h pendant 0,3 s. La simulation
+valide un stop sous 1,8 km/h ; ils avaient trouvé le minimum syndical. Nouvelle règle (`stop_still`) : immobile (< 0,5 km/h) 0,8 s à moins de 6 m de la
+ligne. v19 la respecte sans réentraînement, car il lit « stop marqué », mais attend parfois pour rien aux carrefours (6,7 % de temps dépassé). 8 M de
+décisions de plus : **carrefours 96,3 %**, denses 91,7 % (conducteur scripté : 97,9 et 86,3), arrêt médian 0,0 km/h pendant 1,6 s à 3,1 m, classiques
+99,5 à 100 %, imprévus 99,2 %. Launcher : 57/60 en dense, 16/16 en très dense, 24/24 « conduire puis se garer », 29/30 sous la pluie avec
+imprévus (26 évités sur 26). C'est le modèle publié (`runs/priorites/final.pt`).
+
 **Launcher.** Deux voitures à des stops face à face pouvaient démarrer dans la même demi-seconde : celle du décor, qui tourne à gauche, laisse
 maintenant passer l'agent (`_ego_claim`). Sur les mêmes 60 trajets de v17 : 85 puis 90 % de réussite.
 

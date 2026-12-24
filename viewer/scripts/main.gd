@@ -579,6 +579,8 @@ func _setup_hud() -> void:
 		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · B cerveau · G ralenti · P garder la course · R revoir · N nouvelle · Échap menu"
 	if screenshot_path != "":
 		hud.help.visible = false
+	if OS.has_feature("movie"):                              # vidéo : pas de rappel des touches à l'image
+		hud.help.visible = false
 	if scene == "drive":
 		minimap_panel = PanelContainer.new()
 		var sb := StyleBoxFlat.new()
