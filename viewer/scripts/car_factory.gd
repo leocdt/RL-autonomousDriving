@@ -215,6 +215,168 @@ static func _decal_side(st: SurfaceTool, bd: CarBody, x1: float, x2: float, y1: 
 		_tri(st, p0, p2, p3, n, n, n)
 
 
+## Premier point de la vraie carrosserie rencontré par un rayon (triangles de sa moitié droite).
+static func _hit(tris: Array, o: Vector3, d: Vector3) -> Variant:
+	var best: Variant = null
+	var near := 1e9
+	for t in tris:
+		var p = Geometry3D.ray_intersects_triangle(o, d, t[0], t[1], t[2])
+		if p != null and o.distance_squared_to(p) < near:
+			near = o.distance_squared_to(p)
+			best = p
+	return best
+
+
+## Pièce posée sur la carrosserie : `at(u, v)` donne le rayon [origine, direction] de chaque point. Dessinée à droite puis, en miroir, à gauche.
+static func _patch(right: SurfaceTool, left: SurfaceTool, tris: Array, nu: int, nv: int, off: float, at: Callable) -> void:
+	var G: Array = []
+	var last := Vector3.ZERO
+	var mean := Vector3.ZERO
+	for a in nu + 1:
+		var col: Array = []
+		for b in nv + 1:
+			var r: Array = at.call(float(a) / nu, float(b) / nv)
+			var h = _hit(tris, r[0], r[1])
+			last = h if h != null else last
+			mean -= r[1]
+			col.append(last)
+		G.append(col)
+	var N: Array = []
+	for a in nu + 1:
+		var col: Array = []
+		for b in nv + 1:
+			var e: Vector3 = G[mini(a + 1, nu)][b] - G[maxi(a - 1, 0)][b]
+			var f: Vector3 = G[a][mini(b + 1, nv)] - G[a][maxi(b - 1, 0)]
+			var n := e.cross(f)
+			n = n.normalized() if n.length() > 1e-9 else mean.normalized()
+			n = n if n.dot(mean) > 0.0 else -n
+			if absf((G[a][b] as Vector3).z) < 0.004:             # sur l'axe de la voiture : pas de couture avec le miroir
+				n = Vector3(n.x, n.y, 0.0).normalized()
+			col.append(n)
+		N.append(col)
+	for a in nu:
+		for b in nv:
+			for mirror in [1.0, -1.0]:
+				var st := right if mirror > 0.0 else left
+				var m := Vector3(1, 1, mirror)
+				var q: Array = []
+				var nn: Array = []
+				for c in [[a, b], [a + 1, b], [a + 1, b + 1], [a, b + 1]]:
+					q.append(((G[c[0]][c[1]] as Vector3) + (N[c[0]][c[1]] as Vector3) * off) * m)
+					nn.append((N[c[0]][c[1]] as Vector3) * m)
+				if (q[1] - q[0]).cross(q[2] - q[0]).length() > 1e-9:
+					_tri(st, q[0], q[1], q[2], nn[0], nn[1], nn[2])
+				if (q[2] - q[0]).cross(q[3] - q[0]).length() > 1e-9:
+					_tri(st, q[0], q[2], q[3], nn[0], nn[2], nn[3])
+
+
+## Petite coque arrondie (rétroviseur), aplatie du côté du miroir.
+static func _pod(st: SurfaceTool, c: Vector3, r: Vector3) -> void:
+	var nu := 10
+	var nv := 7
+	var point := func(a: int, b: int) -> Vector3:
+		var th := TAU * a / nu
+		var ph := PI * b / nv
+		var d := Vector3(sin(ph) * cos(th), sin(ph) * sin(th), cos(ph))
+		d = Vector3(maxf(d.x, -0.62), signf(d.y) * pow(absf(d.y), 0.75), signf(d.z) * pow(absf(d.z), 0.75))
+		return d
+	for a in nu:
+		for b in nv:
+			var q := [point.call(a, b), point.call(a + 1, b), point.call(a + 1, b + 1), point.call(a, b + 1)]
+			var v: Array = q.map(func(d): return c + d * r)
+			var n: Array = q.map(func(d): return (d / r).normalized())
+			_tri(st, v[0], v[1], v[2], n[0], n[1], n[2])
+			_tri(st, v[0], v[2], v[3], n[0], n[2], n[3])
+
+
+## Face avant et face arrière : optiques effilées qui suivent l'angle de la caisse, calandre, prises d'air, plaques.
+static func _face(sts: Array, bd: CarBody, sp: Dictionary, model: int, P: Array) -> void:
+	var L: float = sp["L"]
+	var hw: float = bd.W / 2.0
+	var ends := [[], []]                              # triangles de la moitié droite : avant, arrière
+	for i in P.size() - 1:
+		var x: float = (P[i][0] as Vector3).x
+		var e := 0 if x > L / 2.0 - 1.6 else (1 if x < -L / 2.0 + 1.1 else -1)
+		if e < 0:
+			continue
+		for j in P[0].size():
+			var j2: int = (j + 1) % P[0].size()
+			if (P[i][j] as Vector3).z < -0.02 or (P[i][j2] as Vector3).z < -0.02:
+				continue
+			ends[e].append([P[i][j], P[i + 1][j], P[i + 1][j2]])
+			ends[e].append([P[i][j], P[i + 1][j2], P[i][j2]])
+	var arch: float = float(sp["wb"]) / 2.0 + float(sp["R"]) + 0.07       # bord du passage de roue
+	for e in 2:
+		var sgn := 1.0 if e == 0 else -1.0
+		var tris: Array = ends[e]
+		var axis := Vector3(sgn * (L / 2.0 - 0.62), 0.0, hw - 0.55)
+		var top: float = bd.y_top(sgn * (L / 2.0 - 0.25))
+		var low: float = bd.y_bot(sgn * (L / 2.0 - 0.25))
+		var h := func(k: float) -> float: return lerpf(low, top, k)
+		# angle le plus loin que l'optique peut tourner sans toucher la roue
+		var reach := deg_to_rad(64.0)
+		while reach > 0.6 and absf(axis.x) + cos(reach) * 0.6 < arch + 0.09:
+			reach -= 0.03
+		var corner := func(a1: float, a2: float, y1: Callable, y2: Callable) -> Callable:
+			return func(u: float, v: float) -> Array:
+				var phi := lerpf(a1, a2, u)
+				var d := Vector3(sgn * cos(phi), 0.0, sin(phi))
+				return [Vector3(axis.x, lerpf(y1.call(u), y2.call(u), v), axis.z) + d * 1.7, -d]
+		var flat := func(z1: float, z2: float, y1: float, y2: float) -> Callable:
+			return func(u: float, v: float) -> Array:
+				return [Vector3(sgn * (L / 2.0 + 0.5), lerpf(y1, y2, v), lerpf(z1, z2, u)), Vector3(-sgn, 0, 0)]
+		var line := func(a: float, b: float) -> Callable: return func(u: float) -> float: return h.call(lerpf(a, b, u))
+		var disc := func(phi0: float, k: float, r: float) -> Callable:
+			return func(u: float, v: float) -> Array:
+				var phi := phi0 + cos(TAU * u) * r * v / 0.62
+				var d := Vector3(sgn * cos(phi), 0.0, sin(phi))
+				return [Vector3(axis.x, h.call(k) + sin(TAU * u) * r * v, axis.z) + d * 1.7, -d]
+		var both := func(k: int, nu: int, nv: int, off: float, at: Callable) -> void: _patch(sts[k], sts[k], tris, nu, nv, off, at)
+		if e == 0:
+			# phare : boîtier sombre effilé, feu de jour en trait de lumière, deux lentilles, clignotant fin tout au bout
+			both.call(S_GLASS, 12, 3, 0.008, corner.call(-0.10, reach, line.call(0.645, 0.69), line.call(0.815, 0.925)))
+			both.call(S_HEAD, 12, 1, 0.013, corner.call(-0.06, reach - 0.05, line.call(0.792, 0.888), line.call(0.806, 0.910)))
+			for q in [[0.12, 0.715], [0.34, 0.73], [0.56, 0.75]]:
+				both.call(S_CHROME, 16, 1, 0.011, disc.call(q[0], q[1], 0.029))
+				both.call(S_TRIM, 16, 1, 0.0135, disc.call(q[0], q[1], 0.0255))
+				both.call(S_HEAD, 14, 1, 0.016, disc.call(q[0], q[1], 0.0155))
+			_patch(sts[S_IND_R], sts[S_IND_L], tris, 5, 1, 0.014, corner.call(reach - 0.30, reach - 0.06, line.call(0.735, 0.752), line.call(0.762, 0.782)))
+			# bandeau entre les phares, emblème, prise d'air basse et ses lames, ouïes latérales
+			both.call(S_TRIM, 6, 1, 0.007, flat.call(0.0, axis.z - 0.03, h.call(0.70), h.call(0.775)))
+			both.call(S_CHROME, 12, 1, 0.016, func(u: float, v: float) -> Array: return [Vector3(L / 2.0 + 0.5, h.call(0.738) + sin(PI * (u - 0.5)) * 0.033 * v, cos(PI * (u - 0.5)) * 0.045 * v), Vector3.LEFT])
+			both.call(S_TRIM, 10, 1, 0.019, func(u: float, v: float) -> Array: return [Vector3(L / 2.0 + 0.5, h.call(0.738) + sin(PI * (u - 0.5)) * 0.022 * v, cos(PI * (u - 0.5)) * 0.032 * v), Vector3.LEFT])
+			# joints du capot, vus de dessus
+			var xw: float = sp["roof"][0][0] + 0.03
+			both.call(S_TRIM, 14, 1, 0.003, func(u: float, v: float) -> Array: return [Vector3(lerpf(L / 2.0 - 0.30, xw, u), 3.0, hw * lerpf(0.70, 0.80, u) + 0.009 * v), Vector3.DOWN])
+			both.call(S_TRIM, 8, 2, 0.007, flat.call(0.0, hw * 0.60, h.call(0.10), h.call(0.40)))
+			for k in 3:
+				both.call(S_CHROME if k == 2 else S_GLASS, 8, 1, 0.014, flat.call(0.0, hw * 0.57, h.call(0.145 + 0.085 * k), h.call(0.162 + 0.085 * k)))
+			both.call(S_TRIM, 6, 1, 0.008, corner.call(0.28, minf(0.86, reach), line.call(0.16, 0.20), line.call(0.38, 0.33)))
+			both.call(S_CHROME, 6, 1, 0.013, corner.call(0.28, minf(0.86, reach), line.call(0.365, 0.315), line.call(0.38, 0.33)))
+			both.call(S_TRIM, 4, 1, 0.017, flat.call(0.0, 0.275, h.call(0.42), h.call(0.42) + 0.125))
+			both.call(S_PLATE, 4, 1, 0.021, flat.call(0.0, 0.26, h.call(0.42) + 0.0075, h.call(0.42) + 0.1175))
+			continue
+		var tall := model == UTILITAIRE or model == SUV or model == BREAK
+		var y := 0.80 if tall else 0.735
+		# feu arrière : boîtier sombre d'un bout à l'autre, trait rouge continu, clignotant et recul fins dessous
+		both.call(S_GLASS, 12, 3, 0.008, corner.call(-0.08, reach, line.call(y - 0.115, y - 0.105), line.call(y + 0.115, y + 0.14)))
+		both.call(S_GLASS, 6, 1, 0.007, flat.call(0.0, axis.z - 0.02, h.call(y - 0.055), h.call(y + 0.075)))
+		both.call(S_TAIL, 12, 1, 0.013, corner.call(-0.05, reach - 0.05, line.call(y + 0.005, y + 0.015), line.call(y + 0.065, y + 0.082)))
+		both.call(S_TAIL, 6, 1, 0.012, flat.call(0.0, axis.z + 0.0, h.call(y + 0.008), h.call(y + 0.028)))
+		both.call(S_TAIL, 5, 1, 0.013, corner.call(reach - 0.42, reach - 0.06, line.call(y - 0.06, y - 0.052), line.call(y - 0.03, y - 0.02)))
+		_patch(sts[S_IND_R], sts[S_IND_L], tris, 5, 1, 0.014, corner.call(0.27, reach - 0.47, line.call(y - 0.06, y - 0.055), line.call(y - 0.025, y - 0.02)))
+		both.call(S_REVERSE, 3, 1, 0.014, corner.call(0.04, 0.22, line.call(y - 0.06, y - 0.06), line.call(y - 0.025, y - 0.025)))
+		# plaque dans son logement, catadioptres
+		var yp: float = h.call(y - 0.36)
+		both.call(S_TRIM, 5, 1, 0.007, flat.call(0.0, 0.33, yp - 0.025, yp + 0.145))
+		both.call(S_PLATE, 4, 1, 0.013, flat.call(0.0, 0.26, yp, yp + 0.11))
+		both.call(S_TAIL, 4, 1, 0.009, corner.call(0.30, minf(0.66, reach), line.call(0.115, 0.115), line.call(0.15, 0.15)))
+	# troisième feu stop, en haut de la lunette
+	var r0: Array = sp["roof"]
+	var xr: float = r0[r0.size() - 2][0]
+	_box(sts[S_TAIL], Vector3(xr - 0.05, bd.roof_y(xr - 0.05) + 0.006, 0.0), Vector3(0.03, 0.014, 0.34))
+
+
 static func _stations(xs: Array, x0: float, x1: float, step: float) -> Array:
 	var out: Array = []
 	var x := x0
@@ -343,34 +505,7 @@ static func _build_body(model: int) -> ArrayMesh:
 	var ych: float = bd.y_bot(0.0) + 0.06
 	_box(sts[S_TRIM], Vector3(0, (0.16 + ych) / 2.0, 0), Vector3(2.0 * wb2, ych - 0.16, bd.W - 0.62))
 
-	# --- optiques, calandre, plaques ---
-	var hw0: float = bd.W / 2.0
-	var yt_f: float = bd.y_top(L / 2.0 - 0.25)
-	var yb_f: float = bd.y_bot(L / 2.0 - 0.25)
-	var hl_y1 := lerpf(yb_f, yt_f, 0.62)
-	var hl_y2 := lerpf(yb_f, yt_f, 0.86)
-	for s in [-1.0, 1.0]:
-		_decal_end(sts[S_HEAD], bd, s * hw0 * 0.50, s * hw0 * 0.86, hl_y1, hl_y2, true)
-		_decal_end(sts[S_TRIM], bd, s * hw0 * 0.45, s * hw0 * 0.89, hl_y1 - 0.02, hl_y2 + 0.02, true, 0.008)
-	for s in [-1.0, 1.0]:                            # clignotants avant (coins extérieurs)
-		_decal_end(sts[S_IND_L if s < 0.0 else S_IND_R], bd, s * hw0 * 0.86, s * hw0 * 0.95, hl_y1, hl_y2, true, 0.014)
-	_decal_end(sts[S_TRIM], bd, -hw0 * 0.42, hw0 * 0.42, lerpf(yb_f, yt_f, 0.50), lerpf(yb_f, yt_f, 0.80), true)
-	_decal_end(sts[S_CHROME], bd, -hw0 * 0.44, hw0 * 0.44, lerpf(yb_f, yt_f, 0.80), lerpf(yb_f, yt_f, 0.84), true)
-	_decal_end(sts[S_TRIM], bd, -hw0 * 0.62, hw0 * 0.62, yb_f + 0.03, lerpf(yb_f, yt_f, 0.28), true)
-	_decal_end(sts[S_PLATE], bd, -0.26, 0.26, lerpf(yb_f, yt_f, 0.30), lerpf(yb_f, yt_f, 0.30) + 0.11, true, 0.02)
-	var yt_r: float = bd.y_top(-L / 2.0 + 0.2)
-	var yb_r: float = bd.y_bot(-L / 2.0 + 0.2)
-	var tl_y1 := lerpf(yb_r, yt_r, 0.62)
-	var tl_y2 := lerpf(yb_r, yt_r, 0.86)
-	if model == UTILITAIRE or model == SUV or model == BREAK:
-		tl_y2 = lerpf(yb_r, yt_r, 0.95)
-	for s in [-1.0, 1.0]:
-		_decal_end(sts[S_TAIL], bd, s * hw0 * 0.58, s * hw0 * 0.9, tl_y1, tl_y2, false)
-		_decal_end(sts[S_REVERSE], bd, s * hw0 * 0.42, s * hw0 * 0.58, tl_y1 + 0.01, tl_y2 - 0.02, false)
-	for s in [-1.0, 1.0]:                            # clignotants arrière
-		_decal_end(sts[S_IND_L if s < 0.0 else S_IND_R], bd, s * hw0 * 0.76, s * hw0 * 0.9, tl_y1, lerpf(tl_y1, tl_y2, 0.55), false, 0.016)
-	_decal_end(sts[S_TRIM], bd, -hw0 * 0.8, hw0 * 0.8, yb_r + 0.03, lerpf(yb_r, yt_r, 0.25), false)
-	_decal_end(sts[S_PLATE], bd, -0.26, 0.26, lerpf(yb_r, yt_r, 0.36), lerpf(yb_r, yt_r, 0.36) + 0.11, false, 0.02)
+	_face(sts, bd, sp, model, P)
 
 	# --- portes (joints), poignées, rétroviseurs ---
 	var doors: Array = sp["doors"]
@@ -383,14 +518,21 @@ static func _build_body(model: int) -> ArrayMesh:
 			var xh: float = doors[k] - 0.18
 			var yh: float = bd.belt(xh) - 0.12
 			_decal_side(sts[S_TRIM], bd, xh - 0.14, xh, yh, yh + 0.035, s, 0.012)
-		var xm: float = side_f - 0.1
-		var ym: float = bd.belt(xm) + 0.07
-		var zm: float = bd.half_width(xm) + 0.11
-		var mb := Basis(Vector3.UP, -s * 0.15)
-		_box(sts[S_PAINT], Vector3(xm, ym, s * zm), Vector3(0.11, 0.1, 0.17), mb)
-		_box(sts[S_PAINT], Vector3(xm + 0.01, ym + 0.055, s * zm), Vector3(0.08, 0.02, 0.14), mb)
-		_box(sts[S_GLASS], Vector3(xm - 0.057, ym, s * zm), Vector3(0.01, 0.08, 0.14), mb)
-		_box(sts[S_TRIM], Vector3(xm + 0.02, ym - 0.045, s * (zm - 0.075)), Vector3(0.06, 0.03, 0.07))
+		var xm: float = side_f - 0.02
+		var ym: float = bd.belt(xm) + 0.075
+		var zb: float = bd.half_width(xm) * 0.95
+		_box(sts[S_TRIM], Vector3(xm + 0.01, ym - 0.055, s * (zb + 0.035)), Vector3(0.07, 0.025, 0.13), Basis(Vector3.RIGHT, -s * 0.35))
+		_pod(sts[S_PAINT], Vector3(xm, ym, s * (zb + 0.15)), Vector3(0.075, 0.062, 0.105))
+		_box(sts[S_GLASS], Vector3(xm - 0.052, ym, s * (zb + 0.15)), Vector3(0.012, 0.082, 0.150))
+	for s in [-1.0, 1.0]:                            # joint noir au bas des vitres, d'un montant à l'autre
+		var n := 14
+		for k in n:
+			var xa: float = lerpf(x_ws - 0.04, x_rw + 0.05, float(k) / n)
+			var xz: float = lerpf(x_ws - 0.04, x_rw + 0.05, float(k + 1) / n)
+			var a3 := Vector3(xa, bd.belt(xa) + 0.004, s * (bd.half_width(xa) * 0.965 + 0.002))
+			var b3 := Vector3(xz, bd.belt(xz) + 0.004, s * (bd.half_width(xz) * 0.965 + 0.002))
+			var way := (a3 - b3).normalized()
+			_box(sts[S_TRIM], (a3 + b3) / 2.0, Vector3(a3.distance_to(b3) + 0.006, 0.024, 0.016), Basis(way, Vector3.UP, way.cross(Vector3.UP)))
 	if sp["rails"]:                               # barres de toit qui suivent le pavillon
 		var xa: float = x_rf - 0.12
 		var xz: float = x_rr + 0.08
@@ -516,10 +658,10 @@ static func _shared_mats() -> Dictionary:
 
 
 static func _tail_mat(on: bool) -> StandardMaterial3D:
-	var m := _mat(Color(0.55, 0.03, 0.03), 0.2)
+	var m := _mat(Color(0.17, 0.0, 0.008), 0.1, 0.15)       # cramoisi sombre : il se détache même d'une voiture rouge
 	m.emission_enabled = true
-	m.emission = Color(1.0, 0.02, 0.02)
-	m.emission_energy_multiplier = 1.6 if on else 0.35
+	m.emission = Color(1.0, 0.02, 0.03)
+	m.emission_energy_multiplier = 2.6 if on else 0.10
 	return m
 
 
@@ -554,7 +696,7 @@ static func paint(c: Color) -> StandardMaterial3D:
 static func set_night(f: float) -> void:
 	var sm := _shared_mats()
 	(sm["head"] as StandardMaterial3D).emission_energy_multiplier = lerpf(0.15, 4.0, f)
-	(sm["tail"] as StandardMaterial3D).emission_energy_multiplier = lerpf(0.35, 1.2, f)
+	(sm["tail"] as StandardMaterial3D).emission_energy_multiplier = lerpf(0.10, 1.2, f)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -688,7 +830,7 @@ static func set_lights(car: Node3D, brake: bool, reverse: bool) -> void:
 	if not car.has_meta("tail_mat"):
 		return
 	var night: float = (_shared_mats()["tail"] as StandardMaterial3D).emission_energy_multiplier
-	(car.get_meta("tail_mat") as StandardMaterial3D).emission_energy_multiplier = 1.6 if brake else night
+	(car.get_meta("tail_mat") as StandardMaterial3D).emission_energy_multiplier = 2.6 if brake else night
 	var rev: StandardMaterial3D = car.get_meta("rev_mat")
 	rev.emission_energy_multiplier = 2.5 if reverse else 0.0
 	rev.albedo_color = Color(0.95, 0.95, 0.95) if reverse else Color(0.55, 0.56, 0.58)

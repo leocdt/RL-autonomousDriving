@@ -21,9 +21,12 @@ import os
 import select
 import socket
 import sys
+import time
 import traceback
+from pathlib import Path
 
 os.environ.setdefault("OMP_NUM_THREADS", "2")
+COURSES = Path(__file__).resolve().parents[3] / "cache" / "courses.jsonl"
 
 
 class Interrupted(Exception):
@@ -91,12 +94,17 @@ def serve(port: int):
         opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "hour", "model", "seed", "silenced", "region", "start", "client", "dest")}
         for k in ("traffic", "crowd", "surprises", "seed", "region"):
             opts[k] = int(opts[k]) if opts[k] is not None else None      # Godot envoie des nombres à virgule
+        played = None
         try:
             control = None if req.get("unpaced") else Control(poll)
             for msg in engine.run(opts, control):
+                played = msg["data"]["options"] if msg["type"] == "start" else played
+                if msg["type"] == "end":
+                    remember(played, msg["reason"])
                 send({**msg, "id": rid})
                 poll() if control is None else None
         except Interrupted:
+            remember(played, "interrompue")
             continue
         except (BrokenPipeError, ConnectionResetError):
             return
@@ -105,14 +113,27 @@ def serve(port: int):
             send({"type": "error", "id": rid, "message": f"{type(err).__name__} : {err}"})
 
 
+def remember(options: dict | None, reason: str, path: Path = COURSES):
+    """Garde les réglages des dernières courses, sur cette machine seulement : on peut rejouer celle qui a mal fini (--replay)."""
+    if options is None:
+        return
+    old = path.read_text().splitlines() if path.exists() else []
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join([*old[-199:], json.dumps(dict(date=time.strftime("%Y-%m-%d %H:%M:%S"), fin=reason, options=options), ensure_ascii=False)]) + "\n")
+
+
 def to_file(args):
     import torch
     torch.set_num_threads(1)
     from .engine import Engine
     data, frames = None, []
-    for msg in Engine(verbose=True).run(dict(mode=args.mode, kind=args.kind, traffic=args.traffic, crowd=args.crowd,
-                                             maneuver=args.maneuver, surprises=args.surprises, weather=args.weather, hour=args.hour, model=args.model, seed=args.seed, region=args.region,
-                                             silenced=args.silence.split(",") if args.silence else [])):
+    options = dict(mode=args.mode, kind=args.kind, traffic=args.traffic, crowd=args.crowd, maneuver=args.maneuver, surprises=args.surprises,
+                   weather=args.weather, hour=args.hour, model=args.model, seed=args.seed, region=args.region, silenced=args.silence.split(",") if args.silence else [])
+    if args.replay:
+        past = json.loads(COURSES.read_text().splitlines()[-args.replay])
+        options = past["options"]
+        print("rejoue la course du", past["date"], ":", past["fin"])
+    for msg in Engine(verbose=True).run(options):
         if msg["type"] == "start":
             data = msg["data"]
             frames = data["frames"]
@@ -130,6 +151,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--connect", type=int, default=0, help="port local du visualiseur")
     ap.add_argument("--out", default="", help="écrire un épisode JSON au lieu de servir le visualiseur")
+    ap.add_argument("--replay", type=int, default=0, help="rejouer une course du launcher : 1 la dernière, 2 l'avant-dernière... (sans les imprévus provoqués à la main)")
     ap.add_argument("--mode", choices=["route", "parking", "enchaine", "taxi"], default="route")
     ap.add_argument("--kind", choices=["city", "countryside", "highway"], default="city")
     ap.add_argument("--traffic", type=int, choices=[0, 1, 2], default=1)

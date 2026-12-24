@@ -230,3 +230,15 @@ def test_camera_model_is_stopped_at_the_parking_spot(pool, v0, away, grip):
         if env.v[0] < 0.2:
             break
     assert env.v[0] < 0.5 and 0.0 < env.to_spot() < 1.6 and env.stop_ok[0] and not env.over
+
+
+def test_last_rides_are_remembered(tmp_path):
+    import json
+
+    from autodrive.live.__main__ import remember
+    f = tmp_path / "courses.jsonl"
+    for k in range(205):
+        remember(dict(seed=k), "car_hit", f)
+    remember(None, "rien", f)
+    lines = [json.loads(q) for q in f.read_text().splitlines()]
+    assert len(lines) == 200 and lines[-1]["options"] == {"seed": 204} and lines[-1]["fin"] == "car_hit"

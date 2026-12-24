@@ -1,0 +1,14 @@
+{
+ "model": "runs/autoroute/final.pt",
+ "traffic": 1,
+ "surprises": 1,
+ "n": 600,
+ "reasons": {
+  "ok": 558,
+  "cut_in": 14,
+  "car_hit": 8,
+  "undertake": 8,
+  "missed_exit": 10,
+  "offroad": 2
+ }
+}

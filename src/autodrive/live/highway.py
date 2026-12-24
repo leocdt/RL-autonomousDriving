@@ -93,6 +93,8 @@ class Why:
             a, one = env.obs_slices["near"].start, np.ones(1, np.float32)
             for k, at in ((0, (2,)), (1, (4, 5)), (2, (0, 1))):
                 self.erase[k] += [(a + q, one) for q in at]
+        if "far" in env.obs_slices:                                # la deuxième voie fait partie de « à gauche »
+            self.erase[1].append((env.obs_slices["far"].start, np.array([0, 1, 1, 0] * 2, np.float32)))
 
     def kmh(self, a):
         return (a + 1) / 2 * 1.1 * float(self.env.vlim[0]) * 3.6

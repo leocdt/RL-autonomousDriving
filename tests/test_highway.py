@@ -126,10 +126,11 @@ def test_squeeze_drills_put_a_car_beside_us_near_the_exit():
 def test_abreast_drills_put_a_vehicle_beside_us_on_the_slip_road():
     env = HighwayEnv(HighwayConfig(num_envs=64, abreast=1.0, entry=1.0, obs_near=True), seed=2)
     env.reset()
-    ds = np.where(env.on & (env.olane == 0), np.abs(env.os - env.s[:, None]), 1e6)
+    ds = np.where(env.on, np.abs(env.os - env.s[:, None]), 1e6)
     beside = ds.argmin(1)
-    assert (ds.min(1) <= 14.0).all() and (env.lane_of(env.y) == -1).all()
+    assert (ds.min(1) <= 14.0).all() and (env.y < 1.3).all()
     assert 0.4 < (env.okind[np.arange(64), beside] == TRUCK).mean() < 0.9
+    assert 0.2 < (env.olane[np.arange(64), beside] == 1).mean() < 0.8          # sur la première voie, ou sur la deuxième
     _, why = env._step_once(np.zeros((64, 2), np.float32))
     assert (why == RUNNING).all()
 
@@ -150,3 +151,25 @@ def test_training_drills_are_off_in_the_launcher():
     from autodrive.sim.highway import TRAINING_OFF
     assert all(not v and getattr(HighwayConfig(), k) == v for k, v in TRAINING_OFF.items())
     assert {"drill", "squeeze", "abreast", "strict"} <= set(TRAINING_OFF)
+
+
+def test_second_lane_is_seen_from_the_slip_road():
+    """En s'insérant, il filait en diagonale dans la voiture de la deuxième voie : depuis la bretelle, elle n'existait pas pour lui."""
+    env = HighwayEnv(HighwayConfig(num_envs=2, obs_near=True, obs_far=True, **EMPTY | dict(entry=1.0)), seed=0)
+    env.reset()
+    env.on[:], env.v[:] = False, 24.0
+    _place(env, 0, 2.0, 1, 24.0)
+    env.on[1, 0] = False
+    a, b = env._observe(np.arange(2))
+    other = np.r_[0:env.obs_slices["far"].start]
+    assert np.allclose(a[other][env.obs_slices["cars"]], b[other][env.obs_slices["cars"]])       # invisible autrement
+    assert a[env.obs_slices["far"]][0] == 1 and a[env.obs_slices["far"]][1] < 0 and b[env.obs_slices["far"]][0] == 0
+
+
+def test_flank_drills_are_playable():
+    env = HighwayEnv(HighwayConfig(num_envs=128, flank=1.0, entry=0.0, abreast=0.0), seed=2)
+    env.reset()
+    ds = np.where(env.on & (np.abs(env.olane - env.lane_of(env.y)[:, None]) == 1), np.abs(env.os - env.s[:, None]), 1e6)
+    assert (ds.min(1) <= 11.5).mean() > 0.95
+    _, why = env._step_once(np.zeros((128, 2), np.float32))
+    assert (why == RUNNING).all()

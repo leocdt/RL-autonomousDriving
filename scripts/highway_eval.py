@@ -35,7 +35,7 @@ SCENARIOS = {
 
 def senses(name) -> dict:
     """Ce que perçoit ce modèle : à redonner tel quel à la simulation."""
-    return {} if name in ("suit", "prudent", "fonceur") else dict(obs_near="near" in Agent.load(name)[1]["obs_slices"])
+    return {} if name in ("suit", "prudent", "fonceur") else dict(obs_near="near" in Agent.load(name)[1]["obs_slices"], obs_far="far" in Agent.load(name)[1]["obs_slices"])
 
 
 def driver(name, env):
