@@ -194,7 +194,7 @@ class MapPool:
         assert pool.route_flat.shape[1] == ROUTE_COLS
         if cache_file:
             cache_file.parent.mkdir(parents=True, exist_ok=True)
-            tmp = cache_file.with_suffix(".tmp")
+            tmp = cache_file.with_suffix(f".{os.getpid()}.tmp")      # plusieurs processus peuvent construire le même cache
             with open(tmp, "wb") as f:
                 pickle.dump(pool, f, protocol=pickle.HIGHEST_PROTOCOL)
             tmp.rename(cache_file)

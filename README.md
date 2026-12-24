@@ -266,6 +266,7 @@ Résultats dans le monde complet du launcher, sur des scénarios tirés à la su
 | Modèle « priorités », conduire puis créneau | 24 / 24 |
 | Modèle « priorités », imprévus rares, pluie | 29 / 30 |
 | Modèle caméra, circulation dense | 108 / 120 |
+| Modèle caméra, conduire puis créneau, épi, bataille | 23 / 24, 23 / 24, 17 / 24 |
 | Modèle caméra, imprévus rares | 35 / 40 |
 
 ![Vue conducteur : un chevreuil sur la route](docs/images/launcher_animal.png)
@@ -335,6 +336,8 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
   voit, mais dans des images simples et sans défaut, avec un GPS précis à 0,3 m. Aucun des deux ne se transfère tel quel à un vrai véhicule.
 - **La caméra conduit moins bien que le lidar**, surtout devant les piétons (94 %) et la nuit (82,5 % au scénario complet). Dans le launcher,
   en ville dense : 108 trajets réussis sur 120. Avec un GPS précis à 1 m seulement, 88 %.
+- **Elle ne choisit pas où s'arrêter pour se garer** : elle ne peut pas voir quelle place on veut. Le superviseur la ralentit devant, puis le
+  modèle de stationnement, au lidar, fait la manœuvre.
 - **Modèles caméra et priorités : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
 - **Capteurs très bruités** : v10 tombe à 69 % de réussite avec des erreurs de 2 à 4 m.
 - **Il freine mais n'esquive pas mieux.** Quand il est trop tard pour s'arrêter, il ne fait pas mieux qu'un freinage à fond.
@@ -371,7 +374,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 .venv/bin/python scripts/brain_eval.py runs/rl_v14_s1/final_14M.pt              # conduire avec une zone éteinte
 .venv/bin/python scripts/vision_eval.py runs/yeux/final.pt 200                  # modèle caméra
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
-.venv/bin/python -m pytest -q                                                   # 84 tests
+.venv/bin/python -m pytest -q                                                   # 87 tests
 ```
 
 <details>

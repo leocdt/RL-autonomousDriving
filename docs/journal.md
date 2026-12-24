@@ -1100,3 +1100,16 @@ dans l'algorithme.
 feux et stops 99,5, piétons 94,0, trafic 100, **tout 96,0**. Imprévus évités 96 %, sol glissant 94 %, trop tard pour s'arrêter 69 %. De nuit 82,5 %
 (piétons mal vus), brouillard 95,0 %, GPS à 1 m 88,3 %. Au stop : arrêt réel dans 100 % des cas, 1,6 s en médiane, à moins de 6 m. Launcher : 108/120 sans
 imprévu, 35/40 avec imprévus rares (19 évités sur 21).
+
+## 2026-12-24, matin : le stop invisible (signalé en essayant le launcher)
+« Conduire, puis se garer » avec la caméra : « stop non marqué » en pleine rue. **7/24 seulement**, et ce mode n'avait jamais été mesuré avec ce modèle.
+Trois défauts, tous dans le launcher, aucun dans le modèle :
+1. Pour arrêter la voiture devant les places, le superviseur simule un stop. Les modèles au lidar en reçoivent la distance ; la caméra ne peut pas le voir,
+   puisqu'il n'existe pas. Le superviseur plafonne maintenant sa vitesse à l'approche (`slow_for_spot`) ; elle reste libre d'aller moins vite.
+2. Cette ligne est décalée de la distance à laquelle le modèle s'arrête d'habitude (5,9 m pour v14). Le modèle à priorités s'arrête à 3,1 m depuis la règle
+   d'arrêt complet : bataille tombée à 8/16 sans qu'on le voie, seul le créneau avait été remesuré. Distance propre à chaque modèle : 13/16, comme v14.
+3. Affichage : les lignes situées après les places étaient dessinées au bout du trait bleu, donc en pleine rue ou près d'un feu.
+
+Après correction, caméra : créneau 23/24, épi 23/24, bataille 17/24. Priorités : créneau 24/24, épi 12/12, bataille 13/16. Lidar en bataille : 54/60.
+Les vrais stops ont été vérifiés sur les 24 cartes : tous à un carrefour, jamais avec un feu, et deux lignes jamais à moins de 58 m.
+**Leçon : un modèle qui change de capteurs ou de gestes doit être remesuré dans tous les modes, pas seulement celui qu'on a travaillé.**

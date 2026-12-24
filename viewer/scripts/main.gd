@@ -322,8 +322,9 @@ func _scan_marks() -> void:
 		if int(a.get("ph", 0)) > 0 and int(b.get("ph", 0)) == 0 and i > 0:
 			hud.add_mark(i * dt, Color(0.3, 0.55, 1.0), "Stationnement")
 		if i > 4 and float(a["e"][4]) < 0.3 and float(b["e"][4]) >= 0.3 and a.get("see", {}).has("stop") and int(a.get("ph", 0)) == 0 \
-				and float(a["see"]["stop"][0]) < 9.0:
-			hud.add_mark(i * dt, Color(1.0, 0.35, 0.3) if int(a["see"]["stop"][1]) == 1 else Color(0.85, 0.5, 0.3), "Feu" if int(a["see"]["stop"][1]) == 1 else "Stop")
+				and float(a["see"]["stop"][0]) < 9.0 and int(a["see"]["stop"][1]) in [1, 2, 3]:
+			var what := int(a["see"]["stop"][1])
+			hud.add_mark(i * dt, Color(1.0, 0.35, 0.3) if what == 1 else Color(0.85, 0.5, 0.3), ["Feu", "Stop", "Cédez le passage"][what - 1])
 	marks_done = frames.size()
 
 

@@ -44,6 +44,7 @@ PARK_CKPT = {"new": "runs/park_v5_s2/final_30M.pt", "old": "runs/park_v2/latest.
              "prio": "runs/park_v5_s2/final_30M.pt"}
 TEST_SEEDS = range(100000, 100024)                 # cartes jamais vues à l'entraînement
 
+SPOT = 4                                           # arrêt demandé devant les places : ni un feu, ni un stop
 MODES = ("route", "parking", "enchaine")
 LEVELS = ("legere", "dense", "tres_dense")
 # voitures simulées autour de l'agent, et rayon de la zone simulée (m)
@@ -59,7 +60,8 @@ WEATHER = {"clear": (1.0, 0.0), "rain": (0.7, 0.5), "fog": (1.0, 1.5)}
 OCCUPANCY = (0.4, 0.75, 0.95)                      # parking : proba qu'une place voisine soit occupée
 # créneau : voitures devant et derrière la place, devant seulement, derrière seulement (sinon aucune)
 ROW_ENDS = ((0.25, 0.2, 0.2), (0.55, 0.17, 0.16), (0.9, 0.05, 0.05))
-STOP_GAP = 5.9                                     # distance à laquelle l'agent marque l'arrêt avant un stop (mesurée, 4 à 8 m)
+# distance à laquelle chaque modèle s'arrête avant une ligne (mesurée) : la ligne fictive des places est décalée d'autant
+STOP_GAP = {"new": 5.9, "old": 5.9, "prio": 3.1, "eyes": 0.8}
 DEFAULTS = {"mode": "route", "kind": "city", "traffic": 1, "crowd": 1, "maneuver": "creneau", "surprises": 1,
             "weather": "clear", "hour": 15.0, "model": "new", "seed": None, "silenced": ()}
 
@@ -161,6 +163,21 @@ class LiveEnv(DriveEnv):
             d = np.full_like(d, self.park_line - (self.s[0] + CAR_LEN / 2))
             return np.ones(1, bool), d, np.full(1, STOP_SIGN), np.zeros(1, np.int64), np.full(1, self.park_line)
         return valid, d, kind, light, s_line
+
+    def to_spot(self) -> float:
+        """Distance entre l'avant de la voiture et l'arrêt demandé devant les places (inf s'il n'y en a pas)."""
+        return np.inf if self.park_line is None else self.park_line - float(self.s[0]) - CAR_LEN / 2
+
+    def slow_for_spot(self, action: np.ndarray) -> np.ndarray:
+        """Modèle caméra : il ne peut pas voir où l'on veut se garer. Le superviseur plafonne donc sa vitesse visée pour s'arrêter
+        devant les places (freinage doux) ; il reste libre d'aller moins vite, pour un piéton ou une voiture."""
+        cfg = self.cfg
+        d = self.to_spot() - 0.8 - float(self.v[0]) / cfg.speed_gain       # la vitesse suit la consigne avec un temps de retard
+        vref = float(self._route_at(np.arange(1), self.ridx, RVADV)[0])
+        frac = np.sqrt(2 * 1.8 * max(d, 0.0)) / (cfg.speed_scale * vref)
+        out = action.copy()
+        out[0, 1] = min(out[0, 1], frac * (2.0 - cfg.stop_zone) - 1.0 + cfg.stop_zone if frac > 0.02 else -1.0)
+        return out
 
     def tick_world(self, x, y, yaw, v):
         """Le monde continue (feux, trafic, piétons) pendant que l'agent manœuvre ailleurs."""
@@ -421,7 +438,8 @@ class Engine:
                                far=2 * ROAD_HALF_WIDTH + EDGE[site.kind])            # vraie largeur de la rue
             park.reset()
             x_min, x_stop = self._stop_range(park, site.kind)
-            env.park_line = site.s + x_stop + CAR_LEN / 2 + STOP_GAP
+            stop_gap = STOP_GAP[o["model"]]
+            env.park_line = site.s + x_stop + CAR_LEN / 2 + stop_gap
         walkers = Strollers(pool.nets[m], n_walk, np.random.default_rng(o["seed"] + 1),
                             avoid=(lambda x, y: site.contains(x, y, 0.6)) if site else None)
         eyes = o["model"] == "eyes"
@@ -439,7 +457,7 @@ class Engine:
         route = pool.route(k)
         if site is not None:
             world["decor"] = clear_decor(world["decor"], site)
-            route = route[route[:, RS] <= env.park_line - STOP_GAP]
+            route = route[route[:, RS] <= env.park_line - stop_gap]
         header = {"version": 2, "dt": env.cfg.dt, "policy": self._path(DRIVE_CKPT, o["model"]), "scenario": "tout", "options": o,
                   "map": world, "route": R2(route[::4, [RX, RY]]),
                   "sense": {"angles": R2(env.ray_angles), "range": env.cfg.ray_range,
@@ -473,14 +491,19 @@ class Engine:
             ctl.sync(t * env.cfg.dt)
             if (refused := ctl.trigger(env)):
                 yield {"type": "notice", "text": refused}
-            obs, r, _, _, info = env.step(decision[0])
+            act = decision[0]
+            if eyes and site is not None:
+                act = env.slow_for_spot(act)
+                decision = (decision[0], min(decision[1], float(explain.target_kmh(act[:, 1])[0])), decision[2])
+            obs, r, _, _, info = env.step(act)
             rec.cum += float(r[0])
             t += 1
             if "done_idx" in info:
                 reason = REASONS[int(info["ep_reason"][0])]
                 batch.append(rec.frame(decision))
                 break
-            if site is not None and env.stop_ok[0] and env._stop_info(np.arange(1))[4][0] == env.park_line:
+            if site is not None and env.stop_ok[0] and env._stop_info(np.arange(1))[4][0] == env.park_line \
+                    and (not eyes or env.to_spot() < 1.6):                     # la caméra peut s'arrêter avant, derrière une voiture
                 x = site.to_local(float(env.x[0]), float(env.y[0]), 0.0)[0]
                 if x >= x_min or moved > 12.0:
                     handover = True                                        # arrêt marqué devant les places
@@ -610,7 +633,8 @@ class _Recorder:
         valid, d, kind, light, _ = env._stop_info(e)
         see = {}
         if valid[0] and d[0] < NO_EVENT:
-            see["stop"] = [round(float(d[0]), 1), int(kind[0]), int(light[0])]
+            at_spot = getattr(env, "park_line", None) is not None and abs(d[0] - env.to_spot()) < 1e-3
+            see["stop"] = [round(float(d[0]), 1), SPOT if at_spot else int(kind[0]), int(light[0])]
         cv, cd, busy, _, _ = env._cw_info(e)
         if cv[0] and cd[0] < NO_EVENT:
             see["cw"] = [round(float(cd[0]), 1), int(busy[0])]

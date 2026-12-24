@@ -1,0 +1,482 @@
+[
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 0,
+  "silenced": [],
+  "reason": "parked",
+  "time": 96.1,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 1,
+  "silenced": [],
+  "reason": "parked",
+  "time": 324.6,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 2,
+  "silenced": [],
+  "reason": "parked",
+  "time": 155.0,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 3,
+  "silenced": [],
+  "reason": "collision",
+  "time": 58.0,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 4,
+  "silenced": [],
+  "reason": "parked",
+  "time": 110.3,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 5,
+  "silenced": [],
+  "reason": "collision",
+  "time": 109.9,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 6,
+  "silenced": [],
+  "reason": "parked",
+  "time": 77.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 7,
+  "silenced": [],
+  "reason": "parked",
+  "time": 98.6,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 8,
+  "silenced": [],
+  "reason": "collision",
+  "time": 77.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 9,
+  "silenced": [],
+  "reason": "parked",
+  "time": 183.2,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 10,
+  "silenced": [],
+  "reason": "parked",
+  "time": 293.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 11,
+  "silenced": [],
+  "reason": "parked",
+  "time": 128.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 12,
+  "silenced": [],
+  "reason": "parked",
+  "time": 121.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 13,
+  "silenced": [],
+  "reason": "parked",
+  "time": 180.7,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 14,
+  "silenced": [],
+  "reason": "collision",
+  "time": 218.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 15,
+  "silenced": [],
+  "reason": "parked",
+  "time": 136.0,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 16,
+  "silenced": [],
+  "reason": "ped_yield",
+  "time": 15.4,
+  "handover": false,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 17,
+  "silenced": [],
+  "reason": "parked",
+  "time": 114.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 18,
+  "silenced": [],
+  "reason": "parked",
+  "time": 150.5,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 19,
+  "silenced": [],
+  "reason": "parked",
+  "time": 103.6,
+  "handover": true,
+  "gears": 2,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 20,
+  "silenced": [],
+  "reason": "collision",
+  "time": 229.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 21,
+  "silenced": [],
+  "reason": "parked",
+  "time": 135.3,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 22,
+  "silenced": [],
+  "reason": "parked",
+  "time": 44.4,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ },
+ {
+  "mode": "enchaine",
+  "kind": "city",
+  "traffic": 1,
+  "crowd": 1,
+  "maneuver": "bataille",
+  "surprises": 0,
+  "weather": "clear",
+  "model": "eyes",
+  "seed": 23,
+  "silenced": [],
+  "reason": "collision",
+  "time": 135.8,
+  "handover": true,
+  "gears": 0,
+  "hazards": [
+   0,
+   0
+  ]
+ }
+]

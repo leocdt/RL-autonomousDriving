@@ -149,7 +149,7 @@ def test_sites_and_requested_stop(pool, kind):
     obs = park.begin(STOP_X[kind], 2.25 if kind == CRENEAU else ly, 0.0, 0.0)
     assert obs.shape == (1, park.obs_dim) and park.bounds[0, 3] == np.float32(FAR[kind])
     assert not (park.step(np.zeros((1, 2)))[4])                                # départ sans collision
-    assert abs(STOP_X[kind]) < STRIP_X and STOP_GAP > 0 and TYPES[kind]
+    assert abs(STOP_X[kind]) < STRIP_X and min(STOP_GAP.values()) > 0 and TYPES[kind]
 
 
 @pytest.mark.parametrize("kind", ["city", "countryside"])
@@ -205,3 +205,28 @@ def test_user_can_provoke_events(pool):
         if env.over:
             break
     assert {"crossing", "amber"} <= did
+
+
+@pytest.mark.parametrize("v0, away, grip", [(8.0, 45.0, 1.0), (13.0, 58.0, 0.7), (2.0, 10.0, 1.0)])
+def test_camera_model_is_stopped_at_the_parking_spot(pool, v0, away, grip):
+    """L'arrêt devant les places n'est ni un feu ni un stop : la caméra ne peut pas le voir, le superviseur la ralentit."""
+    from autodrive.live.engine import SPOT, _Recorder
+    k = 0
+    env = LiveEnv(pool, DriveConfig(num_envs=1, action_mode="speed", stop_zone=0.4, max_episode_s=300.0, lights=False), 1, k, 0, 0, grip)
+    env.reset()
+    env.traffic.clear(0)
+    env.peds.clear(np.arange(1))
+    env.traffic.count = 0
+    env.park_line = float(env.s[0]) + away
+    env.v[:] = v0
+    see = _Recorder(env, int(pool.route_map[k]), None)._perceived(np.arange(1))
+    assert see["stop"][1] == SPOT                              # affiché autrement qu'une ligne de stop
+    full = np.array([[0.0, 1.0]], np.float32)
+    assert env.slow_for_spot(np.array([[0.0, -1.0]], np.float32))[0, 1] == -1.0      # il ne fait jamais accélérer
+    for _ in range(200):
+        act = full.copy()
+        act[0, 0] = np.clip(-0.4 * env.lat[0] - 1.2 * env.herr[0], -1, 1)
+        env.step(env.slow_for_spot(act))
+        if env.v[0] < 0.2:
+            break
+    assert env.v[0] < 0.5 and 0.0 < env.to_spot() < 1.6 and env.stop_ok[0] and not env.over

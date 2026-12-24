@@ -134,7 +134,7 @@ func _draw_road(fr: Dictionary, ego: Vector2, yaw: float, v: float, i: int) -> v
 			_line(q - side, q2 - side, 0.12, 0.12, _a(col, al), _a(col, al))
 		q = q2
 
-	if see.has("stop"):                                           # ligne d'arrêt : couleur du feu
+	if see.has("stop") and int(see["stop"][1]) != 4:              # ligne d'arrêt : couleur du feu (4 : arrêt devant les places)
 		var st: Array = see["stop"]
 		var c: Color = LIGHT_COL[clampi(int(st[2]), 0, 2)] if int(st[1]) == 1 else LIGHT_COL[2]
 		_across(s0 + HALF_CAR + float(st[0]), 1.7, c, nose, float(fx[0]))
@@ -177,7 +177,7 @@ func _draw_road(fr: Dictionary, ego: Vector2, yaw: float, v: float, i: int) -> v
 
 ## Barre en travers de la voie à l'abscisse s, reliée à la voiture si elle influence la décision.
 func _across(s: float, half: float, col: Color, nose: Vector2, effect: float, alpha := 0.9) -> void:
-	if s < 0.0:
+	if s < 0.0 or s > main.route_cum[main.route_cum.size() - 1] + 1.0:    # au-delà du trait bleu (places), sa position est inconnue
 		return
 	var p: Vector2 = main.route_point(s)
 	var h: float = main._route_heading(s)
