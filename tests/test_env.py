@@ -111,3 +111,21 @@ def test_queue_drills_start_behind_a_tight_line_of_cars(pool):
     for i in env._queued:                                  # tout le monde est avant la ligne, sans se toucher
         s = np.sort(env.traffic.s[i][env.traffic.active[i]])
         assert (np.diff(s) > 4.6).all()
+
+
+def test_full_stop_rule_needs_real_stillness(pool):
+    """`stop_still` : effleurer l'arrêt ne suffit plus, il faut rester immobile près de la ligne."""
+    cfg = DriveConfig(num_envs=64, action_mode="speed", stop_zone=0.4, action_repeat=4, lights=False, ped_prob=0.0, traffic_prob=0.0,
+                      event_start=1.0, event_dist=(2.0, 5.0), event_speed=0.0, stop_still=0.8)
+    env = DriveEnv(pool, cfg, seed=2)
+    env.reset()
+    env.v[:] = 0.3                                             # au pas : ni arrêté, ni en faute
+    valid, d, kind, _, _ = env._stop_info(np.arange(64))
+    near = valid & (kind == 2) & (d < 5.5)
+    assert near.sum() > 5
+    stop = np.tile([0.0, -1.0], (64, 1)).astype(np.float32)
+    env.step(stop)
+    assert not env.stop_ok[near].any()
+    for _ in range(4):
+        env.step(stop)
+    assert env.stop_ok[near].all()

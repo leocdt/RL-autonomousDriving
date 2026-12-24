@@ -52,6 +52,7 @@ class DriveConfig:
     max_heading_err: float = 1.75     # rad (~100°) : contresens
     stuck_s: float = 20.0             # bloqué si moins de `stuck_min_progress` m gagnés en `stuck_s` s
     stuck_min_progress: float = 5.0   # (attendre à un feu rouge, un piéton ou derrière un véhicule ne compte pas)
+    stop_still: float = 0.0           # > 0 : stop marqué seulement après ce temps d'immobilité (s, < 0,5 km/h) à moins de 6 m de la ligne
     stop_window: float = 12.0         # stop « marqué » : arrêt complet (< 0,5 m/s) à moins de stop_window m de la ligne.
                                       # L'attente n'est tolérée QUE dans cette même fenêtre : sinon l'agent s'arrête
                                       # juste hors de la fenêtre et attend indéfiniment (constaté deux fois).
@@ -208,6 +209,7 @@ class DriveEnv:
         # événements le long de l'itinéraire (pointeur vers le prochain événement)
         self.stop_off_e, self.stop_cnt_e, self.stop_ptr = z(np.int64), z(np.int64), z(np.int64)
         self.stop_ok = z(bool)
+        self.still_t = z(np.float64)
         self.had_stop, self.had_busy = z(bool), z(bool)   # un arrêt a été exigé pour l'événement en cours
         self.prev_light = z(np.int64)
         self.yellow_must = z(bool)                         # arrêt exigé à l'orange pour le feu en cours
@@ -228,6 +230,7 @@ class DriveEnv:
             self.cross = self._make_cross(CrossTraffic, n, pool, cfg.cross_hidden)
         self.micro = z(bool)                               # épisode court centré sur un imprévu
         self.drill = z(bool)
+        self._queued: dict[int, np.ndarray] = {}         # files à poser devant une voiture qui commence un exercice
         self.at_cross = z(bool)                            # épisode court devant un carrefour à priorité
         self.lidar_due = True
         self.swerve = z()                                  # temps restant (s) où quitter sa voie est toléré
@@ -308,6 +311,7 @@ class DriveEnv:
         self.t[e] = 0
         self.ep_return[e] = 0.0
         self.stop_ok[e] = False
+        self.still_t[e] = 0.0
         self.red_now[e] = False
         self.had_stop[e] = False
         self.had_busy[e] = False
@@ -796,7 +800,12 @@ class DriveEnv:
 
         # --- règles : ligne d'arrêt (feu / stop) ---
         valid, d_stop, kind, light, s_line = self._stop_info(all_idx)
-        self.stop_ok |= valid & (kind == STOP_SIGN) & (d_stop > -1.0) & (d_stop < cfg.stop_window) & (self.v < 0.5)
+        if cfg.stop_still > 0:
+            still = valid & (kind == STOP_SIGN) & (d_stop > -1.0) & (d_stop < 6.0) & (self.v < 0.14)
+            self.still_t = np.where(still, self.still_t + cfg.dt, 0.0)
+            self.stop_ok |= self.still_t > cfg.stop_still - 1e-6
+        else:
+            self.stop_ok |= valid & (kind == STOP_SIGN) & (d_stop > -1.0) & (d_stop < cfg.stop_window) & (self.v < 0.5)
         crossing_line = valid & (front_old <= s_line) & (front > s_line)
         red_run = crossing_line & (kind == LIGHT) & (light == 2)
         yellow_run = np.zeros(n, bool)
