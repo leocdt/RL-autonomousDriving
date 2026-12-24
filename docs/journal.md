@@ -1147,3 +1147,13 @@ d'autoroute reprend même position, même cap, même vitesse. L'inverse à la so
 **Taxi.** On clique sur la carte où attend le passager et où il va. Première mesure (circulation dense, 24 puis 28 courses au hasard d'environ 4,5 km et 10 minutes) :
 19/24, puis 21/28. Causes trouvées en regardant les échecs un par un : un virage en épingle de 2 m de rayon imposé par mon calcul d'itinéraire ; un camion à notre
 hauteur au début de l'insertion, jamais vu à l'entraînement (`route_v5`) ; et les fautes habituelles des modèles, plus visibles sur un trajet dix fois plus long.
+
+## 2026-12-24, midi : les à-coups du volant, et une mesure injuste
+**Le volant.** Idée venue de la description d'un autre projet : compter les corrections gauche-droite. Nous ne l'avions jamais regardé. À-coups par km (les roues changent de côté et
+l'accélération latérale varie de plus de 1 m/s² en 0,2 s ; `scripts/steer_eval.py`), lignes droites puis circulation complète : v14 1,7 et 4,5 ; v20 2,6 et 3,1 ; **caméra 42,7 et
+40,6** ; autoroute 0 et 0,4. Cause : un petit coup de volant inutile coûte 0,002 point, avancer en rapporte 0,4. Réentraînement court avec un vrai coût (`w_steer`).
+
+**Une règle d'entraînement restée active.** En cherchant pourquoi le taxi échoue aux carrefours (3,5 % de fautes par carrefour, 8 carrefours par course : 75 % de réussite, exactement ce qu'on
+mesure), 44 « refus de priorité » sur 70 se sont révélés faux : la voiture prioritaire était à 31 m en médiane et n'avait pas freiné. `cross_strict`, réservée à l'entraînement, s'appliquait aussi
+au launcher, au taxi et à l'évaluation des carrefours, alors que le README affirmait le contraire. Le modèle était donc jugé plus durement que les conducteurs de comparaison. Corrigé dans
+`EVAL_OVERRIDES`, avec un test qui interdit toute règle stricte en mesure. Cartes à priorités : 97,7 à 99,3 % ; carrefours isolés inchangés (96,3 %).
