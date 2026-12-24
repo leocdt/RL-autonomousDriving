@@ -130,7 +130,22 @@ class MapPool:
                 results = list(ex.map(_build_one, jobs, chunksize=1))
         else:
             results = [_build_one(j) for j in jobs]
+        pool = cls.assemble(results, res)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache_file.with_suffix(f".{os.getpid()}.tmp")      # plusieurs processus peuvent construire le même cache
+            with open(tmp, "wb") as f:
+                pickle.dump(pool, f, protocol=pickle.HIGHEST_PROTOCOL)
+            tmp.rename(cache_file)
+        if verbose:
+            mb = pool.sdf_flat.nbytes / 1e6
+            print(f"[MapPool] {pool.n_maps} cartes, {pool.n_routes} itinéraires, {len(pool.appr_tbl)} entrées "
+                  f"contrôlées, {sum(len(r.crosswalks) for r in pool.rules)} passages piétons, SDF {mb:.0f} Mo", flush=True)
+        return pool
 
+    @classmethod
+    def assemble(cls, results, res: float):
+        """Range des cartes déjà générées dans des tableaux plats. results : (graine, réseau, règles, SDF, x0, y0, itinéraires)."""
         nets, rules_l, sdfs, x0s, y0s, kept = [], [], [], [], [], []
         routes, route_map, paths = [], [], []
         appr_rows, appr_off = [], []
@@ -192,14 +207,4 @@ class MapPool:
             route_paths=paths,
         )
         assert pool.route_flat.shape[1] == ROUTE_COLS
-        if cache_file:
-            cache_file.parent.mkdir(parents=True, exist_ok=True)
-            tmp = cache_file.with_suffix(f".{os.getpid()}.tmp")      # plusieurs processus peuvent construire le même cache
-            with open(tmp, "wb") as f:
-                pickle.dump(pool, f, protocol=pickle.HIGHEST_PROTOCOL)
-            tmp.rename(cache_file)
-        if verbose:
-            mb = pool.sdf_flat.nbytes / 1e6
-            print(f"[MapPool] {pool.n_maps} cartes, {pool.n_routes} itinéraires, {len(appr_rows)} entrées "
-                  f"contrôlées, {n_cw_phys} passages piétons, SDF {mb:.0f} Mo", flush=True)
         return pool

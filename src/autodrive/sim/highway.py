@@ -156,7 +156,7 @@ class HighwayEnv:
         enter, leave = rng.random(k) < cfg.entry, rng.random(k) < cfg.exit
         self.s[e] = 0.0
         self.entry_end[e] = np.where(enter, rng.uniform(200.0, 300.0, k), -1e6)
-        self.exit_s[e] = np.where(leave, rng.uniform(500.0, cfg.distance * 0.8, k), 1e9)
+        self.exit_s[e] = np.where(leave, rng.uniform(350.0, cfg.distance * 0.7, k), 1e9)
         self.exit_end[e] = np.where(leave, self.exit_s[e] + rng.uniform(150.0, 220.0, k), 1e9 + 1)
         self.goal_s[e] = np.where(leave, 1e9, cfg.distance)
         lane = np.where(enter, -1, np.floor(rng.random(k) * self.lanes[e]).astype(np.int64))
@@ -216,8 +216,13 @@ class HighwayEnv:
         speed = np.where(exists, speed, speed[:, 1:2])
         u = (self.y - (lane + 0.5) * LANE_W) / LANE_W                                                # -0,5 à 0,5
         mix = speed[:, 1] * (1 - np.abs(u)) + np.where(u > 0, speed[:, 2], speed[:, 0]) * np.abs(u)
-        near_exit = self.exit_s - self.s < 700.0                                                      # près de la sortie, la voie rapide n'intéresse plus
-        return np.where(near_exit | (lane < 0), 0.0, np.clip((mix - V_SLOW) / (36.1 - V_SLOW), 0.0, 1.0))
+        fast = np.where(lane < 0, 0.0, np.clip((mix - V_SLOW) / (36.1 - V_SLOW), 0.0, 1.0))
+        # à l'approche de la sortie, la voie rapide n'intéresse plus : il faut être à droite, puis sur la voie de décélération
+        ahead = self.exit_s - self.s
+        away = np.maximum(self.y - LANE_W / 2, 0.0) / LANE_W                                         # voies à redescendre
+        out = np.where(ahead > 0, 1.0 - 0.4 * away, 1.0 - 0.4 * away - 0.5 * np.clip((self.y + LANE_W / 2) / LANE_W, 0.0, 1.0))
+        near = np.clip((1300.0 - ahead) / 700.0, 0.0, 1.0)
+        return fast * (1 - near) + np.clip(out, 0.0, 1.0) * near
 
     def _spawn(self, e: np.ndarray, first: bool):
         """Essaie d'ajouter un véhicule à chacun des envs e : n'importe où au départ, puis aux bords de la fenêtre."""
@@ -416,7 +421,8 @@ class HighwayEnv:
             reward += np.where(live & (why != RUNNING), self._final(why), 0.0)
             reason = np.where(live, why, reason)
         if promise is not None:
-            reward += cfg.w_lane * np.where(reason == RUNNING, cfg.gamma * self._promise() - promise, 0.0)
+            reward += cfg.w_lane * (np.where((reason == RUNNING) | (reason == TIMEOUT) | ((reason == GOAL) & (self.goal_s < 1e8)), cfg.gamma * self._promise(), 0.0)
+                                    - promise)              # une faute reprend tout ce que le potentiel avait donné
         reward -= cfg.w_comfort * ((action - self.prev_action) ** 2).sum(1)
         self.prev_action = action
         self.ep_return += reward

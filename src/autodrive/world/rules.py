@@ -99,12 +99,11 @@ def _phase_groups(net: RoadNetwork, node: int, roads: list[int]) -> list[list[in
     return groups
 
 
-def place_rules(net: RoadNetwork, rng: np.random.Generator) -> MapRules:
-    city = net.kind == "city"
-    p_light = 0.7 if city else 0.35
+def place_rules(net: RoadNetwork, rng: np.random.Generator, urban=None, bare=(), force=None) -> MapRules:
+    """urban : pour une région, un booléen par route (en ville ou non) ; bare : routes sans passage piéton (bretelles, ponts) ;
+    force : signalisation imposée à certains noeuds."""
+    urban = np.full(len(net.roads), net.kind == "city") if urban is None else np.asarray(urban, bool)
     p_stop = 0.5
-    p_cw_junction = 0.45 if city else 0.1
-    p_cw_mid = 0.35 if city else 0.05
     rules = MapRules()
     deg = net.degree()
     lengths = [r.length for r in net.roads]
@@ -113,9 +112,13 @@ def place_rules(net: RoadNetwork, rng: np.random.Generator) -> MapRules:
         inc = net.incident(n)
         rj = float(net.junction_radius[n])
         kind = 0
+        city = bool(len(inc)) and 2 * int(urban[inc].sum()) >= len(inc)
+        p_light, p_cw_junction = (0.7, 0.45) if city else (0.35, 0.1)
         if deg[n] >= 3:
             u = rng.random()
             kind = LIGHT if u < p_light else (STOP_SIGN if u < p_light + (1 - p_light) * p_stop else 0)
+        if force and n in force:
+            kind = force[n]
         rules.junction_kind[n] = kind
         timing = {}
         if kind == LIGHT:
@@ -132,7 +135,7 @@ def place_rules(net: RoadNetwork, rng: np.random.Generator) -> MapRules:
             road = net.roads[r]
             other_r = float(net.junction_radius[road.other(n)])
             room = lengths[r] - rj - other_r
-            has_cw = deg[n] >= 3 and room > 30 and rng.random() < p_cw_junction
+            has_cw = deg[n] >= 3 and room > 30 and rng.random() < p_cw_junction and r not in bare
             stop_dist = rj + 1.0
             if has_cw:
                 d_cw = rj + 1.0 + CROSSWALK_WIDTH / 2
@@ -150,7 +153,7 @@ def place_rules(net: RoadNetwork, rng: np.random.Generator) -> MapRules:
     # passages en milieu de rue
     for r, road in enumerate(net.roads):
         ra, rb = net.junction_radius[road.a], net.junction_radius[road.b]
-        if lengths[r] - ra - rb > 60 and rng.random() < p_cw_mid:
+        if lengths[r] - ra - rb > 60 and rng.random() < (0.35 if urban[r] else 0.05) and r not in bare:
             s = ra + (lengths[r] - ra - rb) * rng.uniform(0.35, 0.65)
             x, y, h = _point_on_road(net, r, s)
             rules.crosswalks.append(Crosswalk(r, s, x, y, h))

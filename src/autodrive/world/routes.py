@@ -29,7 +29,7 @@ def lane_polyline(net: RoadNetwork, road_idx: int, from_node: int) -> np.ndarray
     s0, s1 = net.junction_radius[from_node], s[-1] - net.junction_radius[to_node]
     if s1 - s0 < 2.0:
         raise ValueError("route trop courte pour ses carrefours")
-    keep = (s > s0) & (s < s1)
+    keep = (s > s0 + 1e-6) & (s < s1 - 1e-6)            # sinon deux points confondus, donc une direction indéfinie
     ss = np.r_[s0, s[keep], s1]
     core = np.stack([np.interp(ss, s, pts[:, 0]), np.interp(ss, s, pts[:, 1])], axis=1)
     t = np.gradient(core, axis=0)
