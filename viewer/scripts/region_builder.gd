@@ -182,8 +182,8 @@ func _bridge(b: Dictionary) -> void:
 				band.call(grass, maxf(side * 5.2, side * 4.0), minf(side * 5.2, side * 4.0), 0.005)
 				var T0: Vector3 = q.call(0, side * 5.2, 0.005)
 				var T1: Vector3 = q.call(1, side * 5.2, 0.005)
-				wb._tri(grass, [T0], [T1], [a1], (out + Vector3.UP * 0.6).normalized())
-				wb._tri(grass, [T0], [a1], [a0], (out + Vector3.UP * 0.6).normalized())
+				wb._tri(grass, [T0], [T1], [a1], (out * 0.35 + Vector3.UP).normalized())
+				wb._tri(grass, [T0], [a1], [a0], (out * 0.35 + Vector3.UP).normalized())
 		if over:                                                     # dessous du tablier
 			var under := [q.call(0, 5.4, -1.1), q.call(1, 5.4, -1.1), q.call(1, -5.4, -1.1), q.call(0, -5.4, -1.1)]
 			wb._tri(stone, [under[0]], [under[1]], [under[2]], Vector3.DOWN)
@@ -196,16 +196,17 @@ func _bridge(b: Dictionary) -> void:
 	var concrete := Props._cached_mat("concrete", Color(0.66, 0.65, 0.62), 0.9)
 	var t2 := (pts[pts.size() - 1] - pts[0]).normalized()
 	var centre := (pts[0] + pts[pts.size() - 1]) / 2.0
+	var ends := SurfaceTool.new()                                    # murs de tête : ils ferment le remblai de part et d'autre du passage
+	ends.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side_dir := Vector2(-t2.y, t2.x)
 	for d in [-clear, clear]:
-		var wall := Props.box(Vector3(0.8, DECK, 10.8), Vector3.ZERO, concrete)
-		wall.position = WorldBuilder.v2(centre + t2 * d, DECK / 2.0 - 0.4)
-		wall.rotation.y = t2.angle()
-		root.add_child(wall)
-		for side in [1.0, -1.0]:                                     # murs en aile, qui tiennent le remblai
-			var wing := Props.box(Vector3(0.6, DECK - 0.6, 9.0), Vector3.ZERO, concrete)
-			wing.position = WorldBuilder.v2(centre + t2 * (d + signf(d) * 3.2) + Vector2(-t2.y, t2.x) * side * 8.2, DECK / 2.0 - 1.0)
-			wing.rotation.y = t2.angle() + side * signf(d) * 0.75
-			root.add_child(wing)
+		var c: Vector2 = centre + t2 * (float(d) - signf(d) * 0.15)
+		var foot := 5.2 + 1.6 * DECK
+		var face := WorldBuilder.v2(-t2 * signf(d))
+		var W := [WorldBuilder.v2(c + side_dir * 5.4, DECK), WorldBuilder.v2(c - side_dir * 5.4, DECK), WorldBuilder.v2(c - side_dir * foot, -0.1), WorldBuilder.v2(c + side_dir * foot, -0.1)]
+		wb._tri(ends, [W[0]], [W[1]], [W[2]], face)
+		wb._tri(ends, [W[0]], [W[2]], [W[3]], face)
+	wb._add_mesh(ends, wb._flat_mat(Color(0.62, 0.61, 0.58), 0.9), true, "Culées")
 	for off in [-3.4, 0.0, 3.4]:
 		root.add_child(Props.cylinder(0.5, 0.5, DECK - 1.0, WorldBuilder.v2(centre + Vector2(-t2.y, t2.x) * off, (DECK - 1.0) / 2.0), concrete, 14))
 

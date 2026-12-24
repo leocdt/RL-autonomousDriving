@@ -77,11 +77,19 @@ def serve(port: int):
         return
     send({"type": "ready"})
     while (req := held.pop() if held else receive()) is not None:
+        rid = req.get("id", 0)
+        if req.get("cmd") == "region":                   # carte à afficher pour commander le taxi
+            from .ride import picture
+            try:
+                send({"type": "region", "id": rid, "data": picture(int(req.get("n") or 1))})
+            except Exception as err:
+                traceback.print_exc()
+                send({"type": "error", "id": rid, "message": f"{type(err).__name__} : {err}"})
+            continue
         if req.get("cmd") != "run":
             continue
-        rid = req.get("id", 0)
-        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "hour", "model", "seed", "silenced")}
-        for k in ("traffic", "crowd", "surprises", "seed"):
+        opts = {k: req.get(k) for k in ("mode", "kind", "traffic", "crowd", "maneuver", "surprises", "weather", "hour", "model", "seed", "silenced", "region", "start", "client", "dest")}
+        for k in ("traffic", "crowd", "surprises", "seed", "region"):
             opts[k] = int(opts[k]) if opts[k] is not None else None      # Godot envoie des nombres à virgule
         try:
             control = None if req.get("unpaced") else Control(poll)

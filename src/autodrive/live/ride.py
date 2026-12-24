@@ -51,6 +51,17 @@ def load_region(seed: int, cache: Path | str = DEFAULT_CACHE) -> tuple[Region, d
     return out
 
 
+def picture(seed: int) -> dict:
+    """La région vue du ciel, en plus léger : pour choisir le passager et la destination."""
+    region, world = load_region(seed)
+    X, zone = region.net.nodes, region.node_zone
+    towns = [[*(X[zone == z].min(0) - 34), *(X[zone == z].max(0) + 34)] for z in (CITY_A, CITY_B)]
+    labels = [[float(X[zone == z][:, 0].mean()), float(X[zone == z][:, 1].max()) + 70.0, region.names[z]] for z in (CITY_A, COUNTRY, CITY_B)]
+    return {"roads": [{"pts": r["pts"][::4] + [r["pts"][-1]], "zone": r["zone"]} for r in world["roads"]],
+            "axes": [[p[:2] for p in a[::8]] for a in world["highway"]["axes"]], "towns": R2(np.array(towns)), "labels": labels,
+            "buildings": [[b[0], b[1], b[2], b[3], b[5]] for b in world["decor"]["buildings"]]}
+
+
 def _sub(region: Region, zones) -> RoadNetwork:
     net = region.net
     keep = [r for r, z in zip(net.roads, region.zone) if z in zones]

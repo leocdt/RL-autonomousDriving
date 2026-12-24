@@ -20,7 +20,7 @@ const ON_ACCENT := Color(0.03, 0.06, 0.1)
 const HOURS := [15.0, 18.4, 22.0]
 
 const ROWS := [
-	["mode", "Épreuve", ["Conduire", "Se garer", "Conduire, puis se garer"]],
+	["mode", "Épreuve", ["Conduire", "Se garer", "Les deux", "Taxi"]],
 	["kind", "Décor", ["Ville", "Campagne", "Autoroute"]],
 	["traffic", "Circulation", ["Légère", "Dense", "Très dense"]],
 	["crowd", "Piétons", ["Foule légère", "Dense", "Très dense"]],
@@ -31,7 +31,7 @@ const ROWS := [
 	["model", "Modèle", ["Lidar", "Priorités", "Caméra", "Ancien"]],
 	["sight", "Décisions du modèle", ["Affichées", "Masquées"]],
 ]
-const VALUES := {"mode": ["route", "parking", "enchaine"], "kind": ["city", "countryside", "highway"],
+const VALUES := {"mode": ["route", "parking", "enchaine", "taxi"], "kind": ["city", "countryside", "highway"],
 		"maneuver": ["creneau", "bataille", "epi"], "weather": ["clear", "rain", "fog"], "model": ["new", "prio", "eyes", "old"]}
 
 var choice := {"mode": 0, "kind": 0, "traffic": 1, "crowd": 1, "surprises": 1, "maneuver": 0, "hour": 0, "weather": 0, "model": 0, "sight": 0}
@@ -253,7 +253,9 @@ func _grey_missing() -> void:
 		if _missing(NEEDS[k]):
 			absent.append(rows["model"]["buttons"][k])
 	if _missing(HIGHWAY_MODEL):
-		absent.append(rows["kind"]["buttons"][2])
+		absent.append(rows["mode"]["buttons"][3])
+		if choice["mode"] != 3:
+			absent.append(rows["kind"]["buttons"][2])
 	for b: Button in absent:
 		b.disabled = true
 		b.modulate.a = 0.3
@@ -277,18 +279,22 @@ func _rename(key: String, title: String, names: Array) -> void:
 ## Adapte le menu à l'épreuve : on ne laisse actif que ce qui a un effet.
 func _refresh() -> void:
 	var lot: bool = choice["mode"] == 1
-	var fast: bool = choice["kind"] == 2 and not lot               # autoroute : conduite seulement, avec son propre modèle
+	var taxi: bool = choice["mode"] == 3
+	var fast: bool = choice["kind"] == 2 and not lot and not taxi  # autoroute : conduite seulement, avec son propre modèle
 	_enable("kind", not lot)
 	_enable("crowd", not lot and not fast)
-	_enable("model", not fast)
+	_enable("model", not fast and not taxi)
+	_rename("kind", "Région" if taxi else "Décor", ["Région 1", "Région 2", "Région 3"] if taxi else ["Ville", "Campagne", "Autoroute"])
 	_grey_missing()
 	_enable("surprises", not lot)
-	_enable("maneuver", choice["mode"] != 0 and not fast)
+	_enable("maneuver", choice["mode"] in [1, 2] and not fast)
 	if lot:
 		_rename("traffic", "Places occupées", ["Peu", "La plupart", "Presque toutes"])
 	else:
 		_rename("traffic", "Circulation", ["Légère", "Dense", "Très dense"])
-	if fast:
+	if taxi:
+		note.text = "Taxi : tu choisis sur la carte où attend le passager et où il va. La voiture va le chercher, trouve son itinéraire à travers deux villes, la campagne et l'autoroute, et le dépose. Deux modèles se relaient, en roulant."
+	elif fast:
 		note.text = "Autoroute : la voiture s'insère, double les camions et les voitures lentes quand la fenêtre est bonne, se rabat, puis prend sa sortie. Un modèle à part, entraîné pour ça. Tu peux faire arriver un bolide à gauche au pire moment."
 	elif choice["model"] == 1 and not lot:
 		note.text = "Carrefours à stop et à cédez-le-passage : les voitures de la route prioritaire ne s'arrêtent plus pour nous. Le modèle regarde, attend un intervalle suffisant et décide quand y aller. Les bâtiments lui cachent la vue."
@@ -323,6 +329,9 @@ func options() -> Dictionary:
 			"perception": choice["sight"] == 0, "seed": null}
 	for k in VALUES:
 		o[k] = VALUES[k][choice[k]]
+	if o["mode"] == "taxi":
+		o["region"] = choice["kind"] + 1
+		o["kind"] = "city"
 	var txt := seed_edit.text.strip_edges()
 	if txt.is_valid_int() and int(txt) >= 0:
 		o["seed"] = int(txt)

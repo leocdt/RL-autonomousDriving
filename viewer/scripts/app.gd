@@ -8,6 +8,7 @@ extends Node
 
 const Launcher = preload("res://scripts/launcher.gd")
 const SimLink = preload("res://scripts/sim_link.gd")
+const RideMap = preload("res://scripts/ride_map.gd")
 const BACKDROP := "res://data/rl_demo_city.json"
 
 var link: SimLink
@@ -23,6 +24,8 @@ var silenced: Array = []                 # zones du réseau éteintes, gardées 
 var demo := false                        # démonstration : les scénarios s'enchaînent
 var demo_wait := 0.0
 var demo_count := 0
+var chooser: RideMap                     # carte ouverte pour commander le taxi
+var parked_at := Vector2.INF             # où le taxi a fini sa dernière course
 
 
 func _ready() -> void:
@@ -54,7 +57,11 @@ func _ready() -> void:
 	launcher.launch.connect(func(o: Dictionary):
 		demo = false
 		silenced = o.get("silenced", [])
-		_run(o))
+		if o["mode"] == "taxi":
+			parked_at = Vector2.INF
+			_open_map(o)
+		else:
+			_run(o))
 	launcher.demo_requested.connect(_start_demo)
 	launcher.replay_requested.connect(_replay)
 	add_child(launcher)
@@ -122,6 +129,39 @@ func _show_backdrop() -> void:
 		_swap(null)
 
 
+## Taxi : on choisit d'abord le passager et sa destination sur la carte de la région.
+func _open_map(o: Dictionary) -> void:
+	if not link.is_ready:
+		launcher.set_status("Chargement du modèle…")
+		return
+	opts = o
+	run_id += 1
+	pending = false
+	_close_map()
+	chooser = RideMap.new()
+	chooser.chosen.connect(func(client: Vector2, dest: Vector2):
+		var r := opts.duplicate()
+		r["client"] = [client.x, client.y]
+		r["dest"] = [dest.x, dest.y]
+		r["start"] = [parked_at.x, parked_at.y] if parked_at != Vector2.INF else null
+		_run(r)
+		chooser.title.text = "La voiture se prépare…"
+		chooser.hint.text = "Itinéraire, circulation et décor de toute la région."
+		chooser.go.visible = false
+		chooser.redo.visible = false)
+	chooser.cancelled.connect(func():
+		_close_map()
+		_back_to_menu())
+	add_child(chooser)
+	link.send({"cmd": "region", "id": run_id, "n": o.get("region", 1)})
+
+
+func _close_map() -> void:
+	if chooser:
+		chooser.queue_free()
+		chooser = null
+
+
 func _run(o: Dictionary) -> void:
 	opts = o
 	run_id += 1
@@ -133,7 +173,8 @@ func _run(o: Dictionary) -> void:
 
 func _send() -> void:
 	link.send({"cmd": "run", "id": run_id, "mode": opts["mode"], "kind": opts["kind"], "traffic": opts["traffic"],
-			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "surprises": opts["surprises"], "weather": opts["weather"], "hour": opts["hour"], "model": opts["model"], "seed": opts["seed"], "silenced": silenced, "unpaced": unpaced})
+			"crowd": opts["crowd"], "maneuver": opts["maneuver"], "surprises": opts["surprises"], "weather": opts["weather"], "hour": opts["hour"], "model": opts["model"], "seed": opts["seed"], "silenced": silenced, "unpaced": unpaced,
+			"region": opts.get("region"), "start": opts.get("start"), "client": opts.get("client"), "dest": opts.get("dest")})
 
 
 ## Le calcul garde une seconde d'avance sur ce qui est affiché : on lui envoie l'heure dix fois par seconde.
@@ -246,8 +287,12 @@ func _on_message(msg: Dictionary) -> void:
 	if int(msg.get("id", 0)) != run_id and msg["type"] != "error":
 		return                                               # reste d'une course abandonnée
 	match msg["type"]:
+		"region":
+			if chooser:
+				chooser.setup(msg["data"], parked_at)
 		"start":
 			pending = false
+			_close_map()
 			var cam: int = opts.get("cam", 2 if opts["mode"] == "parking" else 0)
 			if viewer and not viewer.backdrop and not demo:
 				cam = viewer.cam_mode                        # nouvelle course : garder la même caméra
@@ -261,6 +306,7 @@ func _on_message(msg: Dictionary) -> void:
 			viewer.finish(msg["reason"], float(msg["return"]))
 		"error":
 			pending = false
+			_close_map()
 			_back_to_menu()
 			launcher.set_status("Erreur : " + str(msg["message"]))
 
@@ -272,6 +318,11 @@ func _again() -> void:
 	_keep_view()
 	var o := opts.duplicate()
 	o["seed"] = null
+	if o["mode"] == "taxi":                                  # course suivante : le taxi repart d'où il est
+		var last: Array = viewer.frames[viewer.frames.size() - 1]["e"]
+		parked_at = Vector2(last[0], last[1])
+		_open_map(o)
+		return
 	_run(o)
 
 

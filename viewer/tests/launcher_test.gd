@@ -206,6 +206,50 @@ func _highway() -> void:
 	_check(not (L.rows["model"]["buttons"][0] as Button).disabled, "autoroute : en revenant en ville, le choix du modèle revient")
 
 
+func _taxi() -> void:
+	app.unpaced = false
+	var L = app.launcher
+	if (L.rows["mode"]["buttons"][3] as Button).disabled:
+		print("absent  modèle de l'autoroute : taxi non testé")
+		return
+	for k in [["mode", 3], ["kind", 0], ["traffic", 0], ["crowd", 0], ["surprises", 0], ["hour", 0], ["model", 0]]:
+		L.choice[k[0]] = k[1]
+	L._refresh()
+	_check((L.rows["kind"]["buttons"][0] as Button).text == "Région 1" and (L.rows["model"]["buttons"][0] as Button).disabled, "taxi : on choisit une région")
+	L.go.pressed.emit()
+	_check(app.chooser != null, "taxi : la carte s'ouvre")
+	_check(await _wait(func(): return app.chooser != null and not app.chooser.data.is_empty(), 60.0), "taxi : la région est affichée")
+	var M = app.chooser
+	var town: Array = M.data["towns"][0]
+	M.pick(Vector2((town[0] + town[2]) / 2.0, -(town[1] + town[3]) / 2.0))
+	M.pick(M.picks[0] + Vector2(3, 3))
+	_check(M.picks.size() == 1, "taxi : une destination collée au passager est refusée")
+	town = M.data["towns"][1]
+	M.pick(Vector2((town[0] + town[2]) / 2.0, -(town[1] + town[3]) / 2.0))
+	await _wait(func(): return false, 0.3)
+	_check(M.picks.size() == 2 and M.go.visible, "taxi : passager et destination choisis")
+	_snap("carte")
+	M._confirm()
+	_check(await _wait(func(): return _running() and app.chooser == null, 60.0), "taxi : la course démarre")
+	var v: Node3D = app.viewer
+	_check(v.region != null and v.region.bridges.size() == 3 and v.data["ride"]["highway"], "taxi : région construite, l'itinéraire prend l'autoroute")
+	await _wait(func(): return v.t > 3.0, 15.0)
+	_check(v.client != null and v.client.visible and "Taxi" in v.hud.title.text, "taxi : le passager attend")
+	_snap("taxi")
+	await _key(KEY_ESCAPE)
+	await _wait(func(): return false, 0.2)
+	_check(app.launcher.visible, "taxi : retour au menu")
+	L.choice["mode"] = 0
+	L._refresh()
+	_check((L.rows["kind"]["buttons"][2] as Button).text == "Autoroute", "taxi : le menu normal revient")
+
+
+## Image gardée si CAP est défini (préfixe du fichier) : pour regarder ce que voit l'utilisateur.
+func _snap(name_: String) -> void:
+	if OS.has_environment("CAP"):
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("CAP") + name_ + ".png")
+
+
 func _running() -> bool:
 	return app.viewer != null and not app.viewer.backdrop
 
@@ -223,6 +267,11 @@ func _ready() -> void:
 		return
 	if "--highway" in OS.get_cmdline_user_args():
 		await _highway()
+		print("%d échec(s)" % failures)
+		get_tree().quit(1 if failures else 0)
+		return
+	if "--taxi" in OS.get_cmdline_user_args():
+		await _taxi()
 		print("%d échec(s)" % failures)
 		get_tree().quit(1 if failures else 0)
 		return
@@ -286,5 +335,6 @@ func _ready() -> void:
 	await _brain()
 	await _models()
 	await _highway()
+	await _taxi()
 	print("%d échec(s)" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
