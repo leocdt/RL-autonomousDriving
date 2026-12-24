@@ -221,7 +221,7 @@ class HighwayEnv:
         ahead = self.exit_s - self.s
         away = np.maximum(self.y - LANE_W / 2, 0.0) / LANE_W                                         # voies à redescendre
         out = np.where(ahead > 0, 1.0 - 0.4 * away, 1.0 - 0.4 * away - 0.5 * np.clip((self.y + LANE_W / 2) / LANE_W, 0.0, 1.0))
-        near = np.clip((1300.0 - ahead) / 700.0, 0.0, 1.0)
+        near = np.clip((1700.0 - ahead) / 800.0, 0.0, 1.0)                                          # pleinement à 900 m
         return fast * (1 - near) + np.clip(out, 0.0, 1.0) * near
 
     def _spawn(self, e: np.ndarray, first: bool):

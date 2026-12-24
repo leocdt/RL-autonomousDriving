@@ -15,6 +15,8 @@ import heapq
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 
 from .raster import rasterize
 from .roadnet import (KMH, SAMPLE_STEP, Road, RoadNetwork, _compute_junction_radii, _curvy_road, _segments_intersect, curvature,
@@ -66,6 +68,7 @@ class Region:
     x0: float = 0.0
     y0: float = 0.0
     res: float = 0.5
+    open: frozenset = frozenset()       # (route, noeud de départ) : sens de circulation d'où l'on peut aller partout, et revenir
 
     def oneway(self, r: int, u: int) -> bool:
         """Peut-on prendre la route r depuis le noeud u ? (les bretelles sont à sens unique, de a vers b)"""
@@ -122,7 +125,7 @@ class _Builder:
         self.roads.append(Road(int(a), int(b), np.asarray(pts, float), float(limit)))
         self.zone.append(zone)
 
-    def fits(self, a: int, b: int, pts: np.ndarray, sharp: float = 38.0) -> bool:
+    def fits(self, a: int, b: int, pts: np.ndarray, sharp: float = 60.0) -> bool:
         """La route proposée ne croise rien et n'arrive pas trop en biais aux carrefours existants."""
         for r in self.roads:
             shared = {a, b} & {r.a, r.b}
@@ -243,6 +246,9 @@ def _try(seed: int, rng) -> Region | None:
     leave = [{i: where(axis[w], nodes[h.off[w][0]]) for i, h in enumerate(hubs)} for w in (EAST, WEST)]
     region = Region(seed, net, rules, zone, node_zone, Highway(lanes, axis, merge, leave, centre), hubs,
                     {CITY_A: names[0], COUNTRY: names[1], CITY_B: names[2]})
+    region.open = _open_ways(region)
+    if len(region.open) < 1.5 * len(net.roads):                 # une bonne partie serait inaccessible
+        return None
     region.sdf, region.x0, region.y0 = rasterize(net, region.res)
     return region
 
@@ -259,6 +265,22 @@ class Spot:
     s: float
 
 
+def _open_ways(region: Region) -> frozenset:
+    """Plus grand ensemble de sens de circulation tous reliés entre eux, compte tenu des virages impossibles et des sens uniques."""
+    net = region.net
+    ways = [(r, u) for r, road in enumerate(net.roads) for u in (road.a, road.b) if region.oneway(r, u)]
+    num, fast = {w: i for i, w in enumerate(ways)}, region.shortcuts()
+    src, dst = [], []
+    for (r, u), i in num.items():
+        v = net.roads[r].other(u)
+        nxt = [(q, v) for q in net.incident(v) if q != r and (q, v) in num and _can_turn(net, r, q, v)]
+        nxt += [(net.incident(f[0])[0], f[0]) for f in fast.get(v, ())]
+        src += [i] * len(nxt)
+        dst += [num[w] for w in nxt]
+    _, group = connected_components(csr_matrix((np.ones(len(src)), (src, dst)), (len(ways), len(ways))), connection="strong")
+    return frozenset(w for w, g in zip(ways, group) if g == np.bincount(group).argmax())
+
+
 @dataclass
 class Leg:
     """Une étape : par la route (suite de noeuds) ou par l'autoroute (sens, échangeurs d'entrée et de sortie)."""
@@ -272,6 +294,15 @@ class Leg:
         return self.nodes is None
 
 
+def _can_turn(net: RoadNetwork, r1: int | None, r2: int, n: int) -> bool:
+    """Tourner de r1 vers r2 au noeud n est-il faisable ? Pas d'épingle : moins de 42° entre les deux routes, on ne passe pas (l'entraînement n'en contient pas)."""
+    if r1 is None:
+        return True
+    v = [p[min(14, len(p) - 1)] - p[0] for p in (net.roads[r1].points_from(n), net.roads[r2].points_from(n))]
+    c = v[0] @ v[1] / (np.linalg.norm(v[0]) * np.linalg.norm(v[1]))
+    return bool(np.degrees(np.arccos(np.clip(c, -1, 1))) > 42.0)
+
+
 def plan(region: Region, a: Spot, b: Spot) -> list[Leg]:
     """Trajet le plus rapide de a vers b, sans demi-tour. Les coûts sont des secondes ; un carrefour compte pour quelques secondes."""
     net, zone = region.net, region.zone
@@ -282,6 +313,7 @@ def plan(region: Region, a: Spot, b: Spot) -> list[Leg]:
             if region.oneway(r, u):
                 wait = 9.0 if zone[r] in (CITY_A, CITY_B) else (2.0 if zone[r] >= RAMPS else 5.0)
                 out[u].append((road.other(u), road.length / (0.8 * road.speed_limit) + wait, r))
+    came = {(x, road.other(x)): r for r, road in enumerate(net.roads) for x in (road.a, road.b)}
     first = net.roads[a.road].other(a.start)
     goal = (b.start, net.roads[b.road].other(b.start))
     if a.road == b.road and a.start == b.start and b.s > a.s + 25.0:
@@ -294,7 +326,7 @@ def plan(region: Region, a: Spot, b: Spot) -> list[Leg]:
             continue
         if (u, v) == goal and (u, v) in prev:
             break
-        step = [(w, k) for w, k, _ in out[v] if w != u]
+        step = [(w, k) for w, k, r in out[v] if w != u and _can_turn(net, came.get((u, v)), r, v)]
         step += [(w, L / 33.0 + 3.0) for w, L, *_ in fast.get(v, ())]
         for w, k in step:
             if c + k < cost.get((v, w), np.inf) or ((v, w) == goal and (v, w) not in prev):

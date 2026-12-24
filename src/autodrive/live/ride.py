@@ -27,7 +27,7 @@ from ..world.routes import RH, RS, RX, RY, build_route
 from . import highway as hw
 from .crowd import Strollers
 
-VERSION = 3
+VERSION = 5
 TO_CLIENT, BOARDING, RIDING, LEAVING = range(4)
 WAIT, WALK, INSIDE, OUT = range(4)                 # passager : attend, marche vers la voiture, à bord, s'éloigne
 BOARD_S, LEAVE_S = 5.0, 3.5
@@ -246,7 +246,7 @@ def snap(region: Region, x: float, y: float) -> Spot:
     """Endroit accessible le plus proche d'un clic sur la carte : à droite de la chaussée, loin des carrefours."""
     best = None
     for r, road in enumerate(region.net.roads):
-        if region.zone[r] >= RAMPS or road.length < 55.0:
+        if region.zone[r] >= RAMPS or road.length < 55.0 or not {(r, road.a), (r, road.b)} & region.open:
             continue
         d = np.hypot(*(road.pts - (x, y)).T)
         i = int(d.argmin())
@@ -269,14 +269,17 @@ def _spot(region: Region, r: int, i: int, towards=None) -> Spot:
     for c in region.rules.crosswalks_on(r):        # pas sur un passage piéton
         if abs(region.rules.crosswalks[c].s_road - at) < 9.0:
             at = min(max(at + 14.0, min(ra, rb)), max(ra, rb))
-    return Spot(r, road.a, at) if side <= 0 else Spot(r, road.b, float(s[-1]) - at)
+    ways = [Spot(r, road.a, at), Spot(r, road.b, float(s[-1]) - at)]
+    want = ways if side <= 0 else ways[::-1]
+    return want[0] if (r, want[0].start) in region.open else want[1]
 
 
 def random_spot(region: Region, rng, zones=(CITY_A, COUNTRY, CITY_B)) -> Spot:
-    rs = [r for r, z in enumerate(region.zone) if z in zones and region.net.roads[r].length > 60]
+    rs = [r for r, z in enumerate(region.zone) if z in zones and region.net.roads[r].length > 60 and {(r, region.net.roads[r].a), (r, region.net.roads[r].b)} & region.open]
     r = int(rng.choice(rs))
     s = _spot(region, r, int(rng.integers(len(region.net.roads[r].pts))))
-    return s if rng.random() < 0.5 else Spot(r, region.net.roads[r].other(s.start), region.net.roads[r].length - s.s)
+    t = Spot(r, region.net.roads[r].other(s.start), region.net.roads[r].length - s.s)
+    return t if rng.random() < 0.5 and (r, t.start) in region.open else s
 
 
 def place(region: Region, spot: Spot, right: float) -> tuple[float, float, float]:
@@ -306,9 +309,27 @@ class Ride:
         self.dest = give("dest", (CITY_A + CITY_B - home, COUNTRY))
         if self.dest.road == self.client.road:
             self.dest = random_spot(R, rng, (COUNTRY,))
-        self.trips = [plan(R, self.start, self.client), plan(R, self.client, self.dest)]
+        self._sides()
         self._layout()
         self._simulators(engine)
+
+    def _sides(self):
+        """Côté de la rue : celui qu'on a choisi si un itinéraire y mène, sinon celui d'en face (comme un vrai taxi)."""
+        R = self.region
+
+        def other(s: Spot) -> Spot:
+            road = R.net.roads[s.road]
+            return Spot(s.road, road.other(s.start), road.length - s.s)
+        for c in (self.client, other(self.client)):
+            for d in (self.dest, other(self.dest)):
+                for a in (self.start, other(self.start)):
+                    try:
+                        self.trips = [plan(R, a, c), plan(R, c, d)]
+                    except ValueError:
+                        continue
+                    self.start, self.client, self.dest = a, c, d
+                    return
+        raise ValueError("aucun itinéraire entre ces endroits : choisis une autre rue")
 
     def _layout(self):
         """Itinéraires de toutes les étapes, bout à bout, et ce qu'on y rencontre."""

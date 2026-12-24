@@ -598,7 +598,7 @@ func _setup_hud() -> void:
 	hud.event_pressed.connect(_provoke)
 	hud.seek_requested.connect(_seek)
 	hud.set_timeline(from_menu)
-	hud.set_events(from_menu and scene == "drive", {"city": "enfant", "highway": "autoroute"}.get(data.get("map", {}).get("kind", "city"), "animal"))
+	hud.set_events(from_menu and scene == "drive", {"city": "enfant", "highway": "autoroute", "region": "enfant ou animal"}.get(data.get("map", {}).get("kind", "city"), "animal"))
 	if from_menu:
 		hud.help.text = "Espace pause · ← → ±5 s · + − vitesse · I itinéraire · M carte · B cerveau · G ralenti · P garder la course · R revoir · N nouvelle · Échap menu"
 	if screenshot_path != "":
