@@ -49,16 +49,19 @@ Les 36 % d'avant sont de la chance : un conducteur qui ne voit pas l'obstacle en
 | Créneau | 85,8 à 86,3 % | 85,0 à 85,3 % |
 | Bataille | 91,9 à 92,5 % | 82,6 à 84,1 % |
 
-**Conduire avec les yeux** (un modèle à part, une graine, @@N trajets par scénario) : il ne reçoit que deux petites images, son
-compteur, son volant et le GPS. Ni lidar, ni état des feux, ni position des piétons ou des voitures.
+**Conduire avec les yeux** (un modèle à part, une graine, 200 trajets par scénario) : il ne reçoit que deux petites images, son
+compteur, son volant et un GPS précis à 0,3 m. Ni lidar, ni état des feux, ni position des piétons ou des voitures.
 
 | Scénario | Caméra | Lidar et capteurs exacts (v14) |
 |---|---|---|
-| Routes vides | @@C1 | 100 % |
-| Feux et stops | @@C2 | 100 % |
-| Piétons | @@C3 | 99,9 % |
-| Trafic | @@C4 | 100 % |
-| Tout à la fois | @@C5 | 98,7 % |
+| Routes vides | 100 % | 100 % |
+| Feux et stops | **99,5 %** | 100 % |
+| Piétons | **94,0 %** | 99,9 % |
+| Trafic | **100 %** | 100 % |
+| Tout à la fois | **96,0 %** | 98,7 % |
+| Tout à la fois, de nuit | 82,5 % | (le lidar ne craint pas la nuit) |
+| Tout à la fois, brouillard | 95,0 % | |
+| Enfant ou animal qui surgit : évités | 96 % | 98,7 % |
 
 **Carrefours sans feux** (un modèle à part, une graine, 240 à 300 trajets par case) : s'arrêter ou ralentir, regarder, décider.
 
@@ -93,7 +96,8 @@ cd ..
 
 On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule, les imprévus,
 l'heure et la météo. On choisit aussi **qui conduit** : le modèle lidar, sa version qui négocie les priorités, le modèle caméra, ou
-l'ancien modèle lidar pour comparer. Le modèle conduit **en direct** ; la course est montrée telle quelle, réussie ou non.
+l'ancien modèle lidar pour comparer. (Au tout premier lancement, le modèle caméra
+met une vingtaine de secondes à démarrer : son rendu se compile.) Le modèle conduit **en direct** ; la course est montrée telle quelle, réussie ou non.
 
 | Touche | Effet |
 |---|---|
@@ -257,6 +261,11 @@ Résultats dans le monde complet du launcher, sur des scénarios tirés à la su
 | Ville, imprévus rares, brouillard | 38 / 40 |
 | Ville, imprévus fréquents | 64 / 80 (23 / 60 avec l'ancien modèle) |
 | Campagne, imprévus fréquents | 63 / 80 |
+| Modèle « priorités », circulation dense | 57 / 60 |
+| Modèle « priorités », conduire puis créneau | 24 / 24 |
+| Modèle « priorités », imprévus rares, pluie | 29 / 30 |
+| Modèle caméra, circulation dense | 108 / 120 |
+| Modèle caméra, imprévus rares | 35 / 40 |
 
 ![Vue conducteur : un chevreuil sur la route](docs/images/launcher_animal.png)
 
@@ -287,7 +296,7 @@ Il n'existe pas de « neurone du feu rouge » : feux et stops partagent les mêm
 Jusqu'ici, l'agent *lisait* « feu rouge ». Un nouveau modèle, appris de zéro, doit le **voir** : deux images de 80 × 40 pixels
 (un grand-angle de 115° et une longue portée de 33°), sa vitesse, son volant, le GPS et le souvenir de son dernier arrêt.
 
-@@IMG_YEUX
+![Deux piétons traversent : en bas à droite, les deux images que reçoit le réseau](docs/images/anim_yeux.webp)
 
 - **Un moteur de rendu maison.** Godot est trop lent pour l'entraînement : un petit rendu compilé dessine le même monde,
   environ 10 000 vues doubles par seconde et par cœur, de nuit et dans le brouillard aussi.
@@ -296,6 +305,10 @@ Jusqu'ici, l'agent *lisait* « feu rouge ». Un nouveau modèle, appris de zéro
 - **S'arrêter à un feu vu** est venu en un million de décisions. **Les piétons** ont demandé le reste de la nuit, et la cause n'a jamais
   été l'algorithme : ils faisaient 2 pixels de large, puis il en croisait trop peu, puis ils sortaient de l'image quand la voiture
   était arrêtée devant le passage.
+- **Les feux stop** : dans les files, il touchait la voiture de devant 6 fois sur 100. Les autres voitures n'allumaient pas leurs feux
+  stop dans ses images. Une fois allumés, **sans réentraînement**, 0,5 fois sur 100 : il savait déjà que rouge vif veut dire « arrêt ».
+- **Un peu de hasard** : au stop, il lui arrivait de ne jamais repartir, car une voiture arrêtée revoit la même image et reprend la même
+  décision. PPO apprend une loi, pas une valeur : tirer la vitesse dans cette loi, comme à l'entraînement, a supprimé ces blocages.
 
 ### 13. S'arrêter, regarder, décider
 
@@ -319,7 +332,8 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 
 - **C'est une simulation simplifiée.** Le modèle lidar lit directement l'état du feu et la position des piétons. Le modèle caméra les
   voit, mais dans des images simples et parfaites, avec un GPS exact. Aucun des deux ne se transfère tel quel à un vrai véhicule.
-- **La caméra conduit moins bien que le lidar** : @@LIMITE_CAM
+- **La caméra conduit moins bien que le lidar**, surtout devant les piétons (94 %) et la nuit (82,5 % au scénario complet). Dans le launcher,
+  en ville dense : 108 trajets réussis sur 120. Avec un GPS précis à 1 m seulement, 88 %.
 - **Modèles caméra et priorités : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
 - **Capteurs très bruités** : v10 tombe à 69 % de réussite avec des erreurs de 2 à 4 m.
 - **Il freine mais n'esquive pas mieux.** Quand il est trop tard pour s'arrêter, il ne fait pas mieux qu'un freinage à fond.
@@ -356,7 +370,7 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 .venv/bin/python scripts/brain_eval.py runs/rl_v14_s1/final_14M.pt              # conduire avec une zone éteinte
 .venv/bin/python scripts/vision_eval.py runs/yeux/final.pt 200                  # modèle caméra
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
-.venv/bin/python -m pytest -q                                                   # 83 tests
+.venv/bin/python -m pytest -q                                                   # 84 tests
 ```
 
 <details>

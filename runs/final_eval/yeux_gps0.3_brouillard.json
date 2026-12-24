@@ -1,0 +1,47 @@
+{
+ "routes_vides": {
+  "success": 0.9917,
+  "reasons": {
+   "goal": 0.9917,
+   "offroad": 0.0083
+  },
+  "speed_kmh": 36.9,
+  "hazards_avoided": null
+ },
+ "feux_stops": {
+  "success": 0.9917,
+  "reasons": {
+   "goal": 0.9917,
+   "offroad": 0.0083
+  },
+  "speed_kmh": 27.2,
+  "hazards_avoided": null
+ },
+ "pietons": {
+  "success": 0.8833,
+  "reasons": {
+   "goal": 0.8833,
+   "ped_yield": 0.1084,
+   "stuck": 0.0083
+  },
+  "speed_kmh": 33.0,
+  "hazards_avoided": null
+ },
+ "trafic": {
+  "success": 1.0,
+  "reasons": {
+   "goal": 1.0
+  },
+  "speed_kmh": 35.8,
+  "hazards_avoided": null
+ },
+ "tout": {
+  "success": 0.95,
+  "reasons": {
+   "goal": 0.95,
+   "ped_yield": 0.05
+  },
+  "speed_kmh": 23.1,
+  "hazards_avoided": null
+ }
+}

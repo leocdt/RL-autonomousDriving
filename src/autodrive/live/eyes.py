@@ -20,7 +20,7 @@ WITHOUT = ((), ("signs",), ("peds",), ("cars",), ("hazard",))
 
 class EyesExplainer:
     def __init__(self, env, agent: VisionAgent, scenery: Scenery, target_kmh):
-        self.env, self.model, self.target_kmh = env, agent.model, target_kmh
+        self.env, self.agent, self.model, self.target_kmh = env, agent, agent.model, target_kmh
         self.eyes = Eyes(env, scenery, agent.ck.get("gps_noise", 0.0), seed=int(env.route_k[0]))
         n = len(WITHOUT)
         self.img = np.empty((n, N_CAM, H, W, CH), np.uint8)
@@ -47,6 +47,9 @@ class EyesExplainer:
             self.prev[k] = grey
         a = self.model(torch.from_numpy(self.img), torch.from_numpy(self.own))[0].mean.clamp(-1, 1).numpy()
         v = self.target_kmh(a[:, 1])
+        if self.agent.draws:                           # même numéro de scénario, même course
+            torch.manual_seed(int(self.env.t[0]) + 100003 * int(self.env.route_k[0]))
+            a[:1] = self.agent.decide(self.img[:1], self.own[:1])
         return a[:1], float(v[0]), [round(float(x - v[0]), 1) for x in v[1:]]
 
     def picture(self) -> str:

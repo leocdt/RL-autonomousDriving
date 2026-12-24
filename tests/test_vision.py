@@ -79,3 +79,19 @@ def test_actor_shapes():
     net = VisionActor(37)
     d, v = net(torch.zeros((3, N_CAM, H, W, CH), dtype=torch.uint8), torch.zeros((3, 37)))
     assert d.mean.shape == (3, 2) and v.shape == (3,)
+
+
+def test_drawn_speed_is_random_but_repeatable():
+    """`draws` : la vitesse est tirée dans la loi apprise, le volant reste à sa moyenne."""
+    import torch
+
+    from autodrive.rl.vision import CH, VisionActor, VisionAgent
+    from autodrive.sim.camera import N_CAM, H, W
+    agent = VisionAgent(VisionActor(12), {"draws": True})
+    img, own = np.zeros((1, N_CAM, H, W, CH), np.uint8), np.zeros((1, 12), np.float32)
+    got = []
+    for seed in (1, 1, 2):
+        torch.manual_seed(seed)
+        got.append(agent.decide(img, own)[0])
+    assert np.allclose(got[0], got[1]) and got[0][1] != got[2][1] and got[0][0] == got[2][0]
+    assert not VisionAgent(agent.model, {}).draws

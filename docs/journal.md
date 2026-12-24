@@ -1083,3 +1083,20 @@ dans l'algorithme.
    (`scripts/queue_eval.py` ; v14 et les modèles à priorités, au lidar, font 99,8 à 100 %.)
 5. *Encore des flâneurs.* 2 blocages sur 40, devant des groupes de 2 ou 3 personnes. Les exercices n'en montraient qu'une. Corrigé dans `yeux_v7`, qui
    s'entraîne aussi derrière des files et avec un GPS à 0,3 m près.
+6. *L'arrêt au stop.* Comme les modèles au lidar, la caméra effleurait le stop (0,8 km/h, 0,2 s, une fois sur trois entre 6 et 12 m de la ligne). Mais elle ne lit pas
+   « stop marqué ». Avec la règle stricte, 22 % de fautes, et **aucun progrès en 0,9 M de décisions** : s'arrêter un dixième de seconde de plus ne
+   rapportait rien. Première version progressive (durée exigée au hasard) : toujours rien, la distance restait en tout ou rien. Deuxième (durée **et**
+   distance au hasard, inconnues de l'agent ; `stop_vague`) : 17 à 3 % de fautes en 4 M, et 99 % de vrais arrêts à moins de 6 m. Une falaise se
+   descend si on la transforme en pente. Contrepartie : l'arrêt dure 3 s en médiane, et la voiture oublie parfois de repartir (3 % des trajets) ;
+   `yeux_v11` (règle fixe de 0,8 s, 3,3 M de plus) est meilleur au banc d'essai (97,0 %), mais reste bloqué 19 fois sur 120 dans le launcher : toujours arrêté
+   à 4 m d'un stop, voie libre. Arrêté, il revoit la même image et reprend la même décision.
+7. *Tirer la vitesse au hasard.* PPO optimise une loi ; l'évaluation n'en prenait que la moyenne. En tirant la vitesse visée dans la loi, comme à
+   l'entraînement (`draws`, enregistré dans le modèle), les blocages disparaissent. Launcher, mêmes 60 trajets (n° 100 à 159) : v7 91,7 %, v10 81,7 puis
+   **93,3 %**, v11 76,7 puis 88,3 %. Choix fait sur ces trajets, puis vérifié avec
+   le code définitif, donc d'autres tirages : 55/60 (n° 0 à 59) et 53/60 (n° 100 à 159). Au total **108/120**, contre 109/120 pour v7, qui ne marque pas ses stops :
+   le vrai arrêt n'a rien coûté.
+
+**Modèle caméra publié** : `yeux_v10`, 44,1 M de décisions, une graine (`runs/yeux/final.pt`). Cartes de test, 200 trajets, GPS à 0,3 m : routes vides 100,
+feux et stops 99,5, piétons 94,0, trafic 100, **tout 96,0**. Imprévus évités 96 %, sol glissant 94 %, trop tard pour s'arrêter 69 %. De nuit 82,5 %
+(piétons mal vus), brouillard 95,0 %, GPS à 1 m 88,3 %. Au stop : arrêt réel dans 100 % des cas, 1,6 s en médiane, à moins de 6 m. Launcher : 108/120 sans
+imprévu, 35/40 avec imprévus rares (19 évités sur 21).

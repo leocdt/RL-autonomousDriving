@@ -162,6 +162,7 @@ class VisionAgent:
 
     def __init__(self, model: VisionActor, ck: dict):
         self.model, self.ck = model.eval(), ck
+        self.draws = bool(ck.get("draws", False))
         self.eyes = None
 
     @classmethod
@@ -179,7 +180,19 @@ class VisionAgent:
         self.img = np.empty((env.n, N_CAM, H, W, CH), np.uint8)
         self.own = np.empty((env.n, self.eyes.own_dim), f32)
         self.last_t = np.full(env.n, 1 << 30)
+        torch.manual_seed(seed)
         return self
+
+    @torch.inference_mode()
+    def decide(self, img: np.ndarray, own: np.ndarray) -> np.ndarray:
+        """Décisions (n, 2). PPO apprend une loi, pas une valeur : si `draws`, la vitesse visée y est tirée au
+        hasard, comme à l'entraînement. Avec la moyenne seule, une voiture arrêtée au stop revoit la
+        même image, reprend la même décision et ne repart jamais."""
+        law = self.model(torch.from_numpy(img), torch.from_numpy(own))[0]
+        a = law.mean.clamp(-1, 1).numpy().copy()
+        if self.draws:
+            a[:, 1] = law.sample()[:, 1].clamp(-1, 1).numpy()
+        return a
 
     @torch.inference_mode()
     def __call__(self, obs: np.ndarray) -> np.ndarray:
@@ -188,7 +201,7 @@ class VisionAgent:
         fresh = fresh[(t[fresh] < self.last_t[fresh])]
         self.last_t = t.copy()
         self.eyes.look(obs, self.img, self.own, fresh)
-        return self.model(torch.from_numpy(self.img), torch.from_numpy(self.own))[0].mean.clamp(-1, 1).numpy()
+        return self.decide(self.img, self.own)
 
 
 # ------------------------------------------------------------------------------------------- apprentissage

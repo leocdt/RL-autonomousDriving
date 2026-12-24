@@ -1,0 +1,114 @@
+{
+ "routes_vides": {
+  "success": 1.0,
+  "reasons": {
+   "goal": 1.0
+  },
+  "speed_kmh": 37.2,
+  "hazards_avoided": null
+ },
+ "feux_stops": {
+  "success": 0.995,
+  "reasons": {
+   "goal": 0.995,
+   "red_light": 0.005
+  },
+  "speed_kmh": 27.8,
+  "hazards_avoided": null
+ },
+ "pietons": {
+  "success": 0.94,
+  "reasons": {
+   "goal": 0.94,
+   "ped_yield": 0.055,
+   "stuck": 0.005
+  },
+  "speed_kmh": 33.3,
+  "hazards_avoided": null
+ },
+ "trafic": {
+  "success": 1.0,
+  "reasons": {
+   "goal": 1.0
+  },
+  "speed_kmh": 35.9,
+  "hazards_avoided": null
+ },
+ "tout": {
+  "success": 0.96,
+  "reasons": {
+   "goal": 0.96,
+   "ped_yield": 0.02,
+   "red_light": 0.015,
+   "yellow_light": 0.005
+  },
+  "speed_kmh": 22.9,
+  "hazards_avoided": null
+ },
+ "imprevus": {
+  "success": 0.845,
+  "reasons": {
+   "goal": 0.845,
+   "ped_yield": 0.04,
+   "hazard_hit": 0.1,
+   "stuck": 0.005,
+   "car_hit": 0.005,
+   "red_light": 0.005
+  },
+  "speed_kmh": 19.9,
+  "hazards_avoided": 0.9637
+ },
+ "imprevus_durs": {
+  "success": 0.4,
+  "reasons": {
+   "hazard_hit": 0.575,
+   "goal": 0.4,
+   "ped_yield": 0.015,
+   "offroad": 0.005,
+   "stuck": 0.005
+  },
+  "speed_kmh": 21.5,
+  "hazards_avoided": 0.6884
+ },
+ "mal_garee": {
+  "success": 0.905,
+  "reasons": {
+   "goal": 0.905,
+   "car_hit": 0.06,
+   "ped_yield": 0.025,
+   "red_light": 0.005,
+   "stuck": 0.005
+  },
+  "speed_kmh": 21.0,
+  "hazards_avoided": 0.9686
+ },
+ "sol_glissant": {
+  "success": 0.77,
+  "reasons": {
+   "goal": 0.77,
+   "hazard_hit": 0.155,
+   "car_hit": 0.005,
+   "yellow_light": 0.01,
+   "ped_yield": 0.04,
+   "red_light": 0.015,
+   "offroad": 0.005
+  },
+  "speed_kmh": 20.6,
+  "hazards_avoided": 0.937
+ },
+ "devant_pile": {
+  "success": 0.92,
+  "reasons": {
+   "goal": 0.92,
+   "car_hit": 0.03,
+   "offroad": 0.005,
+   "ped_yield": 0.025,
+   "red_light": 0.005,
+   "lane_departure": 0.005,
+   "yellow_light": 0.005,
+   "stuck": 0.005
+  },
+  "speed_kmh": 18.9,
+  "hazards_avoided": null
+ }
+}
