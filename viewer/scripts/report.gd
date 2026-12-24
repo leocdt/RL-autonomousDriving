@@ -77,7 +77,15 @@ func fill(frames: Array, dt: float, city: bool, result: String, good: bool) -> v
 			if i == 0 or not frames[i - 1].has("hz"):
 				spots.append(i * dt)
 	total = maxf(drive_time, 0.1)
-	var av: Array = frames[frames.size() - 1].get("av", [0, 0])
+	var av := [0, 0]                                      # le compteur repart de zéro à chaque étape d'une course de taxi
+	var was := [0, 0]
+	for fr in frames:
+		if not fr.has("av"):                                # autoroute
+			continue
+		if int(fr["av"][1]) < int(was[1]):
+			av = [av[0] + was[0], av[1] + was[1]]
+		was = [int(fr["av"][0]), int(fr["av"][1])]
+	av = [av[0] + was[0], av[1] + was[1]]
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	add_child(col)

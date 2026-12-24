@@ -569,6 +569,8 @@ class AmbientTraffic:
                 continue
             lane = g.pieces[q.origin]
             for s, v, j in where.get(q.origin, ()):
+                if v < 0.3 and c.still > 6.0:
+                    continue                                        # elle attend aussi : sans cela, deux politesses se bloquent
                 if j != -1 and self.cars[j].nxt == g.conn_id.get(q.key) and (lane.length - s) < max(v, 3.0) * GAP_S:
                     return False
         return True

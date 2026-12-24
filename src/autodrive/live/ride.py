@@ -34,7 +34,9 @@ TO_CLIENT, BOARDING, RIDING, LEAVING = range(4)
 WAIT, WALK, INSIDE, OUT = range(4)                 # passager : attend, marche vers la voiture, à bord, s'éloigne
 # durées de la montée et de la descente (s) ; l'animation elle-même est dans viewer/scripts/boarding.gd
 WALK_V, START_S, ENTER_S, EXIT_AT, CLOSE_S, WAVE_S = 1.35, 0.3, 1.9, 0.9, 1.3, 1.6
-BY_DOOR, AROUND = np.array([-1.0, 1.32]), np.array([-1.65, 2.0])       # (vers l'avant, vers la droite) : à la portière, et autour d'elle
+TO_PAY_S, PAY_S = 1.7, 4.2                                             # à l'arrivée : aller jusqu'au terminal, payer par carte
+BY_DOOR, AROUND, PAY = np.array([-1.0, 1.32]), np.array([-1.65, 2.0]), np.array([-0.43, 1.42])       # (vers l'avant, vers la droite)
+FARE, FARE_KM = 2.60, 1.90                                             # prise en charge, puis prix du kilomètre (euros)
 CURB = ROAD_HALF_WIDTH + 1.4                       # le passager attend sur le trottoir
 
 
@@ -405,6 +407,7 @@ class Ride:
         spots = {k: R2(place(R, s, CURB)) for k, s in (("start", self.start), ("client", self.client), ("dest", self.dest))}
         return {"version": 2, "dt": self.env.cfg.dt, "policy": policy, "scenario": "taxi", "options": self.o, "map": self.world, "route": R2(self.line),
                 "events": self.events, "ride": {**spots, "length": round(self.total), "first": round(self.legs_until(1)),
+                                                "fare": round(FARE + FARE_KM * (self.total - self.legs_until(1)) / 1000.0, 2),
                                                 "curb": [bool(R.zone[q.road] in (CITY_A, CITY_B)) for q in (self.client, self.dest)],
                                                 "highway": any(q["fast"] for q in self.legs)},
                 "sense": {"angles": R2(self.env.ray_angles), "range": self.env.cfg.ray_range, "preview": list(self.env.cfg.preview_dists)}}
@@ -434,11 +437,12 @@ def run(engine, o: dict, ctl, policy: str):
         x, y, h = pax["out"] if state >= OUT else pax["home"]
         return [*R2([x, y, h]), pax["state"], round(pax["t"], 2), round(pax["walk"], 2)]
 
-    def walk_s(spot) -> float:
-        """Temps pour aller du trottoir à la portière, en la contournant."""
+    def walk_s(spot, leaving: bool) -> float:
+        """Temps pour aller du trottoir à la portière, en la contournant ; à l'arrivée, du terminal de paiement au trottoir."""
         dx, dy, c, s = spot[0] - float(env.x[0]), spot[1] - float(env.y[0]), float(np.cos(env.yaw[0])), float(np.sin(env.yaw[0]))
         home = np.array([c * dx + s * dy, s * dx - c * dy])
-        return max(float(np.linalg.norm(home - AROUND) + np.linalg.norm(AROUND - BY_DOOR)) / WALK_V, 0.8)
+        path = (PAY, home) if leaving else (home, AROUND, BY_DOOR)
+        return max(sum(float(np.linalg.norm(b - a)) for a, b in zip(path, path[1:])) / WALK_V, 0.8)
 
     def emit(fr: dict, stage: int, done: float):
         nonlocal first, batch
@@ -538,7 +542,13 @@ def run(engine, o: dict, ctl, policy: str):
             ctl.sync(clock * dt)
             if (no := ctl.trigger(env)):
                 yield {"type": "notice", "text": no}
-            obs, r, _, _, info = env.step(decision[0])
+            act = decision[0]
+            if env.park_line is not None and not env.stop_ok[0]:                 # on ne s'arrête pas au centimètre devant un client :
+                if env.park_line == spot and spot - float(env.s[0]) - CAR_LEN / 2 < 0.6:
+                    env.park_line = spot + 3.0                                   # la ligne recule, et le superviseur finit le freinage
+                if env.park_line > spot:
+                    act = np.array([[act[0, 0], -1.0]], np.float32)
+            obs, r, _, _, info = env.step(act)
             rec.cum += float(r[0])
             k, clock = k + 1, clock + 1
             if "done_idx" in info:
@@ -557,8 +567,8 @@ def run(engine, o: dict, ctl, policy: str):
         env.v[:] = 0.0
         stage = BOARDING if leg["trip"] == 0 else LEAVING
         pax.update(state=WALK if stage == BOARDING else OUT, t=0.0)
-        pax["walk"] = walk_s(pax["home"] if stage == BOARDING else pax["out"])
-        still_s = START_S + pax["walk"] + ENTER_S + CLOSE_S if stage == BOARDING else EXIT_AT + ENTER_S + pax["walk"] + WAVE_S
+        pax["walk"] = walk_s(pax["home"] if stage == BOARDING else pax["out"], stage == LEAVING)
+        still_s = START_S + pax["walk"] + ENTER_S + CLOSE_S if stage == BOARDING else EXIT_AT + ENTER_S + TO_PAY_S + PAY_S + pax["walk"] + WAVE_S
         still = (np.zeros((1, 2), np.float32), 0.0, [0.0] * 4)
         for _ in range(int(still_s / dt)):
             pax["t"] += dt

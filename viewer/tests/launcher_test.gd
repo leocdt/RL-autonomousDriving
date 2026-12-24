@@ -241,13 +241,18 @@ func _taxi() -> void:
 	var home := [v.ego.position.x + 1.0, -v.ego.position.z - 4.0, 0.0]
 	var widest := 0.0
 	var seats: Array = []
-	for step in [[1, 6.0], [3, 7.0]]:
+	var cards := 0
+	var green := 0
+	for step in [[1, 6.0], [3, 12.3]]:
 		for k in 60:
 			v.client.update(v.ego, v.ego.rotation.y, home + [step[0], step[1] * k / 59.0, 2.0], 0.05, k * 0.1, 5.0, 2.2, 0.15)
 			widest = maxf(widest, v.client.door)
+			cards += int(v.client.card.visible)
+			green += int(v.client.amount.text == "OK")
 			seats.append(v.client.client.global_position.distance_to(v.ego.global_position))
 	_check(widest > 0.95 and v.client.door < 0.01, "taxi : la portière s'ouvre en grand, puis se referme")
 	_check(seats.min() < 0.9 and seats[0] > 3.0 and seats[-1] > 3.0, "taxi : le passager va du trottoir au siège, et du siège au trottoir")
+	_check(cards > 5 and green > 5 and "€" in v.client.fare, "taxi : il paie %s par carte, l'écran passe au vert" % v.client.fare)
 	await _key(KEY_M)
 	await _wait(func(): return false, 0.3)
 	_check(v.big_map != null and v.big_map.visible and v.big_map.route.size() > 50 and v.big_map.car != Vector2.INF, "taxi : M ouvre la carte de toute la région, avec la voiture")

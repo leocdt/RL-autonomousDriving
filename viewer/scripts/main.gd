@@ -111,6 +111,7 @@ var ego: Node3D
 var ego_lights: Array = []
 var cars := {}
 var region: RegionBuilder                 # grande région (taxi) : relief des ponts ; null ailleurs
+var last_shot := 0
 var client: Boarding                      # le passager du taxi, et la portière
 var big_map: RideMap                      # toute la région (touche M)
 var highway: HighwayBuilder              # autoroute : géométrie de la route et circulation d'en face (null ailleurs)
@@ -1254,13 +1255,16 @@ func _update_camera(target: Vector3, yaw: float, v: float, delta: float, snap: b
 						desired += Vector3(0, 1.9, 0)
 						break
 				look = target + fwd * 7.0 + Vector3(0, 1.1, 0)
-				if int(frames[i].get("go", [0])[0]) in [1, 3]:   # le passager monte ou descend : on se place derrière la portière
+				var shot := Boarding.shot(frames[i].get("pax", []))
+				if shot > 0:                                     # le passager monte, descend, paie, salue
 					var right := Vector3(-fwd.z, 0, fwd.x)
-					var out := int(frames[i]["go"][0]) == 3            # à l'arrivée, un peu plus loin : on le voit partir et saluer
-					desired = target - fwd * (6.6 if out else 4.6) + right * (1.3 if out else 2.9) + Vector3(0, 2.15, 0)
-					look = target - fwd * 0.4 + right * (1.9 if out else 1.1) + Vector3(0, 0.8, 0)
-					fov = 52.0
-					k = 1.0 if snap else 1.0 - exp(-2.2 * delta)
+					var from: Array = [[4.6, 2.9, 2.15], [4.6, 2.9, 2.15], [-1.75, 2.35, 1.75], [6.6, 1.3, 2.15]][shot - 1]      # derrière, à droite, haut
+					var at: Array = [[0.5, 1.1, 0.8], [0.5, 1.1, 0.8], [0.36, 1.14, 1.16], [0.4, 1.9, 0.8]][shot - 1]
+					desired = target - fwd * from[0] + right * from[1] + Vector3(0, from[2], 0)
+					look = target - fwd * at[0] + right * at[1] + Vector3(0, at[2], 0)
+					fov = 33.0 if shot == 3 else 52.0
+					k = 1.0 if snap or (shot != last_shot and shot >= 3) else 1.0 - exp(-2.2 * delta)      # changement de plan franc
+				last_shot = shot
 		1:
 			var h := 70.0 if view == "drive" else 26.0
 			var c := target if view == "drive" else orbit_center.lerp(target, 0.4)
@@ -1482,6 +1486,7 @@ func _apply_client(A: Dictionary, B: Dictionary, w: float, delta: float) -> void
 	if client == null:
 		client = Boarding.new()
 		client.setup(self, int(data["options"]["seed"]))
+		client.fare = _fare()
 		CarFactory.fit_rear_door(ego)
 	if int(p[3]) == int(q[3]):
 		p[4] = lerpf(p[4], q[4], w)
@@ -1515,13 +1520,24 @@ func _hud_ride(fr: Dictionary, _i: int) -> bool:
 		hud.set_event("Le passager monte", pink, "portière arrière droite")
 		return true
 	if stage == 3:
-		hud.set_event("Le passager descend", pink, "bonne journée !")
+		var pay := client.paid if client else -1.0
+		if pay >= Boarding.ACCEPTED:
+			hud.set_event("Paiement accepté  ·  " + _fare(), Color(0.3, 0.95, 0.5), "merci, bonne journée !")
+		elif pay >= 0.0:
+			hud.set_event("Paiement par carte  ·  " + _fare(), pink, "présentez votre carte")
+		else:
+			var gone := Boarding.shot(fr["pax"]) >= 3
+			hud.set_event("Le passager s'en va" if gone else "Le passager descend", pink, "bonne journée !" if gone else "portière arrière droite")
 		return true
 	var left: float = float(fr["go"][1]) - (float(data["ride"]["length"]) - float(data["ride"]["first"]) if stage == 0 else 0.0)
 	if left < 90.0:
 		hud.set_event("%s  ·  %d m" % ["Passager" if stage == 0 else "Destination", roundi(maxf(left, 0.0))], pink, "arrêt demandé")
 		return true
 	return false
+
+
+func _fare() -> String:
+	return ("%.2f €" % float(data["ride"].get("fare", 9.90))).replace(".", ",")
 
 
 func _ride_txt(fr: Dictionary) -> String:
