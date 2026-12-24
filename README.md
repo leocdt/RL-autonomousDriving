@@ -2,7 +2,7 @@
 
 **Une voiture apprend à conduire toute seule, par apprentissage par renforcement pur, dans des villes et des campagnes
 générées par ordinateur.** Elle s'arrête aux feux rouges et aux stops, laisse passer les piétons, suit le trafic, pile quand
-un enfant surgit, puis se gare en créneau, en bataille ou en épi. Une version ne voit la route
+un enfant surgit, double les camions sur l'autoroute, puis se gare en créneau, en bataille ou en épi. Une version ne voit la route
 que par ses caméras. Aucune démonstration, aucune imitation : elle a tout appris
 par essais et erreurs, sur le processeur d'un PC portable.
 
@@ -73,6 +73,21 @@ compteur, son volant et un GPS précis à 0,3 m. Ni lidar, ni état des feux, ni
 En circulation très dense, il choisit mieux ses intervalles que le conducteur scripté. Il garde aussi ce que v14 savait faire :
 99,5 à 100 % sur les cinq scénarios du premier tableau, 99,2 % des imprévus évités.
 
+**Autoroute** (un modèle à part, une graine, 192 trajets de 3 km par scénario) : doubler ou non, au bon moment.
+
+| Scénario | Notre modèle | Conducteur programmé prudent |
+|---|---|---|
+| Circulation fluide | @@A1 | 96,9 %, 110 km/h, 1,8 dépassement |
+| Circulation dense | @@A2 | 92,2 %, 97 km/h, 2,5 dépassements |
+| Insertion | @@A3 | 82,8 %, 91 km/h |
+| Prendre la sortie | @@A4 | 98,4 %, 97 km/h |
+
+**Regarde-t-il avant de doubler ?** Il est derrière un camion, une voiture arrive par la gauche 36 km/h plus vite que lui :
+
+@@FEN
+
+**Taxi à travers une région** (courses au hasard de 4,5 km et 10 minutes en moyenne, circulation et foule denses) : @@T1
+
 ## Essayer
 
 Il faut Python 3.11 ou plus, et Godot 4.8 pour l'affichage 3D. Les modèles entraînés sont dans le dépôt : rien à réentraîner.
@@ -95,7 +110,7 @@ cd ..
 
 ![Menu du launcher](docs/images/launcher_menu.png)
 
-On choisit l'épreuve (conduire, se garer, ou conduire **puis** se garer), le décor, la circulation, la foule, les imprévus,
+On choisit l'épreuve (conduire, se garer, conduire **puis** se garer, ou **taxi**), le décor (ville, campagne ou autoroute), la circulation, la foule, les imprévus,
 l'heure et la météo. On choisit aussi **qui conduit** : le modèle lidar, sa version qui négocie les priorités, le modèle caméra, ou
 l'ancien modèle lidar pour comparer. (Au tout premier lancement, le modèle caméra
 met une vingtaine de secondes à démarrer : son rendu se compile.) Le modèle conduit **en direct** ; la course est montrée telle quelle, réussie ou non.
@@ -330,6 +345,31 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 - **Encore une triche** : avec les imprévus, il avait appris à *accélérer* pour passer avant l'enfant. Ça marchait assez souvent pour
   que le taux de réussite n'en dise rien. Une règle stricte à l'entraînement l'a corrigé.
 
+### 14. L'autoroute
+
+Deux ou trois voies, des camions à 85 km/h, des voitures lentes, et des bolides à 160 qui arrivent dans le rétroviseur. Les autres doublent aussi.
+Il faut s'insérer, doubler quand la fenêtre est bonne, se rabattre, puis prendre sa sortie.
+
+@@IMG_AUTOROUTE
+
+- **100 % de réussite, et aucun dépassement.** C'était le premier modèle : il restait derrière les camions, voie de gauche libre. Doubler demande trois
+  secondes de gestes cohérents avant la moindre récompense, il ne le découvrait jamais.
+- **Le déblocage** : des départs en plein dépassement, et un signal immédiat quand il va vers une voie plus rapide. Il double alors en deux secondes.
+- **Regarder** : se mettre devant quelqu'un qui doit freiner fort est une faute. Il a appris seul à attendre que la voiture passe.
+- **En 3D**, la fenêtre se dessine au sol, verte ou rouge. C'est un calcul pour nous : le réseau, lui, ne la reçoit pas.
+
+### 15. De grandes régions, et un taxi
+
+Deux villes, une campagne et une autoroute à trois échangeurs, reliées dans une seule carte de 5 km. On clique où attend le passager, puis où il va. La voiture
+trouve son itinéraire, va le chercher, et l'emmène.
+
+@@IMG_TAXI
+
+- **Deux modèles se relaient en roulant** : « Priorités » sur les routes, le modèle d'autoroute sur l'autoroute. Le relais se fait sur la bretelle, à la même
+  position et à la même vitesse. L'itinéraire et les deux arrêts sont programmés, la conduite ne l'est pas.
+- **Aucun réentraînement pour les routes** : la région est un grand graphe, les modèles y roulent comme sur leurs petites cartes.
+- **Un trajet dix fois plus long montre dix fois plus de défauts.** Un modèle à 98 % sur 500 mètres fait une faute tous les 20 à 30 km.
+
 ## Limites
 
 - **C'est une simulation simplifiée.** Le modèle lidar lit directement l'état du feu et la position des piétons. Le modèle caméra les
@@ -338,7 +378,9 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
   en ville dense : 108 trajets réussis sur 120. Avec un GPS précis à 1 m seulement, 88 %.
 - **Elle ne choisit pas où s'arrêter pour se garer** : elle ne peut pas voir quelle place on veut. Le superviseur la ralentit devant, puis le
   modèle de stationnement, au lidar, fait la manœuvre.
-- **Modèles caméra et priorités : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
+- **Les longs trajets restent fragiles** : @@LIM_TAXI
+- **Sur l'autoroute, il reçoit la position des voitures voisines**, comme un radar parfait. Rien ne lui est caché par un camion.
+- **Modèles caméra, priorités et autoroute : une seule graine chacun.** Leurs résultats sont moins sûrs que ceux de v14.
 - **Capteurs très bruités** : v10 tombe à 69 % de réussite avec des erreurs de 2 à 4 m.
 - **Il freine mais n'esquive pas mieux.** Quand il est trop tard pour s'arrêter, il ne fait pas mieux qu'un freinage à fond.
 - **Il reste parfois bloqué** devant un piéton immobile, quand une voiture mal garée se trouve juste derrière.
@@ -374,6 +416,8 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
 .venv/bin/python scripts/brain_eval.py runs/rl_v14_s1/final_14M.pt              # conduire avec une zone éteinte
 .venv/bin/python scripts/vision_eval.py runs/yeux/final.pt 200                  # modèle caméra
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
+.venv/bin/python scripts/highway_eval.py runs/autoroute/final.pt                # autoroute, et le test des fenêtres
+.venv/bin/python scripts/ride_eval.py 24                                        # courses de taxi au hasard
 .venv/bin/python -m pytest -q                                                   # 87 tests
 ```
 
@@ -427,6 +471,13 @@ l'agent doit s'arrêter, regarder, puis décider. Au **cédez-le-passage**, rale
     --env stop_still=1.0 --env stop_vague=true
 # (le modèle publié a suivi ce chemin en sept reprises, à mesure des corrections racontées dans le journal)
 
+# autoroute : apprendre à doubler, puis insister sur les insertions, les sorties, la pluie et le brouillard
+.venv/bin/python -m autodrive.train --env-name highway --run-name route_v3 --dist beta --gamma 0.995 --ent-coef 0.003 --no-norm-obs \
+    --curriculum --curriculum-start 3 --total-steps 15000000 --env strict=true --env panic=0.004 --env drill=0.5 --env w_lane=1.5
+.venv/bin/python -m autodrive.train --env-name highway --run-name route_v5 --init-from runs/route_v3/latest.pt --dist beta --gamma 0.995 \
+    --ent-coef 0.002 --no-norm-obs --lr 0.0002 --critic-warmup 3 --total-steps 20000000 --env strict=true --env panic=0.004 --env drill=0.3 \
+    --env w_lane=1.5 --env r_fault=-8 --env exit=0.5 --env entry=0.4 --env wet=0.2 --env fog=0.12 --env noise=0.4 --env "density=[0.25,1.0]"
+
 # stationnement : apprentissage initial, puis parkings réalistes
 .venv/bin/python -m autodrive.train --env-name parking --run-name park_v2 --total-steps 40000000 --curriculum
 .venv/bin/python -m autodrive.train --env-name parking --run-name park_v5 --init-from runs/park_v2/latest.pt \
@@ -442,14 +493,14 @@ Les autres entraînements cités dans le journal ne sont pas dans le dépôt ; l
 
 | Dossier | Rôle |
 |---|---|
-| `src/autodrive/world/` | cartes procédurales : routes, voies, signalisation, décor |
-| `src/autodrive/sim/` | simulation vectorisée : véhicule, lidar, caméra, piétons, carrefours à priorité, trafic, imprévus, conduite, stationnement |
+| `src/autodrive/world/` | cartes procédurales : routes, voies, signalisation, décor, grandes régions et itinéraires |
+| `src/autodrive/sim/` | simulation vectorisée : véhicule, lidar, caméra, piétons, carrefours à priorité, autoroute, trafic, imprévus, conduite, stationnement |
 | `src/autodrive/rl/` | PPO, PPO sur images (`vision.py`), et le clonage de l'expert (simple comparaison, non utilisé par nos modèles) |
-| `src/autodrive/live/` | moteur du launcher : trafic complet, foule, explication des décisions |
+| `src/autodrive/live/` | moteur du launcher : trafic complet, foule, explication des décisions, taxi |
 | `src/autodrive/` | entraînement, évaluation, conducteurs de référence, export vers la 3D |
 | `viewer/` | launcher et visualiseur 3D (Godot 4), détails dans [`viewer/README.md`](viewer/README.md) |
 | `scripts/`, `tests/` | mesures et figures, tests automatiques |
-| `runs/` | les six modèles du launcher et leurs évaluations |
+| `runs/` | les sept modèles du launcher et leurs évaluations |
 
 **Pour aller plus loin** : [journal de bord](docs/journal.md) · [recherche bibliographique](docs/recherche_rl.md) (83 références)
 

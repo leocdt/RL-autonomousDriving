@@ -40,7 +40,7 @@ c'est ce qui permet de provoquer un imprévu en pleine course. Le scénario est 
 
 | Argument (après `--`) | Rôle |
 |---|---|
-| `--lancer=mode,décor,circulation,foule,manœuvre,numéro` | course directe : `route`, `parking` ou `enchaine` ; `city` ou `countryside` ; 0 à 2 ; 0 à 2 ; `creneau`, `bataille` ou `epi` ; numéro de scénario et imprévus de 0 à 2 (facultatifs) |
+| `--lancer=mode,décor,circulation,foule,manœuvre,numéro` | course directe : `route`, `parking`, `enchaine` ou `taxi` ; `city`, `countryside` ou `highway` ; 0 à 2 ; 0 à 2 ; `creneau`, `bataille` ou `epi` ; numéro de scénario et imprévus de 0 à 2 (facultatifs) |
 | `--weather=clear`, `rain` ou `fog` ; `--sound` | météo, son activé |
 | `--model=new`, `prio`, `eyes` ou `old` | qui conduit : lidar, lidar et priorités négociées, caméra, ancien modèle lidar |
 | `--perception=0` ou `1` | perception et décisions masquées ou affichées au départ |
@@ -138,6 +138,9 @@ Exemple de capture : `tools/godot --path viewer -- --episode=$PWD/viewer/data/rl
 | `scripts/rain.gd`, `shaders/windshield.gdshader` | pluie ; gouttes du pare-brise effacées par les essuie-glaces |
 | `scripts/car_audio.gd` | sons générés par code : moteur, roulement, pneus, pluie, clignotant |
 | `scripts/report.gd` | bilan de fin de course |
+| `scripts/highway_builder.gd`, `truck_factory.gd` | autoroute : chaussées, voies auxiliaires, marquage, glissières, panneaux, ponts, circulation d'en face ; semi-remorques |
+| `scripts/region_builder.gd` | grande région : deux villes et une campagne (chacune par `world_builder.gd`), bretelles, ponts en relief |
+| `scripts/ride_map.gd` | carte où l'on clique le passager et la destination du taxi |
 | `scripts/eyes_panel.gd` | les deux images du modèle caméra, telles qu'il les reçoit |
 | `scripts/perception.gd`, `decision_panel.gd` | ce que l'agent perçoit et décide (clés `lid`, `see`, `a`, `fx`) |
 | `scripts/main.gd` | chargement, rejeu interpolé, caméras (poursuite, dessus, orbite, cinéma), arguments |
@@ -208,6 +211,11 @@ ph: absent en conduite, 1 attente devant les places, 2 manœuvre (alors a = [vol
 ```
 Une course « conduire puis se garer » contient aussi `parking` (scène en repère local) avec `origin [x, y, cap]`,
 `strip [x0, x1, profondeur, écart à la chaussée]` et `goal_world`.
+
+Autoroute : `map.highway` (axe de la route, voies, entrée, sortie), `c` : [id, x, y, cap, vitesse, gabarit, clignotant, accélération] et, par image,
+`hw` : {lane, n, exit, entry, passed, near [6 voisins], front, left et right : [place devant, place derrière, temps avant l'arrivée, fenêtre bonne 0/1]}.
+Taxi : `map.kind` = "region" (zones, deux sens d'autoroute, ponts), `ride` (lieux, longueur), `events` [[abscisse, genre, n°]] et, par image, `go` : [étape, mètres
+restants], `pax` : [x, y, cap, état du passager].
 
 Sans clé `"scene"`, le fichier est lu comme un épisode de conduite : les anciens exports restent lisibles.
 

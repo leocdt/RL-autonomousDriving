@@ -1113,3 +1113,37 @@ Trois défauts, tous dans le launcher, aucun dans le modèle :
 Après correction, caméra : créneau 23/24, épi 23/24, bataille 17/24. Priorités : créneau 24/24, épi 12/12, bataille 13/16. Lidar en bataille : 54/60.
 Les vrais stops ont été vérifiés sur les 24 cartes : tous à un carrefour, jamais avec un feu, et deux lignes jamais à moins de 58 m.
 **Leçon : un modèle qui change de capteurs ou de gestes doit être remesuré dans tous les modes, pas seulement celui qu'on a travaillé.**
+
+## 2026-12-24 : l'autoroute
+**But.** Des voitures et des camions plus ou moins rapides ; doubler ou non, et regarder si la fenêtre est bonne.
+
+**Monde** (`sim/highway.py`). Deux ou trois voies, bande d'arrêt d'urgence, voie d'accélération et voie de décélération. Camions à 80-90 km/h, voitures
+lentes, normales et rapides (jusqu'à 160) : elles suivent (IDM), doublent et se rabattent (MOBIL), et réagissent à nous. Repère de la route (abscisse, écart
+latéral) : pas de carte, donc 10 000 décisions par seconde. L'agent reçoit comme un radar le véhicule le plus proche devant et derrière, dans sa voie et les
+deux voisines. Fautes : accrochage, sortie de route, queue de poisson (l'autre doit freiner à plus de 3,5 m/s²), dépassement par la droite, sortie manquée.
+
+**Vérifier le monde avant d'apprendre.** Un conducteur programmé qui ne double jamais devait finir ses trajets : 45 % seulement. Trois défauts à moi (sortie réussie
+comptée comme une sortie de route, véhicules qui apparaissent sur nous, IDM qui pile dès qu'on se rabat devant lui). Une fois corrigés : 99,5 % à 93 km/h. Celui qui
+double prudemment roule à 103 km/h avec 5 % de fautes ; celui qui ne regarde pas en fait 29 %.
+
+**route_v1 : 100 % de réussite... et aucun dépassement.** 6 courses réussies sur 6, voie de gauche libre, il double **0 %** du temps : il reste derrière les
+camions. Même piège que les feux : changer de voie demande 3 s de gestes cohérents avant la moindre récompense.
+
+**route_v2 : il double, puis sort de la route.** Départs en plein dépassement (`drill`) et potentiel vers la voie rapide (`w_lane`, façonnage de Ng et al., 1999). Il
+double en 1,4 s, mais aussi par la gauche de la voie de gauche. Erreur de ma part : le potentiel n'était pas repris en cas de faute, donc foncer à gauche restait payé.
+
+**route_v3 : la fenêtre.** Corrigé, plus un potentiel vers la sortie. Derrière un camion, une voiture arrive à gauche 36 km/h plus vite que nous : à 1 et 2 s il
+**attend, puis double** ; à 3,5 s et plus il passe devant, et ne l'a fait freiner fort que 1 fois sur 100. Circulation dense : 96,9 % à 116 km/h et 7,5 dépassements
+par trajet (conducteur prudent : 92,2 %, 97 km/h, 2,5). Point faible : la sortie (77 %), il se rabat trop tard.
+
+## 2026-12-24 : de grandes régions, et un taxi
+**Région** (`world/region.py`). Deux villes, une campagne, des routes de liaison et une autoroute à trois échangeurs, avec bretelles et ponts : 5 km de long, 25 km de
+routes. Tout le réseau de surface est un seul graphe, où les modèles existants roulent sans réentraînement. `plan` trouve le trajet le plus rapide d'un point à un
+autre, par la route ou par l'autoroute.
+
+**Deux modèles se relaient en roulant** (`live/ride.py`). « Priorités » conduit sur les routes. Sa route se termine exactement là où commence la voie d'accélération : le modèle
+d'autoroute reprend même position, même cap, même vitesse. L'inverse à la sortie. Aucun saut de position.
+
+**Taxi.** On clique sur la carte où attend le passager et où il va. Première mesure (circulation dense, 24 puis 28 courses au hasard d'environ 4,5 km et 10 minutes) :
+19/24, puis 21/28. Causes trouvées en regardant les échecs un par un : un virage en épingle de 2 m de rayon imposé par mon calcul d'itinéraire ; un camion à notre
+hauteur au début de l'insertion, jamais vu à l'entraînement (`route_v5`) ; et les fautes habituelles des modèles, plus visibles sur un trajet dix fois plus long.
