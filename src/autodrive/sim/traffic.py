@@ -15,6 +15,7 @@ from ..world.rules import LIGHT, STOP_SIGN, light_state
 f32 = np.float32
 CAR_LEN = 4.6
 IDM_A, IDM_B, IDM_S0, IDM_T = 1.5, 2.0, 2.0, 1.2
+BRAKE_LIGHT = -0.8                  # feux stop allumés sous cette accélération (m/s²), ou à l'arrêt
 
 
 def idm_accel(v, v0, gap, dv):
@@ -35,11 +36,13 @@ class LeadTraffic:
         self.stop_ptr = np.zeros((n, k), np.int64)
         self.stop_ok = np.zeros((n, k), bool)
         self.stop_wait = np.zeros((n, k), f32)
+        self.stop_hold = np.ones((n, k), f32)       # temps d'arrêt à la ligne d'un stop avant de repartir (s)
         self.cw_ptr = np.zeros((n, k), np.int64)
         self.target = np.zeros(n, np.int64)
         self.x = np.full((n, k), 1e6, f32)
         self.y = np.full((n, k), 1e6, f32)
         self.h = np.zeros((n, k), f32)
+        self.slowing = np.zeros((n, k), bool)       # feux stop allumés
         self.panic = np.zeros((n, k), f32)          # arrêt brusque en cours : temps restant (s)
 
     def clear(self, e):
@@ -70,6 +73,8 @@ class LeadTraffic:
         self.stop_ok[e, j] = False
         self.stop_wait[e, j] = 0.0
         self.panic[e, j] = 0.0
+        if env.cfg.stop_hold > 1.0:                 # elle aussi attend que la voie se libère
+            self.stop_hold[e, j] = rng.uniform(1.0, env.cfg.stop_hold)
         return True
 
     def spawn_initial(self, env, e_idx: np.ndarray, rng):
@@ -80,12 +85,13 @@ class LeadTraffic:
                 self.target[e] = 0
                 continue
             self.target[e] = int(rng.integers(1, cfg.traffic_max + 1))
-            s = float(env.s[e]) + rng.uniform(12, 50)
+            tight = cfg.traffic_tight > 0 and rng.random() < cfg.traffic_tight
+            s = float(env.s[e]) + (rng.uniform(9, 30) if tight else rng.uniform(12, 50))
             for _ in range(self.target[e]):
                 if s > float(env.rtotal[e]) - 30:
                     break
                 self.spawn(env, e, s, rng)
-                s += rng.uniform(20, 70)
+                s += rng.uniform(7, 16) if tight else rng.uniform(20, 70)
 
     def maybe_respawn(self, env, rng, dt):
         need = (self.active.sum(1) < self.target) & (rng.random(self.n) < 0.2 * dt)
@@ -138,7 +144,7 @@ class LeadTraffic:
         a = np.where(must_stop, np.minimum(a, idm_accel(self.v, v0, gap_stop, self.v)), a)
         at_line = valid & (kind == STOP_SIGN) & (gap_stop < 3.0) & (self.v < 0.3)
         self.stop_wait = np.where(at_line, self.stop_wait + dt, self.stop_wait)
-        self.stop_ok |= self.stop_wait > 1.0
+        self.stop_ok |= self.stop_wait > self.stop_hold
 
         # 3) passage piéton occupé
         ccnt = env.cw_cnt_e[:, None]
@@ -155,6 +161,7 @@ class LeadTraffic:
             self.panic = np.where(start, hold, np.maximum(self.panic - dt, 0.0)).astype(f32)
             a = np.where(self.panic > 0, -6.5, a)
         a = np.clip(a, -9.0, IDM_A)
+        self.slowing = act & ((a < BRAKE_LIGHT) | (self.v < 0.3))
         self.v = np.where(act, np.maximum(self.v + a * dt, 0.0), 0.0).astype(f32)
         self.s = np.where(act, self.s + self.v * dt, self.s).astype(f32)
 

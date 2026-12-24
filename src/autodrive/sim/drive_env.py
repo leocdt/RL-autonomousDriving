@@ -85,11 +85,14 @@ class DriveConfig:
     drill_share: float = 0.0          # part des voitures qui ne font que des situations courtes (départ devant un passage occupé, un
     drill_cw: float = 0.75            # feu ou un stop ; fin une fois franchi), pendant que les autres font des trajets complets
     drill_idle: float = 0.0           # parmi ces passages, part où le piéton est immobile au bord : flâneur, ou hésitant qui finit par traverser
+    drill_queue: float = 0.0          # parmi les feux et stops de ces exercices, part où l'on arrive derrière une file de voitures au pas
     red_scale: float = 1.0            # < 1 : l'horloge des feux accélère quand le feu de l'agent est rouge
                                       # (rouges plus courts, pour le curriculum ; 1 = durées réelles)
     stop_signs: bool = True
     ped_prob: float = 0.5             # proba qu'un passage piéton de l'itinéraire ait des piétons
     traffic_prob: float = 0.5         # proba qu'un épisode ait du trafic devant
+    stop_hold: float = 1.0            # attente maximale des autres voitures à la ligne d'un stop (s ; 1 = elles repartent aussitôt)
+    traffic_tight: float = 0.0        # parmi ces épisodes, part où les voitures se suivent de près : des files se forment aux stops
     traffic_max: int = 3
     # imprévus (sim/hazards.py) : enfant ou animal qui surgit, voiture de devant qui pile
     hazard_prob: float = 0.0          # proba qu'un épisode comporte des imprévus (0 : comme avant)
@@ -315,6 +318,8 @@ class DriveEnv:
         self.peds.clear(np.array([i for i in e if i not in keep], dtype=np.int64))
         self._cw_started = set()
         self.traffic.spawn_initial(self, e, rng)
+        if self.cfg.drill_queue > 0:
+            self._queue_starts()
         self._spawn_peds(e)
         if self.cfg.wet_prob > 0:
             wet = rng.random(k) < self.cfg.wet_prob
@@ -417,6 +422,7 @@ class DriveEnv:
         ou, avec la proba event_cw, avant un passage piéton occupé."""
         cfg, p, rng = self.cfg, self.pool, self.rng
         self._cw_started = set()
+        self._queued = {}
         drill = e < cfg.drill_share * self.n
         self.drill[e] = drill
         for j in np.nonzero(drill | (rng.random(len(e)) < cfg.event_start))[0]:
@@ -432,12 +438,21 @@ class DriveEnv:
                 continue
             q = int(rng.choice(ok))
             dist = rng.uniform(*cfg.event_dist)
+            if drill[j] and cfg.drill_queue > 0 and rng.random() < cfg.drill_queue:
+                # file de 1 à 4 voitures, du pare-chocs avant de la première jusqu'à nous
+                gaps = np.r_[rng.uniform(0.5, 6.0), CAR_LEN + rng.uniform(1.0, 4.0, int(rng.integers(0, 4)))]
+                tail = float(evs[q, E_S]) - CAR_LEN / 2 - np.cumsum(gaps)
+                behind = rng.uniform(1.5, 14.0)
+                if tail[-1] - CAR_LEN - behind > 2.0:
+                    self._queued[i] = tail
+                    dist = float(evs[q, E_S] - tail[-1]) + CAR_LEN / 2 + behind
             s0 = max(float(evs[q, E_S]) - CAR_LEN / 2 - dist, 1.0)
             idx = min(int(s0 / ROUTE_STEP), int(p.route_len[k]) - 1)
             pt = p.route_flat[p.route_off[k] + idx]
             self.x[i], self.y[i] = pt[RX], pt[RY]
             self.yaw[i] = pt[RH] + rng.uniform(-0.05, 0.05)
-            self.v[i] = min(rng.uniform(0, cfg.event_speed) * pt[RVADV], np.sqrt(2 * 3.0 * max(dist - 1.0, 0.0)))
+            free = behind - 1.5 if i in self._queued else dist - 1.0
+            self.v[i] = min(rng.uniform(0, cfg.event_speed) * pt[RVADV], np.sqrt(2 * 3.0 * max(free, 0.0)))
             self.ridx[i] = idx
             self.stop_ptr[i] = q
             cws = p.crosswalk_events(k)
@@ -447,6 +462,19 @@ class DriveEnv:
                 cyc, off, g0, g1 = float(a[A_CYCLE]), float(a[A_OFFSET]), float(a[A_G0]), float(a[A_G1])
                 tc = rng.uniform(g1 + 3.0, g0 + cyc) % cyc          # instant du cycle où le feu est rouge
                 self.light_clock[i] = tc - off + 10 * cyc
+
+    def _queue_starts(self):
+        """Pose les files préparées par `_event_starts` devant les voitures concernées."""
+        tr = self.traffic
+        for i, places in self._queued.items():
+            tr.clear(i)
+            for s in places:
+                tr.spawn(self, i, float(s), self.rng)
+            tr.v[i] = self.rng.uniform(0.0, 1.5, tr.k)
+            tr.slowing[i] = True
+            tr.target[i] = len(places)
+        if self._queued:
+            tr._positions(self)
 
     # ------------------------------------------------------------------------------------------
     def _route_at(self, e, idx, col):

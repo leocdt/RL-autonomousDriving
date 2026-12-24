@@ -95,3 +95,19 @@ def test_rules_are_enforced(pool):
     env = DriveEnv(pool, DriveConfig(num_envs=32, stop_signs=False, ped_prob=0.0, traffic_prob=0.0), seed=3)
     reasons = _run(env, PurePursuit(env), n_episodes=60, max_steps=8000)
     assert np.any(reasons == RED_LIGHT)
+
+
+def test_queue_drills_start_behind_a_tight_line_of_cars(pool):
+    cfg = DriveConfig(num_envs=64, action_mode="speed", stop_zone=0.4, drill_share=1.0, drill_cw=0.0, drill_queue=1.0,
+                      event_dist=(2.0, 45.0), traffic_max=5)
+    env = DriveEnv(pool, cfg, seed=5)
+    env.reset()
+    i = np.array(sorted(env._queued))
+    assert len(i) > 40                                         # sauf quand la ligne est trop près du départ
+    valid, gap, v = env._lead_info(i)
+    assert valid.all() and (gap > 1.0).all() and (gap < 15.0).all() and (v <= 1.5).all()
+    rows = env.stop_tbl[env.stop_off_e + env.stop_ptr]
+    assert (env.s[i] < rows[i][:, 0]).all()
+    for i in env._queued:                                  # tout le monde est avant la ligne, sans se toucher
+        s = np.sort(env.traffic.s[i][env.traffic.active[i]])
+        assert (np.diff(s) > 4.6).all()

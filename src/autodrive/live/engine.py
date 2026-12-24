@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # « prio » : a aussi appris à céder aux stops et cédez-le-passage, sur des cartes à routes prioritaires
 # « eyes » : ne voit la route que par deux caméras (rl/vision.py) ; même modèle de stationnement que « new »
 DRIVE_CKPT = {"new": "runs/rl_v14_s1/final_14M.pt", "old": "runs/rl_v10_s1/final_40M.pt", "eyes": "runs/yeux/final.pt",
-              "prio": "runs/rl_v17_s1/final.pt"}
+              "prio": "runs/priorites/final.pt"}
 PARK_CKPT = {"new": "runs/park_v5_s2/final_30M.pt", "old": "runs/park_v2/latest.pt", "eyes": "runs/park_v5_s2/final_30M.pt",
              "prio": "runs/park_v5_s2/final_30M.pt"}
 TEST_SEEDS = range(100000, 100024)                 # cartes jamais vues à l'entraînement

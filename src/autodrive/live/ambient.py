@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..sim.hazards import ACTIVE, PARKED
-from ..sim.traffic import CAR_LEN, IDM_A, IDM_B, IDM_S0, IDM_T
+from ..sim.traffic import BRAKE_LIGHT, CAR_LEN, IDM_A, IDM_B, IDM_S0, IDM_T
 from ..world.pool import C_GID, MapPool
 from ..world.roadnet import curvature
 from ..world.routes import A_LAT_COMFORT, RH, ROUTE_STEP, RS, RX, RY, connector, lane_polyline
@@ -164,7 +164,7 @@ def _idm(v, v0, gap, dv):
 
 
 class _Car:
-    __slots__ = ("pc", "s", "v", "vfac", "nxt", "holds", "wait", "stop_ok", "follow", "stall", "full", "still", "panic")
+    __slots__ = ("pc", "s", "v", "vfac", "nxt", "holds", "wait", "stop_ok", "follow", "stall", "full", "still", "panic", "slowing")
 
 
 class AmbientTraffic:
@@ -177,6 +177,7 @@ class AmbientTraffic:
         self.x = np.full((1, self.k), 1e6, f32)
         self.y = np.full((1, self.k), 1e6, f32)
         self.h = np.zeros((1, self.k), f32)
+        self.slowing = np.zeros((1, self.k), bool)                  # feux stop, vus par le modèle caméra
         self.cars: list[_Car | None] = [None] * self.k
         self.graph: LaneGraph | None = None
         self.block: dict[int, float] = {}       # voie -> abscisse à ne pas dépasser (l'agent manœuvre)
@@ -257,6 +258,7 @@ class AmbientTraffic:
         c.vfac = float(rng.uniform(0.8, 1.05))
         c.v = min(p.v0 * c.vfac * float(rng.uniform(0.5, 0.9)), (2 * 1.5 * max(gap_ahead - 5.0, 0.0)) ** 0.5)
         c.holds, c.wait, c.stop_ok, c.stall, c.full, c.still, c.panic = -1, 0.0, False, 0.0, 0.0, 0.0, 0.0
+        c.slowing = False
         c.nxt = self._choose(c, rng)
         self.cars[j] = c
         return True
@@ -397,6 +399,7 @@ class AmbientTraffic:
         for j, a in accel.items():
             c = self.cars[j]
             c.v = max(c.v + a * dt, 0.0)
+            c.slowing = a < BRAKE_LIGHT or c.v < 0.3
             c.still = c.still + dt if c.v < 0.2 else 0.0
             c.s += c.v * dt
             p = g.pieces[c.pc]
@@ -576,6 +579,7 @@ class AmbientTraffic:
                     self.x[0, j] -= sh * 1.35 * k
                     self.y[0, j] += ch * 1.35 * k
             self.v[0, j] = c.v
+            self.slowing[0, j] = c.slowing
         x, y, h = self.x[0], self.y[0], self.h[0]
         near = [j for j in idx if abs(x[j] - env.x[0]) < 75 and abs(y[j] - env.y[0]) < 75]
         if not near:
