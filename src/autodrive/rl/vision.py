@@ -1,4 +1,5 @@
 """Conduire avec les yeux : PPO où l'agent ne reçoit que ses caméras, sa vitesse, son volant et le GPS.
+Option `--scan` : en plus, un lidar et un radar de toit (sim/scan.py), comme sur un robotaxi.
 
     python -m autodrive.rl.vision --run-name yeux_v1 --max-hours 8
 
@@ -29,8 +30,9 @@ import torch.nn as nn
 
 from ..sim.camera import H, N_CAM, W, Cameras, Scenery
 from ..sim.drive_env import DriveConfig, DriveEnv
+from ..sim.scan import SCAN, SECTORS, RoofScan
 from ..world.pool import MapPool
-from .ppo import CURRICULUM, BetaAction, RunningMeanStd, _layer, apply_stage, parse_seeds
+from .ppo import CURRICULUM, CURRICULUM_PRIORITY, BetaAction, RunningMeanStd, _layer, apply_stage, parse_seeds
 
 f32 = np.float32
 HORIZONS = (0.6, 0.9)                 # récompenses à venir : environ 1 s et 4 s
@@ -44,14 +46,16 @@ class Eyes:
     """Observation de l'agent à partir d'un `DriveEnv` : images, puis ce que la voiture sait d'elle-même."""
 
     def __init__(self, env: DriveEnv, scenery: Scenery | None = None, gps_noise: float = 0.0, seed: int = 0, vary: bool = True,
-                 night: float = 0.0, fog: float = 0.0):
+                 night: float = 0.0, fog: float = 0.0, scan: bool = False):
         self.env, self.cam = env, Cameras(env, scenery, vary)
         self.gps_noise, self.rng = gps_noise, np.random.default_rng(seed + 77)
         self.night, self.fog = night, fog
         n = env.n
         self.own_idx = np.concatenate([np.arange(env.obs_slices[k].start, env.obs_slices[k].stop) for k in OWN])
-        self.own_dim = len(self.own_idx) + MEMORY
-        self.pxy = len(OWN[0:0]) + sum(env.obs_slices[k].stop - env.obs_slices[k].start for k in OWN[:2])
+        self.scan = RoofScan(env, self.cam.scene) if scan else None      # placé en tête de `own`
+        self.head = SCAN if scan else 0
+        self.own_dim = self.head + len(self.own_idx) + MEMORY
+        self.pxy = self.head + sum(env.obs_slices[k].stop - env.obs_slices[k].start for k in OWN[:2])
         self.n_prev = len(env.cfg.preview_dists)
         self.prev = np.zeros((n, N_CAM, H, W), np.int16)
         self.since, self.still = np.full(n, 1e3, f32), np.zeros(n, f32)
@@ -80,7 +84,9 @@ class Eyes:
         stopped = env.v < 0.5
         self.since = np.where(stopped, 0.0, self.since + env.v * dt).astype(f32)
         self.still = np.where(stopped, self.still + dt, 0.0).astype(f32)
-        own[:, :-MEMORY] = obs[:, self.own_idx]
+        own[:, self.head:-MEMORY] = obs[:, self.own_idx]
+        if self.scan is not None:
+            own[:, :self.head] = self.scan(self.cam.fog)
         own[:, -2], own[:, -1] = np.exp(-self.since / 6.0), np.minimum(self.still / 5.0, 1.0)
         if self.gps_noise > 0:                         # le GPS est décalé : la position dans la voie se lit sur la route
             self.gps += self.rng.normal(0, 0.05 * self.gps_noise, self.gps.shape).astype(f32) - 0.00125 * self.gps
@@ -118,12 +124,18 @@ class Eye(nn.Module):
 class VisionActor(nn.Module):
     """Images et état propre -> loi de l'action (volant, vitesse visée), plus sa propre estimation de la valeur."""
 
-    def __init__(self, own_dim: int, act_dim: int = 2, ch=(16, 24, 32), feat: int = 128, hidden: int = 256):
+    def __init__(self, own_dim: int, act_dim: int = 2, ch=(16, 24, 32), feat: int = 128, hidden: int = 256, scan: bool = False):
         super().__init__()
+        self.n_scan, ring = SCAN if scan else 0, 96 if scan else 0
+        own_dim -= self.n_scan
+        if scan:                                      # tour de lidar : convolutions sur un anneau (la dernière direction touche la première)
+            self.ring = nn.Sequential(nn.Conv1d(3, 24, 5, 2, 2, padding_mode="circular"), nn.ReLU(),
+                                      nn.Conv1d(24, 32, 3, 1, 1, padding_mode="circular"), nn.ReLU(), nn.Conv1d(32, 16, 1), nn.ReLU())
+            self.around = nn.Sequential(_layer(16 * ((SECTORS + 1) // 2), ring), nn.Tanh())
         self.eyes = nn.ModuleList([Eye(ch, feat) for _ in range(N_CAM)])
         self.norm = nn.LayerNorm(feat * N_CAM)
         self.own = nn.Sequential(_layer(own_dim, 64), nn.Tanh())
-        self.trunk = nn.Sequential(_layer(feat * N_CAM + 64, hidden), nn.Tanh(), _layer(hidden, hidden), nn.Tanh())
+        self.trunk = nn.Sequential(_layer(feat * N_CAM + 64 + ring, hidden), nn.Tanh(), _layer(hidden, hidden), nn.Tanh())
         self.out = _layer(hidden, 2 * act_dim, 0.01)
         self.guess = _layer(hidden, 1, 1.0)
         # tâches annexes, entraînement seulement : prédire ses propres récompenses des prochaines secondes, et celle qui suit
@@ -136,7 +148,10 @@ class VisionActor(nn.Module):
         """img (n, 2, H, W, 4) uint8."""
         z = [eye(img[:, k].permute(0, 3, 1, 2).to(torch.float32, memory_format=torch.channels_last).sub_(110.0).div_(70.0))
              for k, eye in enumerate(self.eyes)]
-        return self.trunk(torch.cat([torch.tanh(self.norm(torch.cat(z, 1))), self.own(own)], 1))
+        parts = [torch.tanh(self.norm(torch.cat(z, 1))), self.own(own[:, self.n_scan:])]
+        if self.n_scan:
+            parts.append(self.around(self.ring(own[:, :self.n_scan].reshape(-1, 3, SECTORS)).flatten(1)))
+        return self.trunk(torch.cat(parts, 1))
 
     def head(self, h):
         a, b = self.out(h).chunk(2, -1)
@@ -169,14 +184,14 @@ class VisionAgent:
     def load(cls, path):
         ck = torch.load(path, map_location="cpu", weights_only=False)
         cfg = ck["cfg"]
-        model = VisionActor(ck["own_dim"], ck["act_dim"], tuple(cfg["channels"]), cfg["feat"], cfg["hidden"])
+        model = VisionActor(ck["own_dim"], ck["act_dim"], tuple(cfg["channels"]), cfg["feat"], cfg["hidden"], cfg.get("scan", False))
         model.load_state_dict(ck["model"], strict=False)            # les tâches annexes ne servent pas à conduire
         return cls(model, ck), ck
 
     def watch(self, env: DriveEnv, scenery: Scenery | None = None, seed: int = 0, gps_noise: float | None = None,
               night: float = 0.0, fog: float = 0.0):
         noise = self.ck.get("gps_noise", 0.0) if gps_noise is None else gps_noise
-        self.eyes = Eyes(env, scenery, noise, seed, night=night, fog=fog)
+        self.eyes = Eyes(env, scenery, noise, seed, night=night, fog=fog, scan=self.ck["cfg"].get("scan", False))
         self.img = np.empty((env.n, N_CAM, H, W, CH), np.uint8)
         self.own = np.empty((env.n, self.eyes.own_dim), f32)
         self.last_t = np.full(env.n, 1 << 30)
@@ -239,6 +254,8 @@ class VisionConfig:
     init_from: str = ""                 # reprendre les poids d'un autre entraînement caméra
     curriculum_start: int = 1
     rehearsal: float = 0.0              # au dernier palier : part de départs devant un passage occupé, un feu ou un stop
+    scan: bool = False                  # ajouter le lidar et le radar de toit
+    fresh_mind: bool = False            # avec init_from : garder les yeux, repartir d'une décision neuve (elle explore à nouveau)
     critic_warmup: int = 0              # tours où seul le critique apprend (utile quand on change de situations)
     env: dict = field(default_factory=dict)
 
@@ -290,17 +307,17 @@ class Team:
 
 def _models(cfg, own_dim, full_dim):
     torch.manual_seed(cfg.seed)
-    return VisionActor(own_dim, 2, tuple(cfg.channels), cfg.feat, cfg.hidden), Critic(full_dim)
+    return VisionActor(own_dim, 2, tuple(cfg.channels), cfg.feat, cfg.hidden, cfg.scan), Critic(full_dim)
 
 
 def train(cfg: VisionConfig):
     run = Path(cfg.runs_dir) / cfg.run_name
     run.mkdir(parents=True, exist_ok=True)
     env_kw = {**BASE_ENV, **cfg.env}
-    pool = MapPool.build(parse_seeds(cfg.train_seeds), routes_per_map=16, verbose=False)
+    pool = MapPool.build(parse_seeds(cfg.train_seeds), routes_per_map=16, verbose=False, priorities=bool(env_kw.get("cross", False)))
     scenery = Scenery(pool)
     probe = DriveEnv(pool, DriveConfig(num_envs=1, **env_kw), seed=0)
-    own_dim, full_dim = Eyes(probe, scenery).own_dim, probe.obs_dim + MEMORY
+    own_dim, full_dim = Eyes(probe, scenery, scan=cfg.scan).own_dim, probe.obs_dim + MEMORY
     torch.set_num_threads(1)
     n_par = max(sum(p.numel() for p in m.parameters()) for m in _models(cfg, own_dim, full_dim))
     print(f"[yeux] acteur : {n_par / 1e3:.0f} k paramètres, {own_dim} valeurs propres ; critique : {full_dim} valeurs exactes", flush=True)
@@ -330,29 +347,35 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
     N, T = cfg.num_envs // cfg.workers, cfg.n_steps
     env = DriveEnv(pool, DriveConfig(num_envs=N, **env_kw), seed=cfg.seed * 1000 + rank)
-    eyes = Eyes(env, scenery, cfg.gps_noise, cfg.seed * 1000 + rank, night=cfg.night, fog=cfg.fog)
+    eyes = Eyes(env, scenery, cfg.gps_noise, cfg.seed * 1000 + rank, night=cfg.night, fog=cfg.fog, scan=cfg.scan)
+    plan = CURRICULUM_PRIORITY if env.cfg.cross else CURRICULUM
     actor, critic = _models(cfg, own_dim, full_dim)
     opt = torch.optim.Adam(actor.parameters(), lr=cfg.lr, eps=1e-5, fused=True)
     opt_c = torch.optim.Adam(critic.parameters(), lr=cfg.lr, eps=1e-5, fused=True)
     ret_rms, stage, step0, scale = RunningMeanStd(()), cfg.curriculum_start, 0, 1.0
     if cfg.init_from:
         ck = torch.load(cfg.init_from, map_location="cpu", weights_only=False)
-        missing = actor.load_state_dict(ck["model"], strict=False).missing_keys
+        weights, mine = ck["model"], actor.state_dict()
+        if cfg.fresh_mind:
+            weights = {k: v for k, v in weights.items() if k.startswith(("eyes.", "norm.", "own.", "ring.", "around."))}
+        weights = {k: v for k, v in weights.items() if k in mine and v.shape == mine[k].shape}
+        missing = actor.load_state_dict(weights, strict=False).missing_keys
         if not missing:
             opt.load_state_dict(ck["optimizer"])
         elif chief:
             print(f"[yeux] parties neuves de l'acteur : {missing}", flush=True)
-        if ck["critic"]["net.0.weight"].shape[1] == full_dim:
+        if not cfg.fresh_mind and ck.get("critic") and ck["critic"]["net.0.weight"].shape[1] == full_dim:
             critic.load_state_dict(ck["critic"]), opt_c.load_state_dict(ck["optimizer_c"])
         elif chief:
             print("[yeux] l'état exact a changé de forme : critique neuf", flush=True)
-        ret_rms.load(ck["ret_rms"])
-        scale = ck.get("ret_scale", 1.0)
-        stage, step0 = max(stage, ck["stage"]), ck["global_step"]
+        if not cfg.fresh_mind:
+            ret_rms.load(ck["ret_rms"])
+            scale = ck.get("ret_scale", 1.0)
+            stage, step0 = max(stage, ck["stage"]), ck["global_step"]
         if chief:
             print(f"[yeux] reprise des poids de {cfg.init_from} (palier {stage}, {step0 / 1e6:.1f} M)", flush=True)
     torch.manual_seed(cfg.seed * 7919 + rank)
-    apply_stage(env, stage, True, cfg.rehearsal)
+    apply_stage(env, stage, True, cfg.rehearsal, plan)
     B, mb = N * T, max(1, cfg.minibatch_size // cfg.workers)
     img, own = np.empty((N, N_CAM, H, W, CH), np.uint8), np.empty((N, own_dim), f32)
     full = np.empty((N, full_dim), f32)
@@ -397,7 +420,7 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
             break
         if int(team.order[0]) != stage:                               # le chef a changé de palier
             stage = int(team.order[0])
-            apply_stage(env, stage, True, cfg.rehearsal)
+            apply_stage(env, stage, True, cfg.rehearsal, plan)
         for o in (opt, opt_c):
             for g in o.param_groups:
                 g["lr"] = float(team.order[1])
@@ -499,13 +522,13 @@ def _rank(rank, cfg, run, pool, scenery, env_kw, own_dim, full_dim, team, link):
         if n_ep:
             hist.append(row["r_goal"])
         score = float(np.mean(hist)) if len(hist) == hist.maxlen else -np.inf
-        if stage < len(CURRICULUM) - 1:
-            if score >= CURRICULUM[stage][1]:
+        if stage < len(plan) - 1:
+            if score >= plan[stage][1]:
                 save(f"palier_{stage}.pt")
                 stage += 1
-                apply_stage(env, stage, True, cfg.rehearsal)
+                apply_stage(env, stage, True, cfg.rehearsal, plan)
                 hist.clear()
-                print(f"[yeux] palier {stage} : {CURRICULUM[stage][0]}", flush=True)
+                print(f"[yeux] palier {stage} : {plan[stage][0]}", flush=True)
         elif score > best:
             best = score
             save("best.pt")
@@ -526,6 +549,8 @@ def main(argv=None):
     for k, v in asdict(VisionConfig()).items():
         if k == "env":
             ap.add_argument("--env", action="append", default=[], metavar="CLE=VALEUR")
+        elif isinstance(v, bool):
+            ap.add_argument("--" + k.replace("_", "-"), action="store_true", default=v)
         elif k == "channels":
             ap.add_argument("--channels", type=lambda s: tuple(map(int, s.split(","))), default=v)
         else:

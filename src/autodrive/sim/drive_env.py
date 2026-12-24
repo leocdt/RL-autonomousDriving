@@ -394,7 +394,7 @@ class DriveEnv:
         """Épisode court : départ lancé ou à l'arrêt, avant un carrefour à priorité ; fin une fois dégagé."""
         cfg, p, rng, T = self.cfg, self.pool, self.rng, self.cross.tables
         self.at_cross[e] = False
-        for j in np.nonzero(rng.random(len(e)) < cfg.cross_start)[0]:
+        for j in np.nonzero((rng.random(len(e)) < cfg.cross_start) & ~self.drill[e])[0]:
             i, k = int(e[j]), int(routes[j])
             ok = [q for q in range(int(p.stop_cnt[k])) if T.n[int(p.stop_off[k]) + q] > 0]
             for _ in range(8):                             # cet itinéraire n'en a pas : en prendre un autre
