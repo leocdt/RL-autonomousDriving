@@ -1,7 +1,7 @@
 """Les yeux de la voiture : deux caméras avant simplifiées, calculées sans carte graphique.
 
-- Grand-angle (90°) : la rue proche, les piétons, les voitures d'à côté, le feu quand on est arrêté à la ligne.
-- Longue portée (32°) : le même axe, agrandi, pour lire un feu ou un panneau de loin.
+- Grand-angle (115°) : la rue proche, les piétons, les voitures d'à côté, le feu quand on est arrêté à la ligne.
+- Longue portée (33°) : le même axe, agrandi, pour lire un feu ou un panneau de loin.
 
 Le rendu suit la géométrie du monde 3D du launcher (mêmes bâtiments, arbres, mâts de feux, panneaux et passages),
 en images de 40 x 80 pixels. Il est écrit en boucles compilées par numba : quelques centaines de microsecondes par
@@ -31,7 +31,9 @@ H, W = 40, 80                                     # taille de chaque image
 N_CAM = 2
 CAM_X, CAM_Z = 0.4, 1.35                          # position de la caméra dans la voiture (m)
 HORIZON = 21.0                                    # ligne de l'horizon
-FOCAL = np.array([W / 2 / math.tan(math.radians(90 / 2)), W / 2 / math.tan(math.radians(32 / 2))], f32)
+# Projection cylindrique : une colonne = un angle, une distance = un éloignement (et non une profondeur). Même netteté au centre
+# qu'un objectif plat de 90 degrés, mais 115 degrés de champ : arrêtée devant un passage, la voiture doit voir ses deux bouts.
+FOCAL = np.array([40.0, 139.5], f32)              # pixels par radian : 115 et 33 degrés de champ
 FAR = np.array([70.0, 130.0], f32)                # portée de chaque caméra (m)
 GRID_VERSION = 1
 
@@ -155,7 +157,7 @@ def _slab(ox, oy, dx, dy, cx, cy, ch, sh, hl, hw):
 
 
 @njit(cache=True, fastmath=True)
-def _ground(img, f, cx, cy, ch, sh, grid, off, w, h, x0, y0, res, city, cws, n_cw, lns, n_ln, air):
+def _ground(img, f, cx, cy, dirs, grid, off, w, h, x0, y0, res, city, cws, n_cw, lns, n_ln, air):
     for q in range(int(HORIZON), H):
         z = f * CAM_Z / (q + 0.5 - HORIZON) if q + 0.5 > HORIZON else 1e9
         if z > 160:
@@ -164,8 +166,7 @@ def _ground(img, f, cx, cy, ch, sh, grid, off, w, h, x0, y0, res, city, cws, n_c
         fz = min(z * z / (f * CAM_Z), 40.0)                          # et sa profondeur
         mist = 1.0 - math.exp(-z * air[0])
         for c in range(W):
-            lat = -(c + 0.5 - W / 2) * fp
-            wx, wy = cx + ch * z - sh * lat, cy + sh * z + ch * lat
+            wx, wy = cx + dirs[c, 0] * z, cy + dirs[c, 1] * z
             gx, gy = (wx - x0) / res - 0.5, (wy - y0) / res - 0.5
             ix, iy = int(math.floor(gx)), int(math.floor(gy))
             if ix < 0 or iy < 0 or ix >= w - 1 or iy >= h - 1:
@@ -210,20 +211,19 @@ def _ground(img, f, cx, cy, ch, sh, grid, off, w, h, x0, y0, res, city, cws, n_c
 
 
 @njit(cache=True, fastmath=True)
-def _buildings(img, zb, f, cx, cy, ch, sh, far, bld, air):
+def _buildings(img, zb, f, cx, cy, ch, sh, dirs, far, bld, air):
     idx = np.empty(256, np.int64)
     n = 0
     for i in range(len(bld)):                                        # ceux qui sont devant et à portée
         dx, dy = bld[i, 0] - cx, bld[i, 1] - cy
         rad = 0.5 * math.hypot(bld[i, 2], bld[i, 3])
         z, lat = ch * dx + sh * dy, -sh * dx + ch * dy
-        if -rad < z < far + rad and abs(lat) < (W / 2 / f) * max(z + rad, 1.0) + rad and n < 256:
+        if -rad < z < far + rad and abs(lat) < math.tan(W / 2 / f) * max(z + rad, 1.0) + 1.9 * rad and n < 256:
             idx[n] = i
             n += 1
     hit_t, hit_i = np.empty(12, np.float64), np.empty(12, np.int64)
     for c in range(W):
-        k = -(c + 0.5 - W / 2) / f
-        dx, dy = ch - sh * k, sh + ch * k                            # t = profondeur le long de l'axe
+        dx, dy = dirs[c, 0], dirs[c, 1]
         m = 0
         for j in range(n):
             q = bld[idx[j]]
@@ -260,14 +260,16 @@ def _car(img, zb, f, cx, cy, ch, sh, o, air):
     cc, cs = math.cos(o[2]), math.sin(o[2])
     dx, dy = o[0] - cx, o[1] - cy
     z, lat = ch * dx + sh * dy, -sh * dx + ch * dy
-    c0 = W / 2 - f * (lat + 2.6) / max(z - 2.6, 0.3)
-    c1 = W / 2 - f * (lat - 2.6) / max(z - 2.6, 0.3)
-    if z < 3.0:
-        c0, c1 = 0.0, float(W)
-    for c in range(max(0, int(min(c0, c1))), min(W, int(math.ceil(max(c0, c1))) + 1)):
+    away = math.hypot(z, lat)
+    c0, c1 = 0.0, float(W)
+    if away > 2.7:
+        u, half = W / 2 - f * math.atan2(lat, z), f * math.asin(2.6 / away)
+        c0, c1 = u - half, u + half
+    yaw = math.atan2(sh, ch)
+    for c in range(max(0, int(c0)), min(W, int(math.ceil(c1)) + 1)):
         for sub in range(2):
-            k = -(c + 0.25 + 0.5 * sub - W / 2) / f
-            rx, ry = ch - sh * k, sh + ch * k
+            k = yaw - (c + 0.25 + 0.5 * sub - W / 2) / f
+            rx, ry = math.cos(k), math.sin(k)
             t, face = _slab(cx, cy, rx, ry, o[0], o[1], cc, cs, 2.3, 0.92)
             if t <= 0 or t > zb[c]:
                 continue
@@ -322,7 +324,7 @@ def _signal(img, zb, f, cx, cy, ch, sh, sg, state, air):
     z, lat = ch * dx + sh * dy, -sh * dx + ch * dy
     if z < 0.6:
         return
-    u = W / 2 - f * lat / z
+    u, z = W / 2 - f * math.atan2(lat, z), math.hypot(z, lat)
     sc = f / z
     facing = (ch * math.cos(sg[2]) + sh * math.sin(sg[2])) > 0.35    # face avant tournée vers nous
     top = 6.0 if sg[3] == 1 else 2.55
@@ -332,10 +334,10 @@ def _signal(img, zb, f, cx, cy, ch, sh, sg, state, air):
         ax, ay = sg[4] - math.sin(sg[2]) * 2.9 - cx, sg[5] + math.cos(sg[2]) * 2.9 - cy      # bout de la potence
         zz, ll = ch * ax + sh * ay, -sh * ax + ch * ay
         for hd in range(2):
-            z2, l2, hh, s = (zz, ll, 4.95, 1.0) if hd == 0 else (z, lat, 2.55, 0.72)
-            if z2 < 0.6:
+            if hd == 0 and zz < 0.6:
                 continue
-            uu, k = W / 2 - f * l2 / z2, f / z2
+            uu, z2, hh, s = (W / 2 - f * math.atan2(ll, zz), math.hypot(zz, ll), 4.95, 1.0) if hd == 0 else (u, z, 2.55, 0.72)
+            k = f / z2
             v = HORIZON - k * (hh - CAM_Z)
             _paint(img, zb, z2, uu - 0.3 * s * k, uu + 0.3 * s * k, v - 0.54 * s * k, v + 0.54 * s * k, 18, 18, 20, 1.0, air)
             if facing:
@@ -368,7 +370,8 @@ def _figure(img, zb, f, cx, cy, ch, sh, o, air):
     z, lat = ch * dx + sh * dy, -sh * dx + ch * dy
     if z < 0.6:
         return
-    u, sc, kind = W / 2 - f * lat / z, f / z, int(o[2])
+    u, z = W / 2 - f * math.atan2(lat, z), math.hypot(z, lat)
+    sc, kind = f / z, int(o[2])
     y = lambda h: HORIZON - sc * (h - CAM_Z)  # noqa: E731
     if kind == TREE:
         k = o[3]
@@ -396,7 +399,7 @@ def render(out, pose, maps, light, fog, buildings, b_off, trees, t_off, signals,
     figs (n, k, 8) : x, y, genre, bras levé ou taille, r, g, b, présent."""
     img, zb = np.empty((H, W, 3), np.float32), np.empty(W, np.float64)
     near_cw, near_ln = np.empty((8, 5), np.float32), np.empty((8, 5), np.float32)
-    objs_z, objs_i = np.empty(160, np.float64), np.empty(160, np.int64)
+    objs_z, objs_i, dirs = np.empty(160, np.float64), np.empty(160, np.int64), np.empty((W, 2), np.float64)
     for e in range(len(pose)):
         x, y, yaw, m = pose[e, 0], pose[e, 1], pose[e, 2], maps[e]
         ch, sh = math.cos(yaw), math.sin(yaw)
@@ -419,6 +422,9 @@ def render(out, pose, maps, light, fog, buildings, b_off, trees, t_off, signals,
                 n_ln += 1
         for cam in range(N_CAM):
             f, far = FOCAL[cam], FAR[cam]
+            for c in range(W):                                       # direction de chaque colonne
+                k = yaw - (c + 0.5 - W / 2) / f
+                dirs[c, 0], dirs[c, 1] = math.cos(k), math.sin(k)
             for q in range(int(HORIZON) + 1):                        # ciel
                 k = q / HORIZON
                 for c in range(W):
@@ -426,13 +432,13 @@ def render(out, pose, maps, light, fog, buildings, b_off, trees, t_off, signals,
                     if air[0] > 0:
                         for s in range(3):
                             img[q, c, s] += min(1.0, 25 * air[0]) * (FOG - img[q, c, s])
-            _ground(img, f, cx, cy, ch, sh, ground, g_off[m], g_w[m], g_h[m], g_x0[m], g_y0[m], res, city[m],
+            _ground(img, f, cx, cy, dirs, ground, g_off[m], g_w[m], g_h[m], g_x0[m], g_y0[m], res, city[m],
                     near_cw, n_cw, near_ln, n_ln, air)
             zb[:] = 1e9
-            _buildings(img, zb, f, cx, cy, ch, sh, far, buildings[b_off[m]:b_off[m + 1]], air)
+            _buildings(img, zb, f, cx, cy, ch, sh, dirs, far, buildings[b_off[m]:b_off[m + 1]], air)
             # tout le reste, du plus loin au plus près
             n = 0
-            half = W / 2 / f
+            half = math.tan(W / 2 / f)
             for src in range(4):
                 lo, hi = (0, len(cars[e])) if src == 0 else ((0, len(figs[e])) if src == 1 else (
                     (s_off[m], s_off[m + 1]) if src == 2 else (t_off[m], t_off[m + 1])))
@@ -456,7 +462,7 @@ def render(out, pose, maps, light, fog, buildings, b_off, trees, t_off, signals,
                     z, lat = ch * dx + sh * dy, -sh * dx + ch * dy
                     if z < (-2.2 if src == 0 else 0.6) or z > reach or abs(lat) > half * max(z, 1.0) + 4.0 or n >= 160:
                         continue
-                    p = n
+                    z, p = math.hypot(z, lat), n
                     while p > 0 and objs_z[p - 1] < z:
                         objs_z[p], objs_i[p] = objs_z[p - 1], objs_i[p - 1]
                         p -= 1

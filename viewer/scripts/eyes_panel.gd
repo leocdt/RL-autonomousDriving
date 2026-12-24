@@ -2,7 +2,7 @@ extends VBoxContainer
 ## Ce que voit la voiture : les deux petites images que reçoit le modèle caméra, telles quelles, agrandies.
 
 const SCALE := 3.6
-const NAMES := ["Grand-angle (90°)", "Longue portée (32°)"]
+const NAMES := ["Grand-angle (115°)", "Longue portée (33°)"]
 const DIM := Color(0.72, 0.76, 0.82)
 
 var views: Array = []
