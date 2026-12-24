@@ -181,6 +181,7 @@ class AmbientTraffic:
         self.graph: LaneGraph | None = None
         self.block: dict[int, float] = {}       # voie -> abscisse à ne pas dépasser (l'agent manœuvre)
         self.on_path = np.zeros(self.k, bool)
+        self.v_ego = 0.0                        # vitesse de l'agent au pas précédent
         self.watch: np.ndarray | None = None    # cartes à priorités : freinage que l'agent impose à chaque voiture
 
     def clear(self, e):
@@ -301,7 +302,8 @@ class AmbientTraffic:
         if p.kind == LIGHT and d > 0.0 and int(light_state(*p.light, light_t)) == 2:
             return -1, -1
         c = g.pieces[self.route[i + 1][0]]
-        if c.crossing and not c.main:                               # à lui d'attendre : personne ne le laisse passer
+        going = v > self.v_ego + 0.02 and d < 2.5 * v               # il démarre : cela se voit
+        if c.crossing and not c.main and d > 0.5 * v and not going:  # à lui d'attendre : personne ne le laisse passer
             return -1, -1
         return p.node, self.route[i + 1][0]
 
@@ -322,6 +324,7 @@ class AmbientTraffic:
         for lst in where.values():
             lst.sort()
         node_e, conn_e = self._ego_claim(env, lt)
+        self.v_ego = float(env.v[0])
         for n, (j, cid) in list(self.turn.items()):                 # tour de passage perdu ou utilisé
             c = self.cars[j]
             if c is None or c.nxt != cid or c.holds >= 0 or c.stall == 0.0 or \
@@ -353,6 +356,11 @@ class AmbientTraffic:
                     and int(light_state(*p.light, lt)) > 0:         # le feu passe à l'orange, on peut encore s'arrêter
                 self.holders[c.holds].pop(j, None)
                 c.holds = -1
+            if p.is_lane and c.holds == p.node and node_e == p.node and d_line > v * v / 8.0:
+                way = g.pieces[c.nxt]                               # sans feu, l'agent démarre aussi : elle le laisse passer
+                if way.crossing and conn_e in way.conflicts and (not way.main or self._turns_left(way)):
+                    self.holders[c.holds].pop(j, None)
+                    c.holds = -1
             if p.is_lane and c.holds < 0:                           # entrée du carrefour
                 if d_line > -2.0 and d_line < 60.0 and not self._may_enter(c, j, p, d_line, lt, dt, where, busy,
                                                                           node_e, conn_e):
