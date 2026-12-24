@@ -450,7 +450,7 @@ Un à-coup : les roues changent de côté et l'accélération sur le côté vari
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
 .venv/bin/python scripts/highway_eval.py runs/autoroute/final.pt                # autoroute, et le test des fenêtres
 .venv/bin/python scripts/ride_eval.py 24                                        # courses de taxi au hasard
-.venv/bin/python -m pytest -q                                                   # 115 tests
+.venv/bin/python -m pytest -q                                                   # 114 tests
 ```
 
 <details>
