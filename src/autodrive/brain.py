@@ -71,7 +71,7 @@ class MappedBrain(Brain):
     @classmethod
     def load(cls, agent: Agent, checkpoint: str | Path) -> "MappedBrain | None":
         path = map_path(checkpoint)
-        return cls(agent, json.loads(path.read_text())) if path.exists() else None
+        return cls(agent, json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
 
     def set_groups(self, names) -> None:
         """Éteint exactement ces zones."""

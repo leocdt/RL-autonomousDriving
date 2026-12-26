@@ -14,7 +14,7 @@ import os
 import pickle
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
-from multiprocessing import get_context
+from multiprocessing import get_all_start_methods, get_context
 from pathlib import Path
 
 import numpy as np
@@ -122,6 +122,8 @@ class MapPool:
 
         jobs = [(s, _kind_for_seed(s, kinds), routes_per_map, res, priorities) for s in seeds]
         workers = workers or min(8, os.cpu_count() or 1)
+        if "fork" not in get_all_start_methods():                    # Windows : un seul processus, une fois pour toutes (cache)
+            workers = 1
         if verbose:
             print(f"[MapPool] génération de {len(jobs)} cartes ({workers} processus)...", flush=True)
         if workers > 1 and len(jobs) > 1:
