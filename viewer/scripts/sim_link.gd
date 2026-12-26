@@ -25,7 +25,7 @@ func start() -> void:
 	if OS.get_name() == "Windows":
 		py = root.path_join(".venv/Scripts/python.exe")
 	if not FileAccess.file_exists(py):
-		_fail("Environnement Python introuvable : " + py + "\nVoir « Installation » dans README.md.")
+		_fail(tr("Environnement Python introuvable : %s\nVoir « Installation » dans README.md.") % py)
 		return
 	if server.listen(0, "127.0.0.1") != OK:
 		_fail("Impossible d'ouvrir une connexion locale.")

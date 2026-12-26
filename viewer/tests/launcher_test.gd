@@ -276,6 +276,16 @@ func _snap(name_: String) -> void:
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("CAP") + name_ + ".png")
 
 
+## Le menu passe en anglais et revient, sans toucher au choix enregistré de l'utilisateur.
+func _language() -> void:
+	var L = app.launcher
+	var go_txt := func(): return L.go.atr(L.go.text)
+	TranslationServer.set_locale("en")
+	_check(go_txt.call() == "Start" and (L.languages["en"] as Button).button_pressed, "langue : le menu passe en anglais")
+	TranslationServer.set_locale("fr")
+	_check(go_txt.call() == "Lancer" and (L.languages["fr"] as Button).button_pressed, "langue : et revient en français")
+
+
 func _running() -> bool:
 	return app.viewer != null and not app.viewer.backdrop
 
@@ -284,8 +294,10 @@ func _ready() -> void:
 	app = App.new()
 	app.unpaced = true
 	add_child(app)
+	TranslationServer.set_locale("fr")                        # les textes vérifiés ici sont en français
 	_check(app.launcher.visible and app.viewer.backdrop, "le menu s'ouvre sur un décor animé")
 	_check(await _wait(func(): return app.link.is_ready, 30.0), "la simulation Python répond")
+	_language()
 	if "--models" in OS.get_cmdline_user_args():
 		await _models()
 		print("%d échec(s)" % failures)

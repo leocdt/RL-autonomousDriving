@@ -6,6 +6,7 @@ signal launch(opts: Dictionary)
 signal demo_requested
 signal replay_requested(file: String)
 
+const Lang = preload("res://scripts/lang.gd")
 const SAVED := "res://data/courses"
 const HIGHWAY_MODEL := "../runs/autoroute/final.pt"
 const NEEDS := {1: "../runs/priorites/final.pt", 2: "../runs/yeux/final.pt"}      # choix grisé si le modèle n'est pas là
@@ -36,6 +37,7 @@ const VALUES := {"mode": ["route", "parking", "enchaine", "taxi"], "kind": ["cit
 
 var choice := {"mode": 0, "kind": 0, "traffic": 1, "crowd": 1, "surprises": 1, "maneuver": 0, "hour": 0, "weather": 0, "model": 0, "sight": 0}
 var rows := {}                           # clé -> {label, buttons}
+var languages := {}                      # code -> bouton
 var seed_edit: LineEdit
 var go: Button
 var note: Label
@@ -74,7 +76,13 @@ func _ready() -> void:
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(col)
 
-	col.add_child(_label("autodrive", 38, INK))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	var name_lbl := _label("autodrive", 38, INK)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(name_lbl)
+	_language_buttons(head)
+	col.add_child(head)
 	var intro := _label("Le modèle conduit en direct, sur une carte qu'il n'a jamais vue.", 16, DIM)
 	col.add_child(intro)
 	col.add_child(_gap(6))
@@ -140,6 +148,29 @@ func _label(txt: String, size_px: int, col: Color) -> Label:
 	return l
 
 
+## Français ou anglais : tout le launcher et les courses changent de langue.
+func _language_buttons(head: HBoxContainer) -> void:
+	var group := ButtonGroup.new()
+	for k in Lang.CODES.size():
+		var code: String = Lang.CODES[k]
+		var b := _side_button(["Français", "English"][k])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = Lang.current() == code
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for c in ["font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(c, ON_ACCENT)
+		b.pressed.connect(func(): Lang.choose(code))
+		head.add_child(b)
+		languages[code] = b
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and saved_list:
+		refresh_saved()                                      # textes composés : Godot ne les traduit pas seul
+		(languages[Lang.current()] as Button).set_pressed_no_signal(true)
+
+
 func _side_button(txt: String) -> Button:
 	var b := Button.new()
 	b.text = txt
@@ -158,7 +189,13 @@ func refresh_saved() -> void:
 	saved_list.clear()
 	for f in files:
 		var parts: PackedStringArray = (f as String).trim_suffix(".json").split("_", true, 2)
-		saved_list.add_item("%s à %s  ·  %s" % [parts[0], parts[1].replace("-", " h "), parts[2].replace("_", " ")] if parts.size() == 3 else f)
+		var txt: String = f
+		if parts.size() == 3:
+			var what := parts[2].replace("_", " ").split(" n° ")
+			txt = tr("%s à %s  ·  %s") % [parts[0], parts[1].replace("-", tr(" h ")), tr(what[0])]
+			if what.size() > 1:
+				txt += " " + tr("n° %s") % what[1]
+		saved_list.add_item(txt)
 		saved_list.set_item_metadata(saved_list.item_count - 1, f)
 	saved_row.visible = not files.is_empty()
 

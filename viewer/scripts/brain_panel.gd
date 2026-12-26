@@ -31,7 +31,7 @@ var state: Dictionary = {}
 var action: Array = [0.0, 0.0]
 var wanted: Array = []                   # zones que l'utilisateur veut éteintes (l'effet suit d'une seconde)
 var asleep := false                      # un autre réseau conduit (stationnement, autoroute)
-var other := "Le réseau de stationnement"
+var other := "Le réseau de stationnement conduit : c'est un autre cerveau."
 var hover := -1
 
 
@@ -105,15 +105,15 @@ func _notification(what: int) -> void:
 
 
 func _txt(p: Vector2, s: String, size_px: int, col := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	draw_string(ThemeDB.fallback_font, p, s, align, w, size_px, col)
+	draw_string(ThemeDB.fallback_font, p, tr(s), align, w, size_px, col)
 
 
-static func speed_txt(kmh: float) -> String:
-	return "l'arrêt" if kmh < 1.0 else "%d km/h" % roundi(kmh)
+func speed_txt(kmh: float) -> String:
+	return tr("l'arrêt") if kmh < 1.0 else "%d km/h" % roundi(kmh)
 
 
-static func turn_txt(u: float) -> String:
-	return "tout droit" if absf(u) < 0.02 else "%d %% à %s" % [roundi(absf(u) * 100.0), "gauche" if u > 0.0 else "droite"]
+func turn_txt(u: float) -> String:
+	return tr("tout droit") if absf(u) < 0.02 else tr("%d %% à gauche" if u > 0.0 else "%d %% à droite") % roundi(absf(u) * 100.0)
 
 
 ## Effet d'une zone, en clair : [texte, il se passe quelque chose].
@@ -151,22 +151,22 @@ func _draw() -> void:
 		_dot(pos1[i], 3.4, level[i], col1[i], alive[0].has(i))
 	for i in others:
 		_dot(pos2[i], 1.9, level[N + i], GREY, alive[1].has(i))
-	_txt(Vector2(CARD.position.x, 398), "les %d autres" % others.size(), 13, Color(1, 1, 1, 0.45))
+	_txt(Vector2(CARD.position.x, 398), tr("les %d autres") % others.size(), 13, Color(1, 1, 1, 0.45))
 
 	for g in groups.size():
 		_draw_zone(g, off)
 
 	draw_line(Vector2(0, 408), Vector2(W, 408), FAINT, 1.0)
 	if asleep:
-		_txt(Vector2(0, 432), other + " conduit : c'est un autre cerveau.", 15, DIM)
+		_txt(Vector2(0, 432), other, 15, DIM)
 		return
-	_txt(Vector2(0, 432), "Il vise " + speed_txt(float(action[1])), 17)
+	_txt(Vector2(0, 432), tr("Il vise %s") % speed_txt(float(action[1])), 17)
 	if off.is_empty():
-		_txt(Vector2(230, 432), "volant : " + turn_txt(float(action[0])), 15, DIM)
+		_txt(Vector2(230, 432), tr("volant : %s") % turn_txt(float(action[0])), 15, DIM)
 	else:
 		var full: Array = state["full"]
 		var differs := absf(float(full[1]) - float(action[1])) >= 4.0 or absf(float(full[0]) - float(action[0])) >= 0.1
-		_txt(Vector2(230, 432), "intact, il viserait %s, %s" % [speed_txt(float(full[1])), turn_txt(float(full[0]))], 15, OFF if differs else DIM)
+		_txt(Vector2(230, 432), tr("intact, il viserait %s, %s") % [speed_txt(float(full[1])), turn_txt(float(full[0]))], 15, OFF if differs else DIM)
 
 
 func _draw_zone(g: int, off: Array) -> void:
@@ -193,7 +193,7 @@ func _draw_zone(g: int, off: Array) -> void:
 		_txt(Vector2(x, y + 38), "s'éteint…" if not dead else "se rallume…", 15, DIM)
 	elif dead:
 		_txt(Vector2(x, y + 28), "éteinte", 16, OFF)
-		_txt(Vector2(x, y + 48), ("ferait " + fx[0]) if fx[1] else "ne ferait rien ici", 13, Color.WHITE if fx[1] else Color(1, 1, 1, 0.45))
+		_txt(Vector2(x, y + 48), (tr("ferait %s") % fx[0]) if fx[1] else "ne ferait rien ici", 13, Color.WHITE if fx[1] else Color(1, 1, 1, 0.45))
 	else:
 		if fx[1]:
 			draw_line(Vector2(r.end.x, y + 33), Vector2(x - 4, y + 33), c, 2.5)

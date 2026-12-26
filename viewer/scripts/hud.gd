@@ -230,7 +230,7 @@ func _build_toolbar() -> void:
 	bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(bar)
 	for k in CAMERAS.size():
-		var b := _tool_button("%d  %s" % [k + 1, CAMERAS[k]])
+		var b := _tool_button("%d  %s" % [k + 1, tr(CAMERAS[k])])
 		b.pressed.connect(func(): camera_picked.emit(k))
 		bar.add_child(b)
 		cam_buttons.append(b)

@@ -97,10 +97,10 @@ func fill(frames: Array, dt: float, city: bool, result: String, good: bool) -> v
 	var cells := [["%d m" % roundi(dist) if dist < 1000.0 else "%.2f km" % (dist / 1000.0), "parcourus"],
 			["%d min %02d" % [int(drive_time) / 60, int(drive_time) % 60], "de conduite"],
 			["%d km/h" % roundi(dist / total * 3.6), "de moyenne"],
-			[str(stops), "%s (%d s d'attente)" % ["arrêt" if stops < 2 else "arrêts", roundi(waiting)]] if not frames[0].has("hw")
+			[str(stops), tr("arrêt (%d s d'attente)" if stops < 2 else "arrêts (%d s d'attente)") % roundi(waiting)] if not frames[0].has("hw")
 			else [str(int(frames[frames.size() - 1]["hw"]["passed"])), "véhicules dépassés"],
 			["%.1f m/s²" % hardest, "freinage le plus fort"],
-			["%d sur %d" % [int(av[0]), int(av[1])] if int(av[1]) > 0 else "aucun", "imprévus évités" if int(av[1]) > 0 else "imprévu"]]
+			[tr("%d sur %d") % [int(av[0]), int(av[1])] if int(av[1]) > 0 else "aucun", "imprévus évités" if int(av[1]) > 0 else "imprévu"]]
 	for c in cells:
 		var v := VBoxContainer.new()
 		v.custom_minimum_size.x = (W - 52.0) / 3.0
@@ -109,13 +109,13 @@ func fill(frames: Array, dt: float, city: bool, result: String, good: bool) -> v
 		v.add_child(_label(c[1], 13, DIM))
 		grid.add_child(v)
 	if closest < 50.0:
-		col.add_child(_label("Au plus près d'un imprévu : %s de la carrosserie." % ("%.1f m" % closest if closest > 0.05 else "contact"), 14, DIM))
+		col.add_child(_label(tr("Au plus près d'un imprévu : %s de la carrosserie.") % ("%.1f m" % closest) if closest > 0.05 else "Au plus près d'un imprévu : contact.", 14, DIM))
 	chart = Control.new()
 	chart.custom_minimum_size = Vector2(W, 96)
 	chart.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chart.draw.connect(_draw_chart)
 	col.add_child(chart)
-	col.add_child(_label("Vitesse (bleu) et vitesse autorisée (gris)" + (", imprévus en rose" if not spots.is_empty() else ""), 13, DIM))
+	col.add_child(_label("Vitesse (bleu) et vitesse autorisée (gris)" if spots.is_empty() else "Vitesse (bleu) et vitesse autorisée (gris), imprévus en rose", 13, DIM))
 
 
 func _pt(p: Vector2) -> Vector2:

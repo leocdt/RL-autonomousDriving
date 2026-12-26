@@ -1,5 +1,8 @@
 # RL-autonomousDriving
 
+[![Français](https://img.shields.io/badge/Fran%C3%A7ais-2f81f7?style=for-the-badge)](README.md)
+[![English](https://img.shields.io/badge/English-6e7681?style=for-the-badge)](README.en.md)
+
 **Une voiture apprend à conduire toute seule, par apprentissage par renforcement pur, dans des villes et des campagnes
 générées par ordinateur.** Elle s'arrête aux feux rouges et aux stops, laisse passer les piétons, suit le trafic, pile quand
 un enfant surgit, double les camions sur l'autoroute, puis se gare en créneau, en bataille ou en épi. Une version ne voit la route
@@ -115,6 +118,8 @@ cd ..
 ```
 
 ![Menu du launcher](docs/images/launcher_menu.png)
+
+Les boutons **Français / English**, en haut du menu, changent la langue du launcher et des courses ; le choix est gardé.
 
 On choisit l'épreuve (conduire, se garer, conduire **puis** se garer, ou **taxi**), le décor (ville, campagne ou autoroute), la circulation, la foule, les imprévus,
 l'heure et la météo. On choisit aussi **qui conduit** : le modèle lidar, sa version qui négocie les priorités, le modèle caméra, ou
@@ -450,7 +455,7 @@ Un à-coup : les roues changent de côté et l'accélération sur le côté vari
 .venv/bin/python scripts/cross_eval.py runs/priorites/final.pt 300              # stops et cédez-le-passage
 .venv/bin/python scripts/highway_eval.py runs/autoroute/final.pt                # autoroute, et le test des fenêtres
 .venv/bin/python scripts/ride_eval.py 24                                        # courses de taxi au hasard
-.venv/bin/python -m pytest -q                                                   # 114 tests
+.venv/bin/python -m pytest -q                                                   # 120 tests
 ```
 
 <details>

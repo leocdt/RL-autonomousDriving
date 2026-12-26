@@ -38,7 +38,7 @@ func show_state(frame: Dictionary, v: float, what: String) -> void:
 
 
 func _txt(pos: Vector2, s: String, size_px: int, col := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	draw_string(ThemeDB.fallback_font, pos, s, align, w, size_px, col)
+	draw_string(ThemeDB.fallback_font, pos, tr(s), align, w, size_px, col)
 
 
 ## Jauge centrée sur zéro, valeur entre -1 et 1.
@@ -66,7 +66,7 @@ func _draw() -> void:
 	var target := float(a[1])
 	var now := absf(speed) * 3.6
 	var col := GO if target > now + 1.5 else (BRAKE if target < now - 1.5 else Color.WHITE)
-	var head := "Vise l'arrêt" if target < 1.0 else "Vise %d km/h" % roundi(target)
+	var head := "Vise l'arrêt" if target < 1.0 else tr("Vise %d km/h") % roundi(target)
 	_txt(Vector2(0, 20), head, 21, col)
 	_txt(Vector2(0, 19), "accélère" if target > now + 1.5 else ("freine" if target < now - 1.5 else ("à l'arrêt" if now < 1.0 else "maintient")), 14, DIM, HORIZONTAL_ALIGNMENT_RIGHT, W)
 	var top := maxf(roundf(float(fr["e"][5]) * 3.6) * 1.2, 20.0)

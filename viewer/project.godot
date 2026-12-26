@@ -14,6 +14,10 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[internationalization]
+
+locale/fallback="fr"
+
 [rendering]
 
 rendering_device/fallback_to_opengl3=true

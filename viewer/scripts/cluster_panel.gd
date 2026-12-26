@@ -47,7 +47,7 @@ func _draw() -> void:
 	# à gauche : rapport engagé ; à droite : limitation, ou « P » en stationnement
 	var gear := "R" if st["reverse"] else ("N" if st["stopped"] and st["parking"] else "D")
 	_text(Vector2(112, 132), gear, 70, Color(1.0, 0.72, 0.3) if gear == "R" else INK)
-	_text(Vector2(112, 166), "autonome", 20, BLUE)
+	_text(Vector2(112, 166), tr("autonome"), 20, BLUE)
 	var q := Vector2(size.x - 112, 118)
 	if st["parking"]:
 		draw_rect(Rect2(q - Vector2(40, 40), Vector2(80, 80)), Color(0.1, 0.35, 0.8))

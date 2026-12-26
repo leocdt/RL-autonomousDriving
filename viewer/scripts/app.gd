@@ -4,8 +4,10 @@ extends Node
 ##
 ## --lancer=mode,decor,circulation,foule,manoeuvre,numero[,imprevus] lance une course sans passer par le menu :
 ##   godot --path viewer -- --lancer=enchaine,city,1,1,creneau,12        (0 à 2 pour circulation et foule)
+## --lang=fr ou --lang=en impose la langue (sinon : la dernière choisie dans le menu).
 ## --menu-screenshot=img.png enregistre une image du menu puis quitte.
 
+const Lang = preload("res://scripts/lang.gd")
 const Launcher = preload("res://scripts/launcher.gd")
 const SimLink = preload("res://scripts/sim_link.gd")
 const RideMap = preload("res://scripts/ride_map.gd")
@@ -29,6 +31,7 @@ var parked_at := Vector2.INF             # où le taxi a fini sa dernière cours
 
 
 func _ready() -> void:
+	Lang.start()
 	var direct := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--episode="):
@@ -301,14 +304,19 @@ func _on_message(msg: Dictionary) -> void:
 		"frames":
 			viewer.push_frames(msg["frames"])
 		"notice":
-			viewer.show_toast(str(msg["text"]), "t'attend" in str(msg["text"]))
+			viewer.show_toast(tr(str(msg["text"])), "t'attend" in str(msg["text"]))
 		"end":
 			viewer.finish(msg["reason"], float(msg["return"]))
 		"error":
 			pending = false
 			_close_map()
 			_back_to_menu()
-			launcher.set_status("Erreur : " + str(msg["message"]))
+			launcher.set_status(tr("Erreur : %s") % _error_txt(str(msg["message"])))
+
+
+## « Type : ce qui ne va pas : détail », chaque morceau connu étant traduit.
+func _error_txt(message: String) -> String:
+	return (": " if Lang.current() == "en" else " : ").join(Array(message.split(" : ")).map(func(part): return tr(part)))
 
 
 ## Même réglages, nouveau scénario tiré au hasard.

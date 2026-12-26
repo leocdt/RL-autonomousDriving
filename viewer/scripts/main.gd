@@ -21,6 +21,7 @@ const Props = preload("res://scripts/props.gd")
 const CarFactory = preload("res://scripts/car_factory.gd")
 const PedFactory = preload("res://scripts/ped_factory.gd")
 const SkyRig = preload("res://scripts/sky_rig.gd")
+const Lang = preload("res://scripts/lang.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Minimap = preload("res://scripts/minimap.gd")
 const AnimalFactory = preload("res://scripts/animal_factory.gd")
@@ -50,8 +51,8 @@ const REASONS_FR := {"goal": "Arrivée à destination", "offroad": "Sortie de ro
 		"ped_yield": "Refus de priorité à un piéton", "ped_hit": "Piéton percuté", "car_hit": "Accrochage",
 		"hazard_hit": "Obstacle percuté", "priority": "Refus de priorité", "yellow_light": "Orange grillé", "cut_in": "Queue de poisson", "undertake": "Dépassement par la droite", "missed_exit": "Sortie manquée", "parked": "Garé !", "arrived": "Arrivé à destination", "collision": "Collision en se garant",
 		"out_of_lot": "Sortie du parking"}
-const KIND_FR := {"bataille": "en bataille", "epi": "en épi", "creneau": "en créneau"}
-const LIGHT_FR := ["vert", "orange", "rouge"]
+const KIND_FR := {"bataille": "Stationnement en bataille", "epi": "Stationnement en épi", "creneau": "Stationnement en créneau"}
+const LIGHT_FR := ["Feu vert  ·  %d m", "Feu orange  ·  %d m", "Feu rouge  ·  %d m"]
 const LIGHT_COL := [Color(0.2, 0.95, 0.4), Color(1.0, 0.7, 0.1), Color(1.0, 0.2, 0.15)]
 
 # fournis par app.gd avant l'ajout à la scène (sinon : arguments de la ligne de commande)
@@ -323,18 +324,18 @@ func _scan_marks() -> void:
 		if a.has("br") and a["br"]["off"] != marked_off:
 			var gone: Array = a["br"]["off"].filter(func(k): return not k in marked_off)
 			if not gone.is_empty():
-				hud.add_mark(i * dt, Color(1.0, 0.42, 0.32), "Zone éteinte : " + _zone_names(gone))
+				hud.add_mark(i * dt, Color(1.0, 0.42, 0.32), tr("Zone éteinte : %s") % _zone_names(gone))
 			else:
-				hud.add_mark(i * dt, Color(0.45, 1.0, 0.55), "Zone rallumée : " + _zone_names(marked_off.filter(func(k): return not k in a["br"]["off"])))
+				hud.add_mark(i * dt, Color(0.45, 1.0, 0.55), tr("Zone rallumée : %s") % _zone_names(marked_off.filter(func(k): return not k in a["br"]["off"])))
 			marked_off = a["br"]["off"]
 		if a.has("hz") and (not b.has("hz") or int(b["hz"][5]) != int(a["hz"][5])):
 			hud.add_mark(i * dt, Color(1.0, 0.25, 0.7), _hazard_name(a["hz"]))
 		if int(a.get("ph", 0)) > 0 and int(b.get("ph", 0)) == 0 and i > 0:
-			hud.add_mark(i * dt, Color(0.3, 0.55, 1.0), "Stationnement")
+			hud.add_mark(i * dt, Color(0.3, 0.55, 1.0), tr("Stationnement"))
 		if i > 4 and float(a["e"][4]) < 0.3 and float(b["e"][4]) >= 0.3 and a.get("see", {}).has("stop") and int(a.get("ph", 0)) == 0 \
 				and float(a["see"]["stop"][0]) < 9.0 and int(a["see"]["stop"][1]) in [1, 2, 3]:
 			var what := int(a["see"]["stop"][1])
-			hud.add_mark(i * dt, Color(1.0, 0.35, 0.3) if what == 1 else Color(0.85, 0.5, 0.3), ["Feu", "Stop", "Cédez le passage"][what - 1])
+			hud.add_mark(i * dt, Color(1.0, 0.35, 0.3) if what == 1 else Color(0.85, 0.5, 0.3), tr(["Feu", "Stop", "Cédez le passage"][what - 1]))
 	marks_done = frames.size()
 
 
@@ -731,7 +732,7 @@ func _zone_names(keys: Array) -> String:
 	var out: Array = []
 	for g in data["brain"]["groups"]:
 		if g["key"] in keys:
-			out.append("« %s »" % g["label"])
+			out.append(tr("« %s »") % tr(g["label"]))
 	return ", ".join(out)
 
 
@@ -791,7 +792,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_sound()
 			KEY_G:
 				slowmo = not slowmo
-				show_toast("Ralenti automatique " + ("activé" if slowmo else "désactivé"))
+				show_toast("Ralenti automatique activé" if slowmo else "Ralenti automatique désactivé")
 			KEY_E:
 				_provoke("crossing")
 			KEY_F:
@@ -1195,10 +1196,10 @@ func _child_id(n: int) -> int:
 
 func _hazard_name(h: Array) -> String:
 	if int(h[0]) == 2:
-		return "Voiture mal garée"
+		return tr("Voiture mal garée")
 	if int(h[0]) == 0:
-		return "Enfant"
-	return (AnimalFactory.NAMES[(int(h[5]) * 31 + int(data.get("options", {}).get("seed", 0))) % 3] as String).capitalize()
+		return tr("Enfant")
+	return tr((AnimalFactory.NAMES[(int(h[5]) * 31 + int(data.get("options", {}).get("seed", 0))) % 3] as String).capitalize())
 
 
 ## Hauteur du sol sous un piéton : trottoir (ville) ou chaussée.
@@ -1391,11 +1392,11 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		hud.set_progress(t / guess)
 	var pol := _policy_name()
 	var last := finished and i >= frames.size() - 1
-	var clock := "t = %4.1f s / %4.1f s" % [t, total] if finished else "t = %4.1f s   en direct" % t
+	var clock := "t = %4.1f s / %4.1f s" % [t, total] if finished else tr("t = %4.1f s   en direct") % t
 	if speed != 1.0 or not from_menu:
 		clock += "   ×" + _speed_txt()
 	if data.has("options"):
-		clock = "n° %d   " % int(data["options"]["seed"]) + clock
+		clock = tr("n° %d   ") % int(data["options"]["seed"]) + clock
 	if show_perception:
 		hud.set_decision(fr, v, view)
 	if has_eyes and show_eyes:
@@ -1405,19 +1406,19 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 				hud.eyes.show_picture(frames[j]["cam"])
 				break
 	if big_map and big_map.visible:
-		big_map.follow(Vector2(e[0], -float(e[1])), float(e[2]), minimap.route_from, fr["c"], int(fr["go"][0]), "Taxi  ·  " + _ride_txt(fr))
+		big_map.follow(Vector2(e[0], -float(e[1])), float(e[2]), minimap.route_from, fr["c"], int(fr["go"][0]), tr("Taxi  ·  %s") % _ride_txt(fr))
 	if minimap_panel:                                        # petite fenêtre : la carte laisse la place au réseau
 		minimap_panel.visible = show_map and not (show_brain and get_viewport().get_visible_rect().size.y < 780.0)
 	if show_brain:
 		var br := _brain_at(i) if view == "drive" else {}
 		var elsewhere := view == "parking" or fr.has("hw")
-		hud.brain.other = "Le réseau de stationnement" if view == "parking" else "Le réseau de l'autoroute"
+		hud.brain.other = "Le réseau de stationnement conduit : c'est un autre cerveau." if view == "parking" else "Le réseau de l'autoroute conduit : c'est un autre cerveau."
 		hud.brain.show_state(br, fr["a"], silenced if from_menu and not preset.get("finished", true) else br.get("off", []), elsewhere)
 	hud.set_parking_mode(view == "parking")
 	if view == "parking":
 		var kind: String = parking.get("kind_name", data.get("scenario", ""))
-		hud.set_title("Stationnement " + KIND_FR.get(kind, kind) + "  ·  " + pol,
-				clock + "   manœuvres %d   récompense %5.1f" % [int(fr.get("g", 0)), float(fr["r"])])
+		hud.set_title(tr(KIND_FR.get(kind, "Stationnement")) + "  ·  " + pol,
+				clock + tr("   manœuvres %d   récompense %5.1f") % [int(fr.get("g", 0)), float(fr["r"])])
 		hud.speed_lbl.text = "%.1f" % absf(v * 3.6)
 		hud.set_gear(v < -0.05, absf(v) < 0.05)
 		var g: Array = goal_w
@@ -1428,17 +1429,17 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 			dyaw = minf(dyaw, PI - dyaw)
 		var d := sqrt(dx * dx + dy * dy)
 		var ok := d < 0.5 and dyaw < 0.1
-		hud.set_event("Place : %.2f m · %d°" % [d, roundi(rad_to_deg(dyaw))],
+		hud.set_event(tr("Place : %.2f m · %d°") % [d, roundi(rad_to_deg(dyaw))],
 				Color(0.3, 1.0, 0.45) if ok else Color(1.0, 0.82, 0.2),
 				"attend que la voie soit libre" if int(fr.get("ph", 0)) == 1 else
 				("marche arrière" if v < -0.05 else ("arrêt" if absf(v) < 0.05 else "marche avant")))
 	else:
-		var head: String = "Taxi  ·  " + _ride_txt(fr) if fr.has("go") else (pol + "  ·  scénario « %s »" % data.get("scenario", "") if not from_menu else "Conduite  ·  " + pol)
+		var head: String = tr("Taxi  ·  %s") % _ride_txt(fr) if fr.has("go") else (tr("%s  ·  scénario « %s »") % [pol, data.get("scenario", "")] if not from_menu else tr("Conduite  ·  %s") % pol)
 		if fr.has("go"):
-			clock += "   " + ("autoroute" if fr.has("hw") else "route")
+			clock += "   " + tr("autoroute" if fr.has("hw") else "route")
 		hud.set_title(head,
-				clock + "   récompense %6.1f" % float(fr["r"]) + ("   imprévus %d/%d" % [int(fr["av"][0]), int(fr["av"][1])] if fr.has("av") and int(fr["av"][1]) > 0 else "")
-				+ ("   dépassés %d" % int(fr["hw"]["passed"]) if fr.has("hw") else ""))
+				clock + tr("   récompense %6.1f") % float(fr["r"]) + (tr("   imprévus %d/%d") % [int(fr["av"][0]), int(fr["av"][1])] if fr.has("av") and int(fr["av"][1]) > 0 else "")
+				+ (tr("   dépassés %d") % int(fr["hw"]["passed"]) if fr.has("hw") else ""))
 		var lim := roundi(float(e[5]) * 3.6)
 		hud.set_speed(v * 3.6, lim, v * 3.6 > lim + 3.0)
 		_hud_event(fr, i)
@@ -1455,11 +1456,11 @@ func _update_hud(fr: Dictionary, i: int, v: float) -> void:
 		var reason: String = data["reason"]
 		var what: String = REASONS_FR.get(reason, reason)
 		if reason == "hazard_hit" and fr.has("hz"):
-			what = _hazard_name(fr["hz"]) + " percuté"
+			what = tr("%s percuté") % _hazard_name(fr["hz"])
 		hud.set_banner(what, reason in ["goal", "parked", "arrived"])
-		var hint := "R : revoir   ·   N : nouvelle course   ·   Échap : menu" if from_menu else ""
+		var hint := tr("R : revoir   ·   N : nouvelle course   ·   Échap : menu") if from_menu else ""
 		if from_menu and not marked_off.is_empty():
-			hint = "Zone éteinte : %s\nC : la même course, cerveau intact   ·   " % _zone_names(marked_off) + hint
+			hint = tr("Zone éteinte : %s\nC : la même course, cerveau intact   ·   ") % _zone_names(marked_off) + hint
 		hud.set_banner_hint(hint)
 		if from_menu and scene == "drive" and report == null:
 			report = Report.new()
@@ -1522,28 +1523,29 @@ func _hud_ride(fr: Dictionary, _i: int) -> bool:
 	if stage == 3:
 		var pay := client.paid if client else -1.0
 		if pay >= Boarding.ACCEPTED:
-			hud.set_event("Paiement accepté  ·  " + _fare(), Color(0.3, 0.95, 0.5), "merci, bonne journée !")
+			hud.set_event(tr("Paiement accepté  ·  %s") % _fare(), Color(0.3, 0.95, 0.5), "merci, bonne journée !")
 		elif pay >= 0.0:
-			hud.set_event("Paiement par carte  ·  " + _fare(), pink, "présentez votre carte")
+			hud.set_event(tr("Paiement par carte  ·  %s") % _fare(), pink, "présentez votre carte")
 		else:
 			var gone := Boarding.shot(fr["pax"]) >= 3
 			hud.set_event("Le passager s'en va" if gone else "Le passager descend", pink, "bonne journée !" if gone else "portière arrière droite")
 		return true
 	var left: float = float(fr["go"][1]) - (float(data["ride"]["length"]) - float(data["ride"]["first"]) if stage == 0 else 0.0)
 	if left < 90.0:
-		hud.set_event("%s  ·  %d m" % ["Passager" if stage == 0 else "Destination", roundi(maxf(left, 0.0))], pink, "arrêt demandé")
+		hud.set_event(tr("Passager  ·  %d m" if stage == 0 else "Destination  ·  %d m") % roundi(maxf(left, 0.0)), pink, "arrêt demandé")
 		return true
 	return false
 
 
 func _fare() -> String:
-	return ("%.2f €" % float(data["ride"].get("fare", 9.90))).replace(".", ",")
+	var sum := "%.2f" % float(data["ride"].get("fare", 9.90))
+	return "€" + sum if Lang.current() == "en" else sum.replace(".", ",") + " €"
 
 
 func _ride_txt(fr: Dictionary) -> String:
 	var stage := int(fr["go"][0])
 	var left: float = float(fr["go"][1]) - (float(data["ride"]["length"]) - float(data["ride"]["first"]) if stage == 0 else 0.0)
-	return "%s dans %.1f km" % ["passager" if stage == 0 else "arrivée", maxf(left, 0.0) / 1000.0] if stage in [0, 2] else "à l'arrêt"
+	return tr("passager dans %.1f km" if stage == 0 else "arrivée dans %.1f km") % (maxf(left, 0.0) / 1000.0) if stage in [0, 2] else tr("à l'arrêt")
 
 
 ## Autoroute : la sortie, ce qui gêne devant, et la fenêtre pour doubler ou se rabattre.
@@ -1551,34 +1553,34 @@ func _hud_highway(hw: Dictionary) -> void:
 	var out: float = hw["exit"]
 	if float(hw["entry"]) > 0.0 and int(hw["lane"]) < 0:
 		var w: Array = hw.get("left", [0, 0, 99, 1])
-		hud.set_event("Voie d'insertion  ·  encore %d m" % roundi(hw["entry"]), Color(0.3, 0.6, 1.0), _window_txt(w, "s'insérer"))
+		hud.set_event(tr("Voie d'insertion  ·  encore %d m") % roundi(hw["entry"]), Color(0.3, 0.6, 1.0), _window_txt(w, "s'insérer"))
 		return
 	if out < 0.0:
 		hud.set_event("Voie de sortie", Color(0.3, 0.6, 1.0), "90 km/h, puis la bretelle")
 		return
 	if out < 700.0:
-		hud.set_event("Sortie  ·  %d m" % roundi(out), Color(0.3, 0.6, 1.0), "rejoindre la voie de droite" if int(hw["lane"]) > 0 else "rester à droite")
+		hud.set_event(tr("Sortie  ·  %d m") % roundi(out), Color(0.3, 0.6, 1.0), "rejoindre la voie de droite" if int(hw["lane"]) > 0 else "rester à droite")
 		return
 	if hw.has("front") and float(hw["front"][0]) < 130.0:
 		var f: Array = hw["front"]
-		var who: String = ["Camion", "Utilitaire", "Voiture", "Voiture"][int(f[2])]
-		hud.set_event("%s devant  ·  %d m  ·  %d km/h" % [who, roundi(maxf(f[0], 0.0)), int(f[1])], Color(0.45, 0.7, 1.0),
+		var who: String = ["Camion devant  ·  %d m  ·  %d km/h", "Utilitaire devant  ·  %d m  ·  %d km/h", "Voiture devant  ·  %d m  ·  %d km/h", "Voiture devant  ·  %d m  ·  %d km/h"][int(f[2])]
+		hud.set_event(tr(who) % [roundi(maxf(f[0], 0.0)), int(f[1])], Color(0.45, 0.7, 1.0),
 				_window_txt(hw["left"], "doubler") if hw.has("left") else "voie de gauche : pas d'autre voie pour doubler")
 		return
 	if hw.has("right"):
 		hud.set_event("Voie de gauche", Color(0.95, 0.95, 0.95), _window_txt(hw["right"], "se rabattre"))
 		return
-	hud.set_event("Voie libre", Color(0.3, 0.95, 0.5), "sortie dans %.1f km" % (out / 1000.0))
+	hud.set_event("Voie libre", Color(0.3, 0.95, 0.5), tr("sortie dans %.1f km") % (out / 1000.0))
 
 
 func _window_txt(w: Array, what: String) -> String:
 	if int(w[3]) == 1:
-		return "fenêtre bonne pour " + what
+		return tr("fenêtre bonne pour %s") % tr(what)
 	if float(w[0]) < 1.0 or float(w[1]) < 1.0:                           # ni devant ni derrière : à notre hauteur
 		return "une voiture est à notre hauteur"
 	if float(w[2]) < 12.0:
-		return "quelqu'un arrive derrière dans %.1f s" % float(w[2])
-	return "pas la place pour " + what
+		return tr("quelqu'un arrive derrière dans %.1f s") % float(w[2])
+	return tr("pas la place pour %s") % tr(what)
 
 
 func _hud_event(fr: Dictionary, i: int) -> void:
@@ -1599,21 +1601,21 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 	var cross: Array = fr.get("see", {}).get("cross", [])
 	if not cross.is_empty() and v_now < 6.0 and not fr.has("hz"):
 		var hidden := cross.filter(func(c): return int(c[2]) == 0).size()
-		hud.set_event("Route prioritaire  ·  %d voiture%s" % [cross.size(), "s" if cross.size() > 1 else ""], Color(1.0, 0.55, 0.15),
-				"%d cachée%s par un bâtiment" % [hidden, "s" if hidden > 1 else ""] if hidden else ("attend un intervalle suffisant" if v_now < 1.0 else "regarde si la voie est libre"))
+		hud.set_event(tr("Route prioritaire  ·  %d voitures" if cross.size() > 1 else "Route prioritaire  ·  %d voiture") % cross.size(), Color(1.0, 0.55, 0.15),
+				tr("%d cachées par un bâtiment" if hidden > 1 else "%d cachée par un bâtiment") % hidden if hidden else ("attend un intervalle suffisant" if v_now < 1.0 else "regarde si la voie est libre"))
 		return
 	if fr.has("hz"):
 		var hd := Vector2(float(fr["hz"][1]) - float(fr["e"][0]), float(fr["hz"][2]) - float(fr["e"][1])).length() - 2.3
 		if int(fr["hz"][0]) == 2 and hd < 60.0:
-			hud.set_event("Voiture mal garée  ·  %d m" % roundi(maxf(hd - 2.3, 0.0)), Color(1.0, 0.25, 0.7), "se décaler pour passer")
+			hud.set_event(tr("Voiture mal garée  ·  %d m") % roundi(maxf(hd - 2.3, 0.0)), Color(1.0, 0.25, 0.7), "se décaler pour passer")
 			return
 		elif int(fr["hz"][0]) != 2:
-			hud.set_event("%s sur la route !  ·  %d m" % [_hazard_name(fr["hz"]), roundi(maxf(hd, 0.0))], Color(1.0, 0.25, 0.7), "freinage d'urgence ou évitement")
+			hud.set_event(tr("%s sur la route !  ·  %d m") % [_hazard_name(fr["hz"]), roundi(maxf(hd, 0.0))], Color(1.0, 0.25, 0.7), "freinage d'urgence ou évitement")
 			return
 	if not goal_w.is_empty():                            # places de stationnement au bout de l'itinéraire
 		var dp := route_cum[route_cum.size() - 1] - s
 		if dp < 60.0 and (found.is_empty() or float(found[0][1]) > dp):
-			hud.set_event("Places à droite  ·  %d m" % roundi(maxf(dp, 0.0)), Color(0.3, 0.55, 1.0), "arrêt demandé, puis stationnement")
+			hud.set_event(tr("Places à droite  ·  %d m") % roundi(maxf(dp, 0.0)), Color(0.3, 0.55, 1.0), "arrêt demandé, puis stationnement")
 			return
 	if found.is_empty():
 		hud.set_event("Voie libre", Color(0, 0, 0, 0), "")
@@ -1630,24 +1632,24 @@ func _hud_event(fr: Dictionary, i: int) -> void:
 				var states: Array = fr["l"]
 				if ev["id"] < states.size():
 					st = int(states[ev["id"]])
-				line = "Feu %s  ·  %d m" % [LIGHT_FR[clampi(st, 0, 2)] if st >= 0 else "", roundi(d)]
+				line = tr(LIGHT_FR[clampi(st, 0, 2)] if st >= 0 else "Feu   ·  %d m") % roundi(d)
 				if k == 0:
 					col = LIGHT_COL[clampi(st, 0, 2)] if st >= 0 else Color(0.6, 0.6, 0.6)
 			"yield":
-				line = "Cédez le passage  ·  %d m" % roundi(d)
+				line = tr("Cédez le passage  ·  %d m") % roundi(d)
 				if k == 0:
 					col = Color(0.95, 0.6, 0.2)
 			"turn":
-				line = "À gauche : laisser passer en face  ·  %d m" % roundi(d)
+				line = tr("À gauche : laisser passer en face  ·  %d m") % roundi(d)
 				if k == 0:
 					col = Color(0.95, 0.6, 0.2)
 			"stop":
-				line = "Stop  ·  %d m" % roundi(d)
+				line = tr("Stop  ·  %d m") % roundi(d)
 				if k == 0:
 					col = Color(0.85, 0.1, 0.1)
 			_:
-				line = "Passage piéton  ·  %d m" % roundi(d)
+				line = tr("Passage piéton  ·  %d m") % roundi(d)
 				if k == 0:
 					col = Color(0.95, 0.95, 0.95)
 		txt.append(line)
-	hud.set_event(txt[0], col, ("ensuite : " + txt[1]) if txt.size() > 1 else "")
+	hud.set_event(txt[0], col, (tr("ensuite : %s") % txt[1]) if txt.size() > 1 else "")

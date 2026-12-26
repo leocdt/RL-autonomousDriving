@@ -336,7 +336,8 @@ func _paint() -> void:
 		_pin(picks[k], [PINK, GREEN][k], ["Passager", "Destination"][k])
 
 
-func _pin(p: Vector2, col: Color, txt: String) -> void:
+func _pin(p: Vector2, col: Color, name_: String) -> void:
+	var txt := tr(name_)
 	var at := to_screen(p)
 	board.draw_colored_polygon(PackedVector2Array([at, at + Vector2(-9, -20), at + Vector2(9, -20)]), col)
 	board.draw_circle(at + Vector2(0, -25), 11.5, col)
